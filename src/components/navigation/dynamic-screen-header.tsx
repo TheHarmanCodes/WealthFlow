@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Modal,
+  BackHandler,
   Pressable,
   StyleSheet,
   Text,
@@ -8,6 +8,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Calendar,
@@ -42,6 +43,8 @@ const MENU_OPTIONS = [
 
 export interface DynamicScreenHeaderProps {
   title: string;
+  blurTarget?: React.RefObject<View | null>;
+  topOffset?: number;
   onMenuPress?: () => void;
   onSelectOption?: (optionId: (typeof MENU_OPTIONS)[number]["id"]) => void;
 }
@@ -123,7 +126,10 @@ function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
         style={[StyleSheet.absoluteFill, rippleStyle]}
       />
       <Icon size={18} color={contentColor} strokeWidth={2} />
-      <Text className="text-[15px] leading-[20px] font-jakarta-medium text-black dark:text-white">
+      <Text
+        style={{ color: contentColor }}
+        className="text-[15px] leading-[20px] font-jakarta-medium"
+      >
         {label}
       </Text>
     </Pressable>
@@ -132,13 +138,16 @@ function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
 
 export function DynamicScreenHeader({
   title,
+  blurTarget,
+  topOffset,
   onMenuPress,
   onSelectOption,
 }: DynamicScreenHeaderProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
+  const resolvedTopOffset = topOffset ?? Math.max(insets.top, 16);
   const [menuVisible, setMenuVisible] = useState(false);
-  const [menuTop, setMenuTop] = useState(Math.max(insets.top, 16) + 64);
+  const [menuTop, setMenuTop] = useState(resolvedTopOffset + 64);
   const buttonRef = useRef<View>(null);
   const isClosing = useRef(false);
   const pendingAfterCloseRef = useRef<(() => void) | undefined>(undefined);
@@ -209,6 +218,16 @@ export function DynamicScreenHeader({
     };
   });
 
+  // Close popover on Android hardware back button
+  useEffect(() => {
+    if (!menuVisible) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeMenu();
+      return true;
+    });
+    return () => sub.remove();
+  }, [menuVisible, closeMenu]);
+
   // Navbar-matched ease-out circular touch ripple on the 40×40 button
   const { handlePressIn, handlePressOut, rippleStyle } = useGlassRipple(isDark);
 
@@ -218,19 +237,50 @@ export function DynamicScreenHeader({
       return;
     }
 
-    buttonRef.current?.measureInWindow((_x, y, _w, h) => {
-      // Ensure the popover always clears the status bar + 40px button even if
-      // Android measureInWindow excludes insets.top inside a translucent Modal.
-      const minButtonBottom = Math.max(insets.top, 16) + 12 + (h || 40);
-      const buttonBottom = Math.max(y + (h || 40), minButtonBottom);
-      setMenuTop(buttonBottom + 12);
-      setMenuVisible(true);
-    });
+    setMenuTop(resolvedTopOffset + 60);
+    setMenuVisible(true);
   };
 
+  const topScrimColors = isDark
+    ? ([
+        "rgba(0, 0, 0, 0.95)",
+        "rgba(0, 0, 0, 0.65)",
+        "rgba(0, 0, 0, 0.24)",
+        "rgba(0, 0, 0, 0)",
+      ] as const)
+    : ([
+        "rgba(255, 255, 255, 0.92)",
+        "rgba(255, 255, 255, 0.72)",
+        "rgba(255, 255, 255, 0.28)",
+        "rgba(255, 255, 255, 0)",
+      ] as const);
+
   return (
-    <>
-      <View className="flex-row items-center justify-between px-5 py-3">
+    <View
+      pointerEvents="box-none"
+      style={[StyleSheet.absoluteFill, { zIndex: 1000 }]}
+    >
+      {/* Full-width top-0 downward-fading gradient scrim behind status bar & header */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={topScrimColors}
+        locations={[0, 0.35, 0.72, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: resolvedTopOffset + 96,
+        }}
+      />
+
+      <View
+        pointerEvents="box-none"
+        style={{ paddingTop: resolvedTopOffset }}
+        className="flex-row items-center justify-between px-5 py-3"
+      >
         {/* Left Side: Large, Bold Dynamic Screen Title */}
         <Text
           numberOfLines={1}
@@ -267,17 +317,28 @@ export function DynamicScreenHeader({
             onPress={handleButtonPress}
             className="w-full h-full rounded-full items-center justify-center"
           >
-            {/* Clipped 40×40 frosted glass circle */}
+            {/* Clipped 40×40 Liquid Glass circle */}
             <View
               pointerEvents="none"
               className="absolute inset-0 rounded-full overflow-hidden"
             >
               <BlurView
-                intensity={80}
-                tint={isDark ? "dark" : "light"}
+                intensity={65}
+                tint={isDark ? "systemMaterialDark" : "systemMaterialLight"}
+                blurMethod={blurTarget ? "dimezisBlurView" : "none"}
+                blurTarget={blurTarget}
                 style={StyleSheet.absoluteFill}
               />
-              <View className="absolute inset-0 bg-[#F6F6F6]/[0.82] dark:bg-[#202020]/[0.82]" />
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: isDark
+                      ? "rgba(28, 28, 30, 0.48)"
+                      : "rgba(255, 255, 255, 0.46)",
+                  },
+                ]}
+              />
             </View>
 
             {/* Three-dots icon */}
@@ -288,23 +349,22 @@ export function DynamicScreenHeader({
             />
           </Pressable>
 
-          {/* Hairline border ring */}
+          {/* Hairline Liquid Glass border ring */}
           <View
             pointerEvents="none"
-            className="absolute inset-0 rounded-full border border-black/[0.08] dark:border-white/[0.12]"
+            style={{
+              borderColor: isDark
+                ? "rgba(255, 255, 255, 0.16)"
+                : "rgba(0, 0, 0, 0.08)",
+            }}
+            className="absolute inset-0 rounded-full border"
           />
         </View>
       </View>
 
-      {/* Transparent-backdrop popover menu */}
-      <Modal
-        visible={menuVisible}
-        transparent
-        statusBarTranslucent
-        animationType="none"
-        onRequestClose={() => closeMenu()}
-      >
-        <Pressable className="flex-1" onPress={() => closeMenu()}>
+      {/* Same-window transparent-backdrop popover menu so BlurView blurs BlurTargetView live */}
+      {menuVisible && (
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => closeMenu()}>
           <Animated.View
             onLayout={(e) => {
               const { width, height } = e.nativeEvent.layout;
@@ -320,14 +380,25 @@ export function DynamicScreenHeader({
             >
               {/* Full-bleed clipping container (borderless so Android clips flush) */}
               <View className="rounded-[24px] overflow-hidden py-1.5">
-                {/* Layer 1 — frosted glass */}
+                {/* Layer 1 — real native Liquid Glass blur */}
                 <BlurView
-                  intensity={80}
-                  tint={isDark ? "dark" : "light"}
+                  intensity={65}
+                  tint={isDark ? "systemMaterialDark" : "systemMaterialLight"}
+                  blurMethod={blurTarget ? "dimezisBlurView" : "none"}
+                  blurTarget={blurTarget}
                   style={StyleSheet.absoluteFill}
                 />
-                {/* Layer 2 — colour tint (#F6F6F6 light / #202020 dark) */}
-                <View className="absolute inset-0 bg-[#F6F6F6]/[0.82] dark:bg-[#202020]/[0.82]" />
+                {/* Layer 2 — adaptive translucent glass tint (no opaque white wash) */}
+                <View
+                  style={[
+                    StyleSheet.absoluteFill,
+                    {
+                      backgroundColor: isDark
+                        ? "rgba(28, 28, 30, 0.50)"
+                        : "rgba(255, 255, 255, 0.48)",
+                    },
+                  ]}
+                />
 
                 {/* Layer 3 — menu options */}
                 {MENU_OPTIONS.map(({ id, label, Icon }) => (
@@ -341,15 +412,20 @@ export function DynamicScreenHeader({
                 ))}
               </View>
 
-              {/* Hairline border overlaid */}
+              {/* Hairline Liquid Glass border overlaid */}
               <View
                 pointerEvents="none"
-                className="absolute inset-0 rounded-[24px] border border-black/[0.08] dark:border-white/[0.12]"
+                style={{
+                  borderColor: isDark
+                    ? "rgba(255, 255, 255, 0.16)"
+                    : "rgba(0, 0, 0, 0.08)",
+                }}
+                className="absolute inset-0 rounded-[24px] border"
               />
             </Pressable>
           </Animated.View>
         </Pressable>
-      </Modal>
-    </>
+      )}
+    </View>
   );
 }
