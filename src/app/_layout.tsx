@@ -4,9 +4,10 @@ import { useFonts } from "expo-font";
 import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { AppState, AppStateStatus, View, useColorScheme } from "react-native";
 import { BiometricLockOverlay } from "@/components/profile/biometric-lock-overlay";
+import { cleanupPendingBackupCodesPdfs } from "@/lib/backup-codes-pdf";
 import { ensureNotificationHandler } from "@/lib/notifications";
 import {
   clearBiometricGraceWindow,
@@ -34,8 +35,14 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
   const { isSignedIn } = useAuth();
   const { signOut } = useClerk();
   const router = useRouter();
-  const { biometricEnabled, isUnlocked, hydrated, setUnlocked } =
-    useBiometricSessionLock();
+  const {
+    biometricEnabled,
+    isUnlocked,
+    hydrated,
+    secureReadFailed,
+    setUnlocked,
+    retryHydrate,
+  } = useBiometricSessionLock();
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
 
   useEffect(() => {
@@ -71,13 +78,15 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
       console.error("Sign out from lock error:", e);
     }
   };
-
+  const handleUnlock = useCallback(() => setUnlocked(true), [setUnlocked]);
   return (
     <View className="flex-1">
       {children}
       <BiometricLockOverlay
         visible={showLock}
-        onUnlock={() => setUnlocked(true)}
+        secureReadError={secureReadFailed}
+        onRetryHydrate={retryHydrate}
+        onUnlock={handleUnlock}
         onSignOut={handleSignOutFromLock}
       />
     </View>
@@ -97,6 +106,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     hydratePreferences();
+    void cleanupPendingBackupCodesPdfs();
   }, []);
 
   useEffect(() => {

@@ -13,21 +13,29 @@ const WEALTHFLOW_LOGO = require("@/assets/images/wealthflow_logo.png");
 
 interface BiometricLockOverlayProps {
   visible: boolean;
+  secureReadError?: boolean;
+  onRetryHydrate?: () => Promise<unknown>;
   onUnlock: () => void;
   onSignOut: () => void;
 }
 
 export function BiometricLockOverlay({
   visible,
+  secureReadError = false,
+  onRetryHydrate,
   onUnlock,
   onSignOut,
 }: BiometricLockOverlayProps) {
   const insets = useSafeAreaInsets();
-  const [promptActive, setPromptActive] = useState(true);
+  const [promptActive, setPromptActive] = useState(!secureReadError);
   const [promptSubtext, setPromptSubtext] = useState(
     "Verify your identity to access your finances",
   );
-  const [errorNote, setErrorNote] = useState<string | null>(null);
+  const [errorNote, setErrorNote] = useState<string | null>(
+    secureReadError
+      ? "Unable to read security settings. Tap Unlock to retry or sign out."
+      : null,
+  );
   const promptingRef = useRef(false);
 
   const attemptUnlock = useCallback(async () => {
@@ -37,7 +45,21 @@ export function BiometricLockOverlay({
     setErrorNote(null);
 
     try {
+      if (secureReadError && onRetryHydrate) {
+        await onRetryHydrate();
+        // If secure storage recovered and lock wasn't enabled (or is within grace),
+        // the parent will hide this overlay; otherwise continue to biometric prompt.
+      }
+
       const caps = await getBiometricCapabilities();
+
+      if (caps.queryFailed) {
+        setPromptActive(false);
+        setErrorNote(
+          "Unable to verify biometric hardware. Tap Unlock to retry.",
+        );
+        return;
+      }
 
       if (!caps.hasHardware || !caps.isEnrolled) {
         onUnlock();
@@ -70,13 +92,13 @@ export function BiometricLockOverlay({
     } finally {
       promptingRef.current = false;
     }
-  }, [onUnlock]);
+  }, [onRetryHydrate, onUnlock, secureReadError]);
 
   useEffect(() => {
-    if (visible) {
+    if (visible && !secureReadError) {
       attemptUnlock();
     }
-  }, [visible, attemptUnlock]);
+  }, [visible, secureReadError, attemptUnlock]);
 
   const handleCancelPress = () => {
     if (process.env.EXPO_OS === "android") {
@@ -173,7 +195,7 @@ export function BiometricLockOverlay({
             </View>
           </View>
 
-          {process.env.EXPO_OS === "ios" && (
+          {(process.env.EXPO_OS === "ios" || Boolean(errorNote)) && (
             <Pressable onPress={onSignOut} hitSlop={8} className="mt-5 py-1.5">
               <Text className="text-[13px] font-jakarta-medium text-white/80">
                 Sign out instead

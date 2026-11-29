@@ -26,7 +26,10 @@ import {
 } from "lucide-react-native";
 import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { ToastAlert } from "@/components/ui/toast-alert";
-import { downloadBackupCodesPdf } from "@/lib/backup-codes-pdf";
+import {
+  cleanupPendingBackupCodesPdfs,
+  downloadBackupCodesPdf,
+} from "@/lib/backup-codes-pdf";
 import { getClerkErrorMessage } from "@/lib/clerk-error";
 import { AnimatedBottomSheet } from "./animated-bottom-sheet";
 
@@ -156,6 +159,7 @@ export function SecurityInfoSheet({ visible, onClose }: SecurityInfoSheetProps) 
     setReverifyMethod(null);
     setReverifyInput("");
     setPendingAction(null);
+    void cleanupPendingBackupCodesPdfs();
     onClose();
   };
 

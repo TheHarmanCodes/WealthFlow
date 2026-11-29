@@ -1,5 +1,9 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { File } from "expo-file-system";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+
+const PENDING_PDF_URIS_KEY = "wealthflow_pending_backup_pdfs_v1";
 
 export interface BackupCodesPdfParams {
   codes: string[];
@@ -264,6 +268,61 @@ export function buildBackupCodesHtml({
 </html>`;
 }
 
+async function readPendingPdfUris(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_PDF_URIS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+async function trackPendingPdfUri(uri: string): Promise<void> {
+  try {
+    const existing = await readPendingPdfUris();
+    if (!existing.includes(uri)) {
+      await AsyncStorage.setItem(
+        PENDING_PDF_URIS_KEY,
+        JSON.stringify([...existing, uri]),
+      );
+    }
+  } catch {
+    // Non-fatal: cache cleanup falls back to OS temp eviction
+  }
+}
+
+/**
+ * Deletes any temporary backup-code PDFs created in prior exports.
+ * Deferred until sheet close or next launch because Android's Sharing.shareAsync
+ * resolves before the receiving app finishes reading the FileProvider URI.
+ */
+export async function cleanupPendingBackupCodesPdfs(): Promise<void> {
+  if (process.env.EXPO_OS === "web") return;
+  const uris = await readPendingPdfUris();
+  if (uris.length === 0) return;
+
+  for (const uri of uris) {
+    try {
+      const file = new File(uri);
+      if (file.exists) {
+        file.delete();
+      }
+    } catch {
+      // Ignore already-deleted or inaccessible temp files
+    }
+  }
+
+  try {
+    await AsyncStorage.removeItem(PENDING_PDF_URIS_KEY);
+  } catch {
+    // Ignore storage cleanup error
+  }
+}
+
 export async function downloadBackupCodesPdf(
   params: BackupCodesPdfParams,
 ): Promise<void> {
@@ -274,7 +333,11 @@ export async function downloadBackupCodesPdf(
     return;
   }
 
+  await cleanupPendingBackupCodesPdfs();
+
   const { uri } = await Print.printToFileAsync({ html });
+  await trackPendingPdfUri(uri);
+
   const canShare = await Sharing.isAvailableAsync();
   if (canShare) {
     await Sharing.shareAsync(uri, {

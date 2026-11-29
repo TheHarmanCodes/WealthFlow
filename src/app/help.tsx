@@ -89,6 +89,8 @@ export default function HelpScreen() {
               >
                 <Pressable
                   onPress={() => setOpenIdx(expanded ? null : idx)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded }}
                   className="flex-row items-center justify-between p-4"
                 >
                   <Text className="flex-1 pr-3 text-[15px] font-jakarta-semibold text-black dark:text-white">

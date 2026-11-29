@@ -55,6 +55,7 @@ let hydrated = false;
 let hydratePromise: Promise<UserPreferences> | null = null;
 let sessionBiometricUnlocked = false;
 let lastUnlockedAtMs = 0;
+let secureReadFailed = false;
 
 type PrefListener = (prefs: UserPreferences) => void;
 const listeners = new Set<PrefListener>();
@@ -90,14 +91,17 @@ export function applyThemePreference(mode: ThemePreference): void {
   }
 }
 
-async function readSecureItem(key: string): Promise<string | null> {
+type SecureReadResult = { ok: true; value: string | null } | { ok: false };
+
+async function readSecureItem(key: string): Promise<SecureReadResult> {
   try {
     if (Platform.OS === "web") {
-      return await AsyncStorage.getItem(key);
+      return { ok: true, value: await AsyncStorage.getItem(key) };
     }
-    return await SecureStore.getItemAsync(key);
-  } catch {
-    return null;
+    return { ok: true, value: await SecureStore.getItemAsync(key) };
+  } catch (e) {
+    console.warn(`[Preferences] Failed to read ${key}:`, e);
+    return { ok: false };
   }
 }
 
@@ -116,7 +120,9 @@ async function writeSecureItem(key: string, value: string): Promise<void> {
 export function isWithinBiometricGraceWindow(
   timestampMs = lastUnlockedAtMs,
 ): boolean {
-  return timestampMs > 0 && Date.now() - timestampMs < BIOMETRIC_UNLOCK_GRACE_MS;
+  if (timestampMs <= 0) return false;
+  const elapsed = Date.now() - timestampMs;
+  return elapsed >= 0 && elapsed < BIOMETRIC_UNLOCK_GRACE_MS;
 }
 
 export async function hydratePreferences(): Promise<UserPreferences> {
@@ -126,42 +132,67 @@ export async function hydratePreferences(): Promise<UserPreferences> {
   hydratePromise = (async () => {
     const defaults = createDefaultPreferences();
     try {
-      const [rawPrefs, bioRaw, lastUnlockRaw] = await Promise.all([
-        AsyncStorage.getItem(PREFS_KEY),
+      const [rawPrefs, bioResult, lastUnlockResult] = await Promise.all([
+        AsyncStorage.getItem(PREFS_KEY).catch(() => null),
         readSecureItem(BIOMETRIC_SECURE_KEY),
         readSecureItem(BIOMETRIC_LAST_UNLOCK_KEY),
       ]);
 
-      const parsed = rawPrefs
-        ? (JSON.parse(rawPrefs) as Partial<UserPreferences>)
-        : {};
-      const bioEnabled = bioRaw === "true";
-      const parsedLastUnlock = lastUnlockRaw ? Number(lastUnlockRaw) : 0;
-      lastUnlockedAtMs = Number.isFinite(parsedLastUnlock)
-        ? parsedLastUnlock
-        : 0;
+      let parsed: Partial<UserPreferences> = {};
+      if (rawPrefs) {
+        try {
+          parsed = JSON.parse(rawPrefs) as Partial<UserPreferences>;
+        } catch {
+          parsed = {};
+        }
+      }
 
-      currentPrefs = {
-        ...defaults,
-        ...parsed,
-        biometricEnabled: bioEnabled,
-        notificationChannels: {
-          ...defaults.notificationChannels,
-          ...(parsed.notificationChannels ?? {}),
-        },
-      };
+      if (!bioResult.ok) {
+        // Fail closed: keep lock engaged until secure storage can be read or user signs out.
+        secureReadFailed = true;
+        lastUnlockedAtMs = 0;
+        sessionBiometricUnlocked = false;
+        currentPrefs = {
+          ...defaults,
+          ...parsed,
+          biometricEnabled: true,
+          notificationChannels: {
+            ...defaults.notificationChannels,
+            ...(parsed.notificationChannels ?? {}),
+          },
+        };
+      } else {
+        secureReadFailed = false;
+        const bioEnabled = bioResult.value === "true";
+        const parsedLastUnlock =
+          lastUnlockResult.ok && lastUnlockResult.value
+            ? Number(lastUnlockResult.value)
+            : 0;
+        lastUnlockedAtMs = Number.isFinite(parsedLastUnlock)
+          ? parsedLastUnlock
+          : 0;
+
+        currentPrefs = {
+          ...defaults,
+          ...parsed,
+          biometricEnabled: bioEnabled,
+          notificationChannels: {
+            ...defaults.notificationChannels,
+            ...(parsed.notificationChannels ?? {}),
+          },
+        };
+
+        sessionBiometricUnlocked =
+          !bioEnabled || isWithinBiometricGraceWindow(lastUnlockedAtMs);
+      }
 
       applyThemePreference(currentPrefs.themeMode);
-
-      if (!currentPrefs.biometricEnabled) {
-        sessionBiometricUnlocked = true;
-      } else {
-        sessionBiometricUnlocked =
-          isWithinBiometricGraceWindow(lastUnlockedAtMs);
-      }
     } catch (e) {
       console.warn("[Preferences] Failed to hydrate:", e);
-      currentPrefs = defaults;
+      secureReadFailed = true;
+      lastUnlockedAtMs = 0;
+      sessionBiometricUnlocked = false;
+      currentPrefs = { ...defaults, biometricEnabled: true };
     } finally {
       hydrated = true;
       notifyPrefs();
@@ -171,6 +202,12 @@ export async function hydratePreferences(): Promise<UserPreferences> {
   })();
 
   return hydratePromise;
+}
+
+export async function retryHydratePreferences(): Promise<UserPreferences> {
+  hydrated = false;
+  hydratePromise = null;
+  return hydratePreferences();
 }
 
 export async function updatePreferences(
@@ -200,10 +237,7 @@ export async function updatePreferences(
     );
     if (patch.biometricEnabled) {
       lastUnlockedAtMs = Date.now();
-      void writeSecureItem(
-        BIOMETRIC_LAST_UNLOCK_KEY,
-        String(lastUnlockedAtMs),
-      );
+      void writeSecureItem(BIOMETRIC_LAST_UNLOCK_KEY, String(lastUnlockedAtMs));
     } else {
       lastUnlockedAtMs = 0;
       void writeSecureItem(BIOMETRIC_LAST_UNLOCK_KEY, "0");
@@ -262,20 +296,23 @@ export function usePreferences(): {
   const [isReady, setIsReady] = useState<boolean>(hydrated);
 
   useEffect(() => {
+    let active = true;
     function onChange(next: UserPreferences) {
       setPrefs(next);
       setIsReady(true);
     }
     listeners.add(onChange);
 
-    if (!hydrated) {
-      hydratePreferences().then((loaded) => {
-        setPrefs(loaded);
-        setIsReady(true);
-      });
-    }
+    // Always sync from hydratePreferences() (returns immediately when already hydrated)
+    // so any update completing between render and effect is never missed.
+    hydratePreferences().then((loaded) => {
+      if (!active) return;
+      setPrefs(loaded);
+      setIsReady(true);
+    });
 
     return () => {
+      active = false;
       listeners.delete(onChange);
     };
   }, []);
@@ -287,7 +324,9 @@ export function useBiometricSessionLock(): {
   biometricEnabled: boolean;
   isUnlocked: boolean;
   hydrated: boolean;
+  secureReadFailed: boolean;
   setUnlocked: (unlocked: boolean) => void;
+  retryHydrate: () => Promise<UserPreferences>;
 } {
   const { prefs, hydrated: isReady } = usePreferences();
   const [isUnlocked, setIsUnlocked] = useState<boolean>(
@@ -308,6 +347,8 @@ export function useBiometricSessionLock(): {
     biometricEnabled: prefs.biometricEnabled,
     isUnlocked,
     hydrated: isReady,
+    secureReadFailed,
     setUnlocked: setSessionBiometricUnlocked,
+    retryHydrate: retryHydratePreferences,
   };
 }

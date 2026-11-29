@@ -5,6 +5,7 @@ export interface BiometricCapabilities {
   isEnrolled: boolean;
   label: string;
   isFaceId: boolean;
+  queryFailed?: boolean;
 }
 
 export async function getBiometricCapabilities(): Promise<BiometricCapabilities> {
@@ -39,6 +40,7 @@ export async function getBiometricCapabilities(): Promise<BiometricCapabilities>
       isEnrolled,
       label,
       isFaceId: hasFace,
+      queryFailed: false,
     };
   } catch {
     return {
@@ -46,6 +48,7 @@ export async function getBiometricCapabilities(): Promise<BiometricCapabilities>
       isEnrolled: false,
       label: isIOS ? "Face ID" : "Biometrics",
       isFaceId: isIOS,
+      queryFailed: true,
     };
   }
 }

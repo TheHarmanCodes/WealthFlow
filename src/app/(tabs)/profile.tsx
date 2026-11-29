@@ -128,6 +128,14 @@ export default function ProfileScreen() {
       const caps = await getBiometricCapabilities();
       setBioCaps(caps);
 
+      if (caps.queryFailed) {
+        Alert.alert(
+          "Biometric Check Failed",
+          "Unable to verify biometric hardware right now. Please try again.",
+        );
+        return;
+      }
+
       if (nextValue) {
         if (!caps.hasHardware) {
           Alert.alert(
@@ -205,8 +213,8 @@ export default function ProfileScreen() {
 
   const handleSignOut = async () => {
     try {
-      clearBiometricGraceWindow();
       await signOut();
+      clearBiometricGraceWindow();
       router.replace("/(auth)/sign-in");
     } catch (err) {
       console.error("Sign out error", err);

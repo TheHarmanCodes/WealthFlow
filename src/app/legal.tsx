@@ -110,6 +110,7 @@ export default function LegalScreen() {
         <View className="flex-row p-1 rounded-[14px] bg-black/[0.06] dark:bg-white/[0.08]">
           <Pressable
             onPress={() => setActiveTab("privacy")}
+            accessibilityRole="tab"
             className={`flex-1 py-2.5 rounded-[11px] items-center ${
               activeTab === "privacy"
                 ? "bg-white dark:bg-[#2C2C2E]"
