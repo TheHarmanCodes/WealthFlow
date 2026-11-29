@@ -4,7 +4,6 @@ import {
   AppState,
   Linking,
   Pressable,
-  Switch,
   Text,
   View,
   useColorScheme,
@@ -31,6 +30,7 @@ import { NotificationPermissionSheet } from "@/components/profile/notification-p
 import { PrivacyPolicyIcon } from "@/components/profile/profile-icons";
 import { SecurityInfoSheet } from "@/components/profile/security-info-sheet";
 import { ThemePickerSheet } from "@/components/profile/theme-picker-sheet";
+import { PillSwitch } from "@/components/ui/pill-switch";
 import { formatCurrencyBadge, getCurrencyByCode } from "@/constants/currencies";
 import {
   BiometricCapabilities,
@@ -252,7 +252,7 @@ export default function ProfileScreen() {
     <TabScreenWrapper title="Profile">
       {/* Account Info Card */}
       <View
-        className="flex-row items-center p-4 rounded-[20px] border mb-6 bg-white dark:bg-[#16181F] border-[#E5E7EB] dark:border-white/[0.08]"
+        className="flex-row items-center p-4 rounded-[20px] border mb-6 bg-white dark:bg-[#1C1C1E] border-[#E5E7EB] dark:border-white/[0.08]"
         style={{ boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)" }}
       >
         <View className="w-12 h-12 rounded-full bg-[#007AFF]/12 items-center justify-center mr-3.5 overflow-hidden">
@@ -286,7 +286,7 @@ export default function ProfileScreen() {
           onPress={() => setCurrencySheetOpen(true)}
           className="px-2.5 py-1 rounded-full bg-[#007AFF]/12"
         >
-          <Text className="text-[12px] font-jakarta-bold text-[#007AFF]">
+          <Text className="text-[13px] font-jakarta-bold text-[#007AFF]">
             {activeCurrency.flag} {activeCurrency.code}
           </Text>
         </Pressable>
@@ -294,23 +294,23 @@ export default function ProfileScreen() {
 
       {/* Security & Authentication */}
       <View className="mb-5">
-        <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
+        <Text className="text-[13px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
           Security & Authentication
         </Text>
 
-        <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#16181F] border-[#F1F5F9] dark:border-white/[0.08]">
+        <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#1C1C1E] border-[#F1F5F9] dark:border-white/[0.08]">
           {/* Biometric & Face ID Login */}
           <Pressable
             onPress={() => handleToggleBiometrics(!prefs.biometricEnabled)}
             disabled={bioBusy}
-            className="flex-row items-center px-3.5 py-3.5"
+            className="flex-row items-center px-3.5 py-4"
           >
             <View className="w-7 items-center mr-2.5">
               <BioIcon size={18} color={iconTint} />
             </View>
 
             <View className="flex-1 pr-2">
-              <Text className="text-[14px] font-jakarta-medium text-black dark:text-white">
+              <Text className="text-[15px] font-jakarta-medium text-black dark:text-white">
                 Biometric & Face ID Login
               </Text>
               <Text className="text-[11px] font-jakarta-regular text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
@@ -322,11 +322,11 @@ export default function ProfileScreen() {
               </Text>
             </View>
 
-            <Switch
+            <PillSwitch
               value={prefs.biometricEnabled}
               onValueChange={handleToggleBiometrics}
               disabled={bioBusy}
-              trackColor={{ false: "#D1D5DB", true: "#30D158" }}
+              accessibilityLabel="Toggle biometric and Face ID login"
             />
           </Pressable>
 
@@ -335,13 +335,13 @@ export default function ProfileScreen() {
           {/* Two-Factor Authentication */}
           <Pressable
             onPress={() => setSecuritySheetOpen(true)}
-            className="flex-row items-center px-3.5 py-3.5"
+            className="flex-row items-center px-3.5 py-5"
           >
             <View className="w-7 items-center mr-2.5">
               <ShieldCheck size={18} color={iconTint} />
             </View>
 
-            <Text className="flex-1 text-[14px] font-jakarta-medium text-black dark:text-white">
+            <Text className="flex-1 text-[15px] font-jakarta-medium text-black dark:text-white">
               Two-Factor Authentication
             </Text>
 
@@ -362,21 +362,21 @@ export default function ProfileScreen() {
 
       {/* Preferences */}
       <View className="mb-5">
-        <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
+        <Text className="text-[13px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
           Preferences
         </Text>
 
-        <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#16181F] border-[#F1F5F9] dark:border-white/[0.08]">
+        <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#1C1C1E] border-[#F1F5F9] dark:border-white/[0.08]">
           {/* Push Notifications */}
           <Pressable
             onPress={() => setNotifSheetOpen(true)}
-            className="flex-row items-center px-3.5 py-3.5"
+            className="flex-row items-center px-3.5 py-5"
           >
             <View className="w-7 items-center mr-2.5">
               <Bell size={18} color={iconTint} />
             </View>
 
-            <Text className="flex-1 text-[14px] font-jakarta-medium text-black dark:text-white">
+            <Text className="flex-1 text-[15px] font-jakarta-medium text-black dark:text-white">
               Push Notifications
             </Text>
 
@@ -398,13 +398,13 @@ export default function ProfileScreen() {
           {/* Appearance & Theme */}
           <Pressable
             onPress={() => setThemeSheetOpen(true)}
-            className="flex-row items-center px-3.5 py-3.5"
+            className="flex-row items-center px-3.5 py-5"
           >
             <View className="w-7 items-center mr-2.5">
               <Palette size={18} color={iconTint} />
             </View>
 
-            <Text className="flex-1 text-[14px] font-jakarta-medium text-black dark:text-white">
+            <Text className="flex-1 text-[15px] font-jakarta-medium text-black dark:text-white">
               Appearance & Theme
             </Text>
 
@@ -420,13 +420,13 @@ export default function ProfileScreen() {
           {/* Primary Currency */}
           <Pressable
             onPress={() => setCurrencySheetOpen(true)}
-            className="flex-row items-center px-3.5 py-3.5"
+            className="flex-row items-center px-3.5 py-5"
           >
             <View className="w-7 items-center mr-2.5">
               <CreditCard size={18} color={iconTint} />
             </View>
 
-            <Text className="flex-1 text-[14px] font-jakarta-medium text-black dark:text-white">
+            <Text className="flex-1 text-[15px] font-jakarta-medium text-black dark:text-white">
               Primary Currency
             </Text>
 
@@ -441,20 +441,20 @@ export default function ProfileScreen() {
 
       {/* Support & Legal */}
       <View className="mb-5">
-        <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
+        <Text className="text-[13px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
           Support & Legal
         </Text>
 
-        <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#16181F] border-[#F1F5F9] dark:border-white/[0.08]">
+        <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#1C1C1E] border-[#F1F5F9] dark:border-white/[0.08]">
           <Pressable
             onPress={() => router.push("/help")}
-            className="flex-row items-center px-3.5 py-3.5"
+            className="flex-row items-center px-3.5 py-5"
           >
             <View className="w-7 items-center mr-2.5">
               <HelpCircle size={18} color={iconTint} />
             </View>
 
-            <Text className="flex-1 text-[14px] font-jakarta-medium text-black dark:text-white">
+            <Text className="flex-1 text-[15px] font-jakarta-medium text-black dark:text-white">
               Help Center & FAQs
             </Text>
 
@@ -465,13 +465,13 @@ export default function ProfileScreen() {
 
           <Pressable
             onPress={() => router.push("/legal")}
-            className="flex-row items-center px-3.5 py-3.5"
+            className="flex-row items-center px-3.5 py-5"
           >
             <View className="w-7 items-center mr-2.5">
               <PrivacyPolicyIcon size={18} color={iconTint} />
             </View>
 
-            <Text className="flex-1 text-[14px] font-jakarta-medium text-black dark:text-white">
+            <Text className="flex-1 text-[15px] font-jakarta-medium text-black dark:text-white">
               Privacy Policy & Terms
             </Text>
 
@@ -485,7 +485,7 @@ export default function ProfileScreen() {
         onPress={handleSignOut}
         accessibilityRole="button"
         accessibilityLabel="Sign out"
-        className="flex-row items-center justify-center gap-2 py-3.5 rounded-[16px] bg-[#FF453A]/10 mt-2 mb-4"
+        className="flex-row items-center justify-center gap-2 py-5 rounded-[16px] bg-[#FF453A]/10 mt-2 mb-4"
       >
         <LogOut size={18} color="#FF453A" />
         <Text className="text-[#FF453A] text-[15px] font-jakarta-bold">

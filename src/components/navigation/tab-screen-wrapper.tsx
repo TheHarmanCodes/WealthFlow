@@ -1,10 +1,6 @@
-import React from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  View,
-  useColorScheme,
-} from "react-native";
+import React, { useRef } from "react";
+import { ScrollView, StyleSheet, View, useColorScheme } from "react-native";
+import { BlurTargetView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DynamicScreenHeader } from "./dynamic-screen-header";
 
@@ -16,33 +12,42 @@ interface TabScreenWrapperProps {
 export function TabScreenWrapper({ title, children }: TabScreenWrapperProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
+  const blurTargetRef = useRef<View | null>(null);
+  const headerTop = Math.max(insets.top, 16);
 
   return (
     <View
       style={[
         styles.screenRoot,
-        {
-          backgroundColor: isDark ? "#080C16" : "#F8FAFC",
-          paddingTop: Math.max(insets.top, 16),
-        },
+        { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
       ]}
     >
-      {/* Shared Reusable Dynamic Top Header */}
-      <DynamicScreenHeader title={title} />
+      {/* BlurTargetView wraps screen content so sibling BlurViews (header & popover) blur it live */}
+      <BlurTargetView ref={blurTargetRef} style={styles.screenRoot}>
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.contentContainer,
+            {
+              // 64px header height + 12px top gap + safe-area top
+              paddingTop: headerTop + 76,
+              // 120 padding bottom ensures content can scroll underneath the floating glass tab bar
+              paddingBottom: insets.bottom + 120,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+          contentInsetAdjustmentBehavior="automatic"
+        >
+          {children}
+        </ScrollView>
+      </BlurTargetView>
 
-      {/* Screen Content ScrollView with ample bottom clearance for floating tab bar */}
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.contentContainer,
-          // 120 padding bottom ensures content can scroll underneath the floating glass tab bar
-          { paddingBottom: insets.bottom + 120 },
-        ]}
-        showsVerticalScrollIndicator={false}
-        contentInsetAdjustmentBehavior="automatic"
-      >
-        {children}
-      </ScrollView>
+      {/* Shared Reusable Dynamic Top Header & Popover Overlay */}
+      <DynamicScreenHeader
+        title={title}
+        blurTarget={blurTargetRef}
+        topOffset={headerTop}
+      />
     </View>
   );
 }
@@ -56,6 +61,5 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     paddingHorizontal: 20,
-    paddingTop: 12,
   },
 });

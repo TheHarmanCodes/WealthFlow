@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   Linking,
   Pressable,
-  Switch,
   Text,
   View,
   useColorScheme,
@@ -17,6 +16,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react-native";
+import { PillSwitch } from "@/components/ui/pill-switch";
 import { PushPermissionState } from "@/lib/notifications";
 import { NotificationChannels } from "@/lib/preferences";
 import { AnimatedBottomSheet } from "./animated-bottom-sheet";
@@ -143,10 +143,10 @@ export function NotificationPermissionSheet({
                     Instant ping on large or duplicate charges
                   </Text>
                 </View>
-                <Switch
+                <PillSwitch
                   value={channels.spendingAlerts}
                   onValueChange={(v) => onToggleChannel("spendingAlerts", v)}
-                  trackColor={{ false: "#D1D5DB", true: "#30D158" }}
+                  accessibilityLabel="Toggle unusual spend alerts"
                 />
               </View>
 
@@ -162,10 +162,10 @@ export function NotificationPermissionSheet({
                     Notify when reaching 80% of a monthly limit
                   </Text>
                 </View>
-                <Switch
+                <PillSwitch
                   value={channels.budgetWarnings}
                   onValueChange={(v) => onToggleChannel("budgetWarnings", v)}
-                  trackColor={{ false: "#D1D5DB", true: "#30D158" }}
+                  accessibilityLabel="Toggle budget threshold warnings"
                 />
               </View>
 
@@ -181,10 +181,10 @@ export function NotificationPermissionSheet({
                     Every Sunday cashflow & savings recap
                   </Text>
                 </View>
-                <Switch
+                <PillSwitch
                   value={channels.weeklyDigest}
                   onValueChange={(v) => onToggleChannel("weeklyDigest", v)}
-                  trackColor={{ false: "#D1D5DB", true: "#30D158" }}
+                  accessibilityLabel="Toggle weekly wealth digest"
                 />
               </View>
             </View>

@@ -127,7 +127,7 @@ export default function RootLayout() {
             screenOptions={{
               headerShown: false,
               contentStyle: {
-                backgroundColor: isDark ? "#080C16" : "#FFFFFF",
+                backgroundColor: isDark ? "#000000" : "#FFFFFF",
               },
             }}
           >

@@ -82,7 +82,7 @@ export default function LegalScreen() {
   return (
     <View
       style={{ paddingTop: Math.max(insets.top, 16) }}
-      className="flex-1 bg-[#F8FAFC] dark:bg-[#080C16]"
+      className="flex-1 bg-[#F8FAFC] dark:bg-black"
     >
       {/* Top Bar */}
       <View className="flex-row items-center justify-between px-5 py-3">
@@ -90,7 +90,7 @@ export default function LegalScreen() {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          className="w-10 h-10 rounded-full bg-white dark:bg-[#16181F] border border-black/[0.08] dark:border-white/[0.12] items-center justify-center"
+          className="w-10 h-10 rounded-full bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] items-center justify-center"
         >
           <ArrowLeft size={18} color={isDark ? "#FFFFFF" : "#000000"} />
         </Pressable>
@@ -159,7 +159,7 @@ export default function LegalScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Document Meta Banner */}
-        <View className="rounded-[20px] p-4 mb-4 bg-white dark:bg-[#16181F] border border-black/[0.06] dark:border-white/[0.08]">
+        <View className="rounded-[20px] p-4 mb-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08]">
           <Text className="text-[11px] font-jakarta-bold text-[#007AFF] uppercase tracking-[0.6px]">
             WealthFlow Compliance
           </Text>
@@ -174,7 +174,7 @@ export default function LegalScreen() {
         </View>
 
         {/* Formal Policy Sections */}
-        <View className="rounded-[20px] bg-white dark:bg-[#16181F] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden">
+        <View className="rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden">
           {sections.map((section, idx) => {
             const isLast = idx === sections.length - 1;
             return (

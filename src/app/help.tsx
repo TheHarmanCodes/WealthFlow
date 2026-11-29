@@ -42,14 +42,14 @@ export default function HelpScreen() {
   return (
     <View
       style={{ paddingTop: Math.max(insets.top, 16) }}
-      className="flex-1 bg-[#F8FAFC] dark:bg-[#080C16]"
+      className="flex-1 bg-[#F8FAFC] dark:bg-black"
     >
       <View className="flex-row items-center justify-between px-5 py-3">
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          className="w-10 h-10 rounded-full bg-white dark:bg-[#16181F] border border-black/[0.08] dark:border-white/[0.12] items-center justify-center"
+          className="w-10 h-10 rounded-full bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] items-center justify-center"
         >
           <ArrowLeft size={18} color={isDark ? "#FFFFFF" : "#000000"} />
         </Pressable>
@@ -73,7 +73,7 @@ export default function HelpScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View className="rounded-[20px] bg-white dark:bg-[#16181F] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden">
+        <View className="rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden">
           {FAQ_ITEMS.map((item, idx) => {
             const expanded = openIdx === idx;
             const isLast = idx === FAQ_ITEMS.length - 1;
