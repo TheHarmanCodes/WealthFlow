@@ -1,19 +1,29 @@
 import React, { useRef } from "react";
-import { ScrollView, StyleSheet, View, useColorScheme } from "react-native";
+import { ScrollView, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { BlurTargetView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DynamicScreenHeader } from "./dynamic-screen-header";
+import {
+  DynamicScreenHeader,
+  HEADER_TOP_MARGIN,
+} from "./dynamic-screen-header";
 
 interface TabScreenWrapperProps {
   title: string;
+  hideTitle?: boolean;
+  onBackPress?: () => void;
   children?: React.ReactNode;
 }
 
-export function TabScreenWrapper({ title, children }: TabScreenWrapperProps) {
+export function TabScreenWrapper({
+  title,
+  hideTitle = false,
+  onBackPress,
+  children,
+}: TabScreenWrapperProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const blurTargetRef = useRef<View | null>(null);
-  const headerTop = Math.max(insets.top, 16);
+  const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
 
   return (
     <View
@@ -29,8 +39,8 @@ export function TabScreenWrapper({ title, children }: TabScreenWrapperProps) {
           contentContainerStyle={[
             styles.contentContainer,
             {
-              // 64px header height + 12px top gap + safe-area top
-              paddingTop: headerTop + 76,
+              // Aligns scrollable title row with the fixed 40×40 three-dot ring (headerTop + 12px py-3)
+              paddingTop: headerTop + 12,
               // 120 padding bottom ensures content can scroll underneath the floating glass tab bar
               paddingBottom: insets.bottom + 120,
             },
@@ -38,15 +48,26 @@ export function TabScreenWrapper({ title, children }: TabScreenWrapperProps) {
           showsVerticalScrollIndicator={false}
           contentInsetAdjustmentBehavior="automatic"
         >
+          {/* Scrollable screen title — moves with content while the three-dot ring stays fixed */}
+          {!hideTitle && (
+            <View className="min-h-[40px] justify-center pr-14 mb-4">
+              <Text
+                numberOfLines={1}
+                className="text-[28px] tracking-[-0.5px] font-jakarta-bold text-black dark:text-white"
+              >
+                {title}
+              </Text>
+            </View>
+          )}
           {children}
         </ScrollView>
       </BlurTargetView>
 
-      {/* Shared Reusable Dynamic Top Header & Popover Overlay */}
+      {/* Fixed Top-Right Three-Dots Ring & Optional Top-Left Back Button */}
       <DynamicScreenHeader
-        title={title}
         blurTarget={blurTargetRef}
         topOffset={headerTop}
+        onBackPress={onBackPress}
       />
     </View>
   );

@@ -7,10 +7,11 @@ import {
   View,
   useColorScheme,
 } from "react-native";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  ArrowLeft,
   Calendar,
   Download,
   MoreVertical,
@@ -21,30 +22,44 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
 } from "react-native-reanimated";
+import {
+  LiquidGlassCircleButton,
+  LiquidGlassSurface,
+  useGlassRipple,
+} from "./liquid-glass-circle-button";
 
-// ─── Navbar-matched ripple & glass constants ──────────────────────────────────
-const BUTTON_RIPPLE_SIZE = 54;
-const RIPPLE_SCALE_FROM = 0.55;
-const FADE_IN_OPACITY_MS = 100;
-const SCALE_IN_MS = 250;
-const FADE_OUT_MS = 350;
+// ─── Header top margin & status-bar scrim controls ────────────────────────────
+export const HEADER_TOP_MARGIN = 12;
 
-const RIPPLE_GREY_LIGHT = "rgba(0, 0, 0, 0.08)";
-const RIPPLE_GREY_DARK = "rgba(255, 255, 255, 0.12)";
+// Top status-bar scrim controls (covers signal/battery/notification area without covering the heading)
+const TOP_SCRIM_EXTRA_HEIGHT = 18;
+const TOP_SCRIM_LOCATIONS = [0, 0.4, 0.75, 1] as const;
+const TOP_SCRIM_COLORS_DARK = [
+  "rgba(0, 0, 0, 0.78)",
+  "rgba(0, 0, 0, 0.42)",
+  "rgba(0, 0, 0, 0.12)",
+  "rgba(0, 0, 0, 0)",
+] as const;
+const TOP_SCRIM_COLORS_LIGHT = [
+  "rgba(248, 250, 252, 0.80)",
+  "rgba(248, 250, 252, 0.44)",
+  "rgba(248, 250, 252, 0.14)",
+  "rgba(248, 250, 252, 0)",
+] as const;
 
 const MENU_OPTIONS = [
   { id: "date-range", label: "Date Range Filter", Icon: Calendar },
   { id: "export", label: "Export Statement", Icon: Download },
-  { id: "preferences", label: "App Preference", Icon: Settings },
+  { id: "preferences", label: "App Preferences", Icon: Settings },
 ] as const;
 
 export interface DynamicScreenHeaderProps {
-  title: string;
+  title?: string;
   blurTarget?: React.RefObject<View | null>;
   topOffset?: number;
+  onBackPress?: () => void;
   onMenuPress?: () => void;
   onSelectOption?: (optionId: (typeof MENU_OPTIONS)[number]["id"]) => void;
 }
@@ -58,55 +73,6 @@ interface MenuOptionRowProps {
   }>;
   isDark: boolean;
   onPress: () => void;
-}
-
-function useGlassRipple(isDark: boolean) {
-  const rippleOpacity = useSharedValue(0);
-  const rippleScale = useSharedValue(RIPPLE_SCALE_FROM);
-  const pressInTime = useSharedValue(0);
-
-  function handlePressIn() {
-    rippleScale.set(RIPPLE_SCALE_FROM);
-    pressInTime.set(Date.now());
-    rippleOpacity.set(
-      withTiming(1, {
-        duration: FADE_IN_OPACITY_MS,
-        easing: Easing.out(Easing.quad),
-      }),
-    );
-    rippleScale.set(
-      withTiming(1, {
-        duration: SCALE_IN_MS,
-        easing: Easing.out(Easing.cubic),
-      }),
-    );
-  }
-
-  function handlePressOut() {
-    const elapsed = Date.now() - pressInTime.get();
-    const remaining = Math.max(0, SCALE_IN_MS - elapsed);
-    rippleOpacity.set(
-      withDelay(
-        remaining,
-        withTiming(0, {
-          duration: FADE_OUT_MS,
-          easing: Easing.out(Easing.ease),
-        }),
-      ),
-    );
-  }
-
-  const rippleColor = isDark ? RIPPLE_GREY_DARK : RIPPLE_GREY_LIGHT;
-  const rippleStyle = useAnimatedStyle(
-    () => ({
-      opacity: rippleOpacity.get(),
-      transform: [{ scale: rippleScale.get() }],
-      backgroundColor: rippleColor,
-    }),
-    [rippleColor],
-  );
-
-  return { handlePressIn, handlePressOut, rippleStyle };
 }
 
 function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
@@ -137,18 +103,20 @@ function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
 }
 
 export function DynamicScreenHeader({
-  title,
   blurTarget,
   topOffset,
+  onBackPress,
   onMenuPress,
   onSelectOption,
 }: DynamicScreenHeaderProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
-  const resolvedTopOffset = topOffset ?? Math.max(insets.top, 16);
+  const router = useRouter();
+  const resolvedTopOffset =
+    topOffset ?? Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
   const [menuVisible, setMenuVisible] = useState(false);
   const [menuTop, setMenuTop] = useState(resolvedTopOffset + 64);
-  const buttonRef = useRef<View>(null);
+  const buttonRef = useRef<View | null>(null);
   const isClosing = useRef(false);
   const pendingAfterCloseRef = useRef<(() => void) | undefined>(undefined);
 
@@ -228,9 +196,6 @@ export function DynamicScreenHeader({
     return () => sub.remove();
   }, [menuVisible, closeMenu]);
 
-  // Navbar-matched ease-out circular touch ripple on the 40×40 button
-  const { handlePressIn, handlePressOut, rippleStyle } = useGlassRipple(isDark);
-
   const handleButtonPress = () => {
     if (onMenuPress) {
       onMenuPress();
@@ -241,30 +206,30 @@ export function DynamicScreenHeader({
     setMenuVisible(true);
   };
 
+  const handleOptionSelect = (id: (typeof MENU_OPTIONS)[number]["id"]) => {
+    closeMenu(() => {
+      if (id === "preferences") {
+        router.push("/app-preferences");
+      }
+      onSelectOption?.(id);
+    });
+  };
+
   const topScrimColors = isDark
-    ? ([
-        "rgba(0, 0, 0, 0.95)",
-        "rgba(0, 0, 0, 0.65)",
-        "rgba(0, 0, 0, 0.24)",
-        "rgba(0, 0, 0, 0)",
-      ] as const)
-    : ([
-        "rgba(255, 255, 255, 0.92)",
-        "rgba(255, 255, 255, 0.72)",
-        "rgba(255, 255, 255, 0.28)",
-        "rgba(255, 255, 255, 0)",
-      ] as const);
+    ? TOP_SCRIM_COLORS_DARK
+    : TOP_SCRIM_COLORS_LIGHT;
+  const iconColor = isDark ? "#FFFFFF" : "#000000";
 
   return (
     <View
       pointerEvents="box-none"
       style={[StyleSheet.absoluteFill, { zIndex: 1000 }]}
     >
-      {/* Full-width top-0 downward-fading gradient scrim behind status bar & header */}
+      {/* Full-width top-0 downward-fading gradient scrim behind status bar */}
       <LinearGradient
         pointerEvents="none"
         colors={topScrimColors}
-        locations={[0, 0.35, 0.72, 1]}
+        locations={TOP_SCRIM_LOCATIONS}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={{
@@ -272,94 +237,37 @@ export function DynamicScreenHeader({
           top: 0,
           left: 0,
           right: 0,
-          height: resolvedTopOffset + 96,
+          height: resolvedTopOffset + TOP_SCRIM_EXTRA_HEIGHT,
         }}
       />
 
       <View
         pointerEvents="box-none"
         style={{ paddingTop: resolvedTopOffset }}
-        className="flex-row items-center justify-between px-5 py-3"
+        className={`flex-row items-center px-5 py-3 ${
+          onBackPress ? "justify-between" : "justify-end"
+        }`}
       >
-        {/* Left Side: Large, Bold Dynamic Screen Title */}
-        <Text
-          numberOfLines={1}
-          className="text-[28px] tracking-[-0.5px] font-jakarta-bold text-black dark:text-white"
-        >
-          {title}
-        </Text>
-
-        {/* Right Side: 40×40 Circular Liquid-Glass Three-Dots Button */}
-        <View
-          ref={buttonRef}
-          collapsable={false}
-          className="w-10 h-10 rounded-full items-center justify-center"
-        >
-          {/* Unclipped circular touch ripple — blooms outside the 40×40 ring */}
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              {
-                position: "absolute",
-                width: BUTTON_RIPPLE_SIZE,
-                height: BUTTON_RIPPLE_SIZE,
-                borderRadius: 9999,
-              },
-              rippleStyle,
-            ]}
-          />
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open options menu"
-            onPressIn={handlePressIn}
-            onPressOut={handlePressOut}
-            onPress={handleButtonPress}
-            className="w-full h-full rounded-full items-center justify-center"
+        {/* Optional Top-Left: Reusable 40×40 Circular Liquid-Glass Back Button */}
+        {onBackPress && (
+          <LiquidGlassCircleButton
+            onPress={onBackPress}
+            accessibilityLabel="Go back to dashboard"
+            blurTarget={blurTarget}
           >
-            {/* Clipped 40×40 Liquid Glass circle */}
-            <View
-              pointerEvents="none"
-              className="absolute inset-0 rounded-full overflow-hidden"
-            >
-              <BlurView
-                intensity={65}
-                tint={isDark ? "systemMaterialDark" : "systemMaterialLight"}
-                blurMethod={blurTarget ? "dimezisBlurView" : "none"}
-                blurTarget={blurTarget}
-                style={StyleSheet.absoluteFill}
-              />
-              <View
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    backgroundColor: isDark
-                      ? "rgba(28, 28, 30, 0.48)"
-                      : "rgba(255, 255, 255, 0.46)",
-                  },
-                ]}
-              />
-            </View>
+            <ArrowLeft size={18} color={iconColor} strokeWidth={2.2} />
+          </LiquidGlassCircleButton>
+        )}
 
-            {/* Three-dots icon */}
-            <MoreVertical
-              size={18}
-              color={isDark ? "#FFFFFF" : "#000000"}
-              strokeWidth={2.2}
-            />
-          </Pressable>
-
-          {/* Hairline Liquid Glass border ring */}
-          <View
-            pointerEvents="none"
-            style={{
-              borderColor: isDark
-                ? "rgba(255, 255, 255, 0.16)"
-                : "rgba(0, 0, 0, 0.08)",
-            }}
-            className="absolute inset-0 rounded-full border"
-          />
-        </View>
+        {/* Fixed Top-Right: 40×40 Circular Liquid-Glass Three-Dots Button */}
+        <LiquidGlassCircleButton
+          buttonRef={buttonRef}
+          onPress={handleButtonPress}
+          accessibilityLabel="Open options menu"
+          blurTarget={blurTarget}
+        >
+          <MoreVertical size={18} color={iconColor} strokeWidth={2.2} />
+        </LiquidGlassCircleButton>
       </View>
 
       {/* Same-window transparent-backdrop popover menu so BlurView blurs BlurTargetView live */}
@@ -371,7 +279,7 @@ export function DynamicScreenHeader({
               if (width > 0) menuWidth.set(width);
               if (height > 0) menuHeight.set(height);
             }}
-            className="absolute right-5 w-[200px] rounded-[24px]"
+            className="absolute right-5 w-[206px] rounded-[24px]"
             style={[{ top: menuTop }, menuAnimatedStyle]}
           >
             <Pressable
@@ -380,24 +288,10 @@ export function DynamicScreenHeader({
             >
               {/* Full-bleed clipping container (borderless so Android clips flush) */}
               <View className="rounded-[24px] overflow-hidden py-1.5">
-                {/* Layer 1 — real native Liquid Glass blur */}
-                <BlurView
-                  intensity={65}
-                  tint={isDark ? "systemMaterialDark" : "systemMaterialLight"}
-                  blurMethod={blurTarget ? "dimezisBlurView" : "none"}
+                <LiquidGlassSurface
                   blurTarget={blurTarget}
-                  style={StyleSheet.absoluteFill}
-                />
-                {/* Layer 2 — adaptive translucent glass tint (no opaque white wash) */}
-                <View
-                  style={[
-                    StyleSheet.absoluteFill,
-                    {
-                      backgroundColor: isDark
-                        ? "rgba(28, 28, 30, 0.50)"
-                        : "rgba(255, 255, 255, 0.48)",
-                    },
-                  ]}
+                  tintAlphaLight={0.48}
+                  tintAlphaDark={0.50}
                 />
 
                 {/* Layer 3 — menu options */}
@@ -407,7 +301,7 @@ export function DynamicScreenHeader({
                     label={label}
                     Icon={Icon}
                     isDark={isDark}
-                    onPress={() => closeMenu(() => onSelectOption?.(id))}
+                    onPress={() => handleOptionSelect(id)}
                   />
                 ))}
               </View>

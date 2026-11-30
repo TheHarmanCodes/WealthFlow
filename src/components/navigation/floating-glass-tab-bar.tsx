@@ -29,6 +29,7 @@ import {
   WalletSolidIcon,
 } from "./android-tab-icons";
 import { GlassTabItem } from "./glass-tab-item";
+import { usePreferences } from "@/lib/preferences";
 
 // ─── Type ─────────────────────────────────────────────────────────────────────
 export type BottomTabBarProps = Parameters<
@@ -82,6 +83,7 @@ export function FloatingGlassTabBar({
 }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
+  const { prefs } = usePreferences();
   const bottom = Math.max(insets.bottom, 12);
 
   const scrimColors = isDark
@@ -125,7 +127,7 @@ export function FloatingGlassTabBar({
         <View className="flex-1 rounded-full overflow-hidden">
           {/* Layer 1 — frosted glass */}
           <BlurView
-            intensity={80}
+            intensity={prefs.glassBlurIntensity}
             tint={isDark ? "dark" : "light"}
             style={StyleSheet.absoluteFill}
           />
