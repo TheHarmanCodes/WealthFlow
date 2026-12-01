@@ -137,6 +137,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="legal" />
             <Stack.Screen name="help" />
+            <Stack.Screen name="app-preferences" />
             <Stack.Screen name="design" />
             <Stack.Screen name="sso-callback" />
           </Stack>

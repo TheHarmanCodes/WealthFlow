@@ -12,6 +12,19 @@ export interface NotificationChannels {
   weeklyDigest: boolean;
 }
 
+export const MIN_GLASS_BLUR_INTENSITY = 10;
+export const MAX_GLASS_BLUR_INTENSITY = 100;
+export const DEFAULT_GLASS_BLUR_INTENSITY = 65;
+
+export function clampGlassBlurIntensity(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_GLASS_BLUR_INTENSITY;
+  }
+  return Math.round(
+    Math.min(MAX_GLASS_BLUR_INTENSITY, Math.max(MIN_GLASS_BLUR_INTENSITY, value)),
+  );
+}
+
 export interface UserPreferences {
   biometricEnabled: boolean;
   themeMode: ThemePreference;
@@ -20,6 +33,7 @@ export interface UserPreferences {
   pushEnabled: boolean;
   hasSeenNotificationPrompt: boolean;
   notificationChannels: NotificationChannels;
+  glassBlurIntensity: number;
 }
 
 /**
@@ -47,6 +61,7 @@ function createDefaultPreferences(): UserPreferences {
       budgetWarnings: true,
       weeklyDigest: true,
     },
+    glassBlurIntensity: DEFAULT_GLASS_BLUR_INTENSITY,
   };
 }
 
@@ -156,6 +171,9 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           ...defaults,
           ...parsed,
           biometricEnabled: true,
+          glassBlurIntensity: clampGlassBlurIntensity(
+            parsed.glassBlurIntensity,
+          ),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -176,6 +194,9 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           ...defaults,
           ...parsed,
           biometricEnabled: bioEnabled,
+          glassBlurIntensity: clampGlassBlurIntensity(
+            parsed.glassBlurIntensity,
+          ),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -220,6 +241,10 @@ export async function updatePreferences(
   const next: UserPreferences = {
     ...currentPrefs,
     ...patch,
+    glassBlurIntensity:
+      patch.glassBlurIntensity !== undefined
+        ? clampGlassBlurIntensity(patch.glassBlurIntensity)
+        : currentPrefs.glassBlurIntensity,
     notificationChannels: {
       ...currentPrefs.notificationChannels,
       ...(patch.notificationChannels ?? {}),
@@ -257,6 +282,7 @@ export async function updatePreferences(
       pushEnabled: next.pushEnabled,
       hasSeenNotificationPrompt: next.hasSeenNotificationPrompt,
       notificationChannels: next.notificationChannels,
+      glassBlurIntensity: next.glassBlurIntensity,
     };
     await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(serializable));
   } catch (e) {
