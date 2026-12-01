@@ -88,10 +88,7 @@ export default function AppPreferencesScreen() {
 
   return (
     <GestureHandlerRootView
-      style={[
-        styles.root,
-        { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
-      ]}
+      style={[styles.root, { backgroundColor: isDark ? "#000000" : "#F8FAFC" }]}
     >
       {/* Top Bar with reusable Liquid Glass Back Arrow */}
       <BlurTargetView ref={pageBlurTargetRef} style={styles.root}>
@@ -261,7 +258,7 @@ export default function AppPreferencesScreen() {
                       blurTarget={previewBlurTargetRef}
                       intensityOverride={activeIntensity}
                       tintAlphaLight={0.48}
-                      tintAlphaDark={0.50}
+                      tintAlphaDark={0.5}
                     />
 
                     {[
