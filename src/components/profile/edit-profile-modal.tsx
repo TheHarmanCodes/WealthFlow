@@ -105,7 +105,8 @@ function validateUsernameFormat(
   if (!USERNAME_ALLOWED_REGEX.test(value)) {
     return {
       valid: false,
-      message: "Only letters, numbers, hyphens (-), and underscores (_) allowed.",
+      message:
+        "Only letters, numbers, hyphens (-), and underscores (_) allowed.",
     };
   }
   if (USERNAME_NUMERIC_ONLY_REGEX.test(value)) {
@@ -123,7 +124,12 @@ function isUsernameUnavailableError(err: unknown): boolean {
     code?: string;
     message?: string;
     longMessage?: string;
-    errors?: { code?: string; message?: string; longMessage?: string; meta?: { paramName?: string } }[];
+    errors?: {
+      code?: string;
+      message?: string;
+      longMessage?: string;
+      meta?: { paramName?: string };
+    }[];
   };
   const firstErr = e.errors?.[0];
   const code = e.code ?? firstErr?.code ?? "";
@@ -171,9 +177,7 @@ export function EditProfileModal({
   initialSection = "profile",
 }: EditProfileModalProps) {
   if (!visible) return null;
-  return (
-    <EditProfileBody onClose={onClose} initialSection={initialSection} />
-  );
+  return <EditProfileBody onClose={onClose} initialSection={initialSection} />;
 }
 
 function EditProfileBody({
@@ -346,7 +350,9 @@ function EditProfileBody({
     setPhotoBusy(true);
     try {
       const mime = asset.mimeType ?? "image/jpeg";
-      await user.setProfileImage({ file: `data:${mime};base64,${asset.base64}` });
+      await user.setProfileImage({
+        file: `data:${mime};base64,${asset.base64}`,
+      });
       await user.reload();
       showSuccessToast("Profile photo updated");
     } catch (err) {
@@ -473,9 +479,9 @@ function EditProfileBody({
       });
 
       await user.reload();
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success,
-      ).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
       requestClose();
     } catch (err) {
       if (isUsernameUnavailableError(err)) {
@@ -494,9 +500,26 @@ function EditProfileBody({
   };
 
   // ── Session Reverification Helper ──────────────────────────────────────────
+  const setSensitiveActionError = (
+    action: "password" | "email" | null,
+    message: string,
+  ) => {
+    if (action === "email") {
+      setEmailError(message);
+    } else {
+      setPasswordError(message);
+    }
+  };
+
   const beginReverification = async (action: "password" | "email") => {
+    if (action === "password") {
+      setPasswordExpanded(true);
+    }
     if (!session) {
-      setPasswordError("No active session found. Please sign in again.");
+      setSensitiveActionError(
+        action,
+        "No active session found. Please sign in again.",
+      );
       return;
     }
     try {
@@ -505,6 +528,7 @@ function EditProfileBody({
       });
       if (verification.status === "complete") {
         if (action === "password") await executePasswordUpdate(false);
+        else await handleAddEmail(false);
         return;
       }
       const emailFactor = verification.supportedFirstFactors?.find(
@@ -519,39 +543,44 @@ function EditProfileBody({
         });
         setReverifyMethod("email_code");
       } else {
-        setPasswordError(
+        setSensitiveActionError(
+          action,
           "Please sign out and sign back in recently before changing sensitive security settings.",
         );
       }
     } catch (err) {
-      setPasswordError(getClerkErrorMessage(err));
+      setSensitiveActionError(action, getClerkErrorMessage(err));
     }
   };
 
   const handleSubmitReverify = async () => {
     if (!session || !reverifyMethod || !reverifyCode.trim()) return;
+    const action = pendingSensitiveAction;
     setPasswordBusy(true);
     setPasswordError(null);
+    setEmailError(null);
     try {
       const res = await session.attemptFirstFactorVerification({
         strategy: "email_code",
         code: reverifyCode.trim(),
       });
       if (res.status === "complete") {
-        const nextAction = pendingSensitiveAction;
         setReverifyMethod(null);
         setPendingSensitiveAction(null);
         setReverifyCode("");
-        if (nextAction === "password") {
+        if (action === "password") {
           await executePasswordUpdate(false);
-        } else if (nextAction === "email") {
+        } else if (action === "email") {
           await handleAddEmail(false);
         }
       } else {
-        setPasswordError("Verification incomplete. Check the code and retry.");
+        setSensitiveActionError(
+          action,
+          "Verification incomplete. Check the code and retry.",
+        );
       }
     } catch (err) {
-      setPasswordError(getClerkErrorMessage(err));
+      setSensitiveActionError(action, getClerkErrorMessage(err));
     } finally {
       setPasswordBusy(false);
     }
@@ -613,10 +642,18 @@ function EditProfileBody({
     setEmailBusy(true);
     setEmailError(null);
     try {
-      const created = await user.createEmailAddress({ email: trimmed });
-      await created.prepareVerification({ strategy: "email_code" });
-      setPendingEmailId(created.id);
+      const existingUnverified = user.emailAddresses.find(
+        (e) =>
+          e.emailAddress.toLowerCase() === trimmed.toLowerCase() &&
+          e.verification?.status !== "verified",
+      );
+      const target =
+        existingUnverified ?? (await user.createEmailAddress({ email: trimmed }));
+      // Retain created/existing email ID immediately before code delivery so retries can resume
+      setPendingEmailId(target.id);
       setEmailVerifyCode("");
+      await target.prepareVerification({ strategy: "email_code" });
+      await user.reload();
       showSuccessToast(`Verification code sent to ${trimmed}`);
     } catch (err) {
       if (allowReverify && isReverificationError(err)) {
@@ -624,6 +661,29 @@ function EditProfileBody({
       } else {
         setEmailError(getClerkErrorMessage(err));
       }
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  const handleResumeEmailVerification = async (emailId: string) => {
+    if (!user) return;
+    const target = user.emailAddresses.find((e) => e.id === emailId);
+    if (!target) {
+      setEmailError("Email entry no longer found.");
+      return;
+    }
+    setAddEmailOpen(true);
+    setPendingEmailId(target.id);
+    setNewEmailInput(target.emailAddress);
+    setEmailVerifyCode("");
+    setEmailBusy(true);
+    setEmailError(null);
+    try {
+      await target.prepareVerification({ strategy: "email_code" });
+      showSuccessToast(`Verification code sent to ${target.emailAddress}`);
+    } catch (err) {
+      setEmailError(getClerkErrorMessage(err));
     } finally {
       setEmailBusy(false);
     }
@@ -686,6 +746,53 @@ function EditProfileBody({
   const lineCol = isDark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.10)";
   const surfaceBg = isDark ? "#1C1C1E" : "#F5F5F7";
 
+  const renderReverifyBox = () => (
+    <View
+      style={[
+        styles.reverifyBox,
+        {
+          backgroundColor: isDark
+            ? "rgba(0,122,255,0.12)"
+            : "rgba(0,122,255,0.08)",
+        },
+      ]}
+    >
+      <View className="flex-row items-center gap-2 mb-2">
+        <MailCheck size={15} color="#007AFF" />
+        <Text style={[styles.rowTitle, { color: textPrimary }]}>
+          Verify Your Identity
+        </Text>
+      </View>
+      <Text style={[styles.rowSub, { color: textMuted, marginBottom: 8 }]}>
+        Enter the 6-digit code sent to your primary email to authorize this
+        security change.
+      </Text>
+      <TextInput
+        value={reverifyCode}
+        onChangeText={setReverifyCode}
+        placeholder="6-digit code"
+        placeholderTextColor={textMuted}
+        keyboardType="number-pad"
+        style={[
+          styles.cardInput,
+          {
+            color: textPrimary,
+            borderColor: lineCol,
+          },
+        ]}
+      />
+      <Pressable
+        onPress={handleSubmitReverify}
+        disabled={passwordBusy}
+        style={styles.primarySmallBtn}
+      >
+        <Text style={styles.primarySmallBtnText}>
+          {passwordBusy ? "Verifying..." : "Confirm Code"}
+        </Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <Modal
       visible
@@ -695,11 +802,7 @@ function EditProfileBody({
       onRequestClose={requestClose}
     >
       <Animated.View
-        style={[
-          styles.modalRoot,
-          { backgroundColor: bgColor },
-          modalAnimStyle,
-        ]}
+        style={[styles.modalRoot, { backgroundColor: bgColor }, modalAnimStyle]}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -719,9 +822,7 @@ function EditProfileBody({
               style={[
                 styles.circleBtn,
                 {
-                  backgroundColor: isDark
-                    ? "#1C1C1E"
-                    : "rgba(0, 0, 0, 0.06)",
+                  backgroundColor: isDark ? "#1C1C1E" : "rgba(0, 0, 0, 0.06)",
                 },
               ]}
             >
@@ -787,10 +888,7 @@ function EditProfileBody({
                 disabled={photoBusy}
                 accessibilityRole="button"
                 accessibilityLabel="Change profile photo"
-                style={[
-                  styles.heroAvatar,
-                  { backgroundColor: surfaceBg },
-                ]}
+                style={[styles.heroAvatar, { backgroundColor: surfaceBg }]}
               >
                 {user?.hasImage && user.imageUrl ? (
                   <Image
@@ -821,7 +919,12 @@ function EditProfileBody({
             <View style={styles.fieldsStack}>
               {/* First & Last Name */}
               <View style={styles.nameRow}>
-                <View style={[styles.fieldCol, { borderBottomColor: firstNameError ? "#FF453A" : lineCol }]}>
+                <View
+                  style={[
+                    styles.fieldCol,
+                    { borderBottomColor: firstNameError ? "#FF453A" : lineCol },
+                  ]}
+                >
                   <Text style={[styles.fieldLabel, { color: textMuted }]}>
                     First Name
                   </Text>
@@ -838,7 +941,12 @@ function EditProfileBody({
                   )}
                 </View>
 
-                <View style={[styles.fieldCol, { borderBottomColor: lastNameError ? "#FF453A" : lineCol }]}>
+                <View
+                  style={[
+                    styles.fieldCol,
+                    { borderBottomColor: lastNameError ? "#FF453A" : lineCol },
+                  ]}
+                >
                   <Text style={[styles.fieldLabel, { color: textMuted }]}>
                     Last Name
                   </Text>
@@ -961,7 +1069,9 @@ function EditProfileBody({
             <Text style={[styles.sectionHeader, { color: textMuted }]}>
               PROFILE PRIVACY
             </Text>
-            <View style={[styles.sectionBorderTop, { borderTopColor: lineCol }]}>
+            <View
+              style={[styles.sectionBorderTop, { borderTopColor: lineCol }]}
+            >
               <Pressable
                 onPress={() => {
                   Haptics.selectionAsync().catch(() => {});
@@ -1094,56 +1204,9 @@ function EditProfileBody({
 
               {passwordExpanded && (
                 <View style={styles.expandedBody}>
-                  {reverifyMethod && (
-                    <View
-                      style={[
-                        styles.reverifyBox,
-                        {
-                          backgroundColor: isDark
-                            ? "rgba(0,122,255,0.12)"
-                            : "rgba(0,122,255,0.08)",
-                        },
-                      ]}
-                    >
-                      <View className="flex-row items-center gap-2 mb-2">
-                        <MailCheck size={15} color="#007AFF" />
-                        <Text
-                          style={[styles.rowTitle, { color: textPrimary }]}
-                        >
-                          Verify Your Identity
-                        </Text>
-                      </View>
-                      <Text
-                        style={[styles.rowSub, { color: textMuted, marginBottom: 8 }]}
-                      >
-                        Enter the 6-digit code sent to your primary email to
-                        authorize this security change.
-                      </Text>
-                      <TextInput
-                        value={reverifyCode}
-                        onChangeText={setReverifyCode}
-                        placeholder="6-digit code"
-                        placeholderTextColor={textMuted}
-                        keyboardType="number-pad"
-                        style={[
-                          styles.cardInput,
-                          {
-                            color: textPrimary,
-                            borderColor: lineCol,
-                          },
-                        ]}
-                      />
-                      <Pressable
-                        onPress={handleSubmitReverify}
-                        disabled={passwordBusy}
-                        style={styles.primarySmallBtn}
-                      >
-                        <Text style={styles.primarySmallBtnText}>
-                          {passwordBusy ? "Verifying..." : "Confirm Code"}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  )}
+                  {reverifyMethod &&
+                    pendingSensitiveAction === "password" &&
+                    renderReverifyBox()}
 
                   {user?.passwordEnabled && (
                     <TextInput
@@ -1182,7 +1245,9 @@ function EditProfileBody({
                   />
 
                   <View style={styles.signOutOthersRow}>
-                    <Text style={[styles.rowSub, { color: textPrimary, flex: 1 }]}>
+                    <Text
+                      style={[styles.rowSub, { color: textPrimary, flex: 1 }]}
+                    >
                       Sign out of all other devices
                     </Text>
                     <PillSwitch
@@ -1251,12 +1316,22 @@ function EditProfileBody({
                         <Text style={styles.blueActionText}>Make Primary</Text>
                       </Pressable>
                     )}
-                    {isPrimary && (
-                      <CheckCircle2 size={16} color="#30D158" />
+                    {!isVerified && (
+                      <Pressable
+                        onPress={() => void handleResumeEmailVerification(em.id)}
+                        disabled={emailBusy}
+                      >
+                        <Text style={styles.blueActionText}>Verify</Text>
+                      </Pressable>
                     )}
+                    {isPrimary && <CheckCircle2 size={16} color="#30D158" />}
                   </View>
                 );
               })}
+
+              {reverifyMethod && pendingSensitiveAction === "email" && (
+                <View style={styles.expandedBody}>{renderReverifyBox()}</View>
+              )}
 
               {/* Add Secondary Email */}
               {!addEmailOpen ? (
@@ -1322,15 +1397,31 @@ function EditProfileBody({
                           { color: textPrimary, borderColor: lineCol },
                         ]}
                       />
-                      <Pressable
-                        onPress={() => void handleVerifyEmailCode()}
-                        disabled={emailBusy}
-                        style={styles.primarySmallBtn}
-                      >
-                        <Text style={styles.primarySmallBtnText}>
-                          {emailBusy ? "Verifying..." : "Verify Email"}
-                        </Text>
-                      </Pressable>
+                      <View style={styles.rowBtns}>
+                        <Pressable
+                          onPress={() =>
+                            void handleResumeEmailVerification(pendingEmailId)
+                          }
+                          disabled={emailBusy}
+                          style={[
+                            styles.secondarySmallBtn,
+                            { borderColor: lineCol },
+                          ]}
+                        >
+                          <Text style={{ color: textPrimary, fontSize: 13 }}>
+                            Resend
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => void handleVerifyEmailCode()}
+                          disabled={emailBusy}
+                          style={[styles.primarySmallBtn, styles.flex1]}
+                        >
+                          <Text style={styles.primarySmallBtnText}>
+                            {emailBusy ? "Verifying..." : "Verify Email"}
+                          </Text>
+                        </Pressable>
+                      </View>
                     </>
                   )}
                   {emailError && (
@@ -1343,12 +1434,14 @@ function EditProfileBody({
               {user?.verifiedExternalAccounts &&
                 user.verifiedExternalAccounts.length > 0 && (
                   <View
-                    style={[
-                      styles.connectedWrap,
-                      { borderTopColor: lineCol },
-                    ]}
+                    style={[styles.connectedWrap, { borderTopColor: lineCol }]}
                   >
-                    <Text style={[styles.rowSub, { color: textMuted, marginBottom: 6 }]}>
+                    <Text
+                      style={[
+                        styles.rowSub,
+                        { color: textMuted, marginBottom: 6 },
+                      ]}
+                    >
                       Connected Sign-In Providers
                     </Text>
                     <View className="flex-row flex-wrap gap-2">

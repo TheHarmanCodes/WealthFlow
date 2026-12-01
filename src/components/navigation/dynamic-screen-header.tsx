@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   BackHandler,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   useColorScheme,
 } from "react-native";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -111,6 +113,7 @@ export function DynamicScreenHeader({
 }: DynamicScreenHeaderProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
+  const useNativeIosGlass = Platform.OS === "ios" && isLiquidGlassAvailable();
   const router = useRouter();
   const resolvedTopOffset =
     topOffset ?? Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
@@ -174,17 +177,21 @@ export function DynamicScreenHeader({
   const menuAnimatedStyle = useAnimatedStyle(() => {
     const originOffsetX = menuWidth.get() / 2 - 20;
     const originOffsetY = -menuHeight.get() / 2;
+    const transform = [
+      { translateX: originOffsetX },
+      { translateY: originOffsetY },
+      { scale: menuScale.get() },
+      { translateX: -originOffsetX },
+      { translateY: -originOffsetY },
+    ];
+    if (useNativeIosGlass) {
+      return { transform };
+    }
     return {
       opacity: menuOpacity.get(),
-      transform: [
-        { translateX: originOffsetX },
-        { translateY: originOffsetY },
-        { scale: menuScale.get() },
-        { translateX: -originOffsetX },
-        { translateY: -originOffsetY },
-      ],
+      transform,
     };
-  });
+  }, [useNativeIosGlass]);
 
   // Close popover on Android hardware back button
   useEffect(() => {

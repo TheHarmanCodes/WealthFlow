@@ -32,7 +32,6 @@ export interface MockTransaction {
   category: string;
   categoryTheme: CategoryTheme;
   date: string; // ISO string
-  displayDate: string;
   type: TransactionType;
   status: TransactionStatus;
   paymentMethod: string;
@@ -48,7 +47,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Income",
     categoryTheme: "green",
     date: "2026-11-30T10:30:00Z",
-    displayDate: "Today, 10:30 AM",
     type: "income",
     status: "completed",
     paymentMethod: "Direct Deposit",
@@ -62,7 +60,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Groceries",
     categoryTheme: "orange",
     date: "2026-11-29T16:45:00Z",
-    displayDate: "Yesterday, 4:45 PM",
     type: "expense",
     status: "completed",
     paymentMethod: "Apple Card",
@@ -75,7 +72,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Dining",
     categoryTheme: "orange",
     date: "2026-11-29T09:12:00Z",
-    displayDate: "Yesterday, 9:12 AM",
     type: "expense",
     status: "completed",
     paymentMethod: "Apple Pay",
@@ -88,7 +84,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Transport",
     categoryTheme: "blue",
     date: "2026-11-27T18:30:00Z",
-    displayDate: "Nov 27, 6:30 PM",
     type: "expense",
     status: "completed",
     paymentMethod: "Visa •• 4211",
@@ -101,7 +96,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Investment",
     categoryTheme: "green",
     date: "2026-11-26T12:00:00Z",
-    displayDate: "Nov 26, 12:00 PM",
     type: "income",
     status: "completed",
     paymentMethod: "Brokerage Account",
@@ -115,7 +109,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Entertainment",
     categoryTheme: "red",
     date: "2026-11-25T07:00:00Z",
-    displayDate: "Nov 25",
     type: "expense",
     status: "completed",
     paymentMethod: "Apple Card",
@@ -128,7 +121,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Utilities",
     categoryTheme: "purple",
     date: "2026-11-24T10:00:00Z",
-    displayDate: "Nov 24",
     type: "expense",
     status: "completed",
     paymentMethod: "Bank Transfer",
@@ -141,7 +133,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Health",
     categoryTheme: "teal",
     date: "2026-11-23T08:00:00Z",
-    displayDate: "Nov 23",
     type: "expense",
     status: "completed",
     paymentMethod: "Visa •• 4211",
@@ -154,7 +145,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Income",
     categoryTheme: "green",
     date: "2026-11-20T15:00:00Z",
-    displayDate: "Nov 20",
     type: "income",
     status: "completed",
     paymentMethod: "Bank Transfer",
@@ -168,7 +158,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Dining",
     categoryTheme: "orange",
     date: "2026-11-18T20:30:00Z",
-    displayDate: "Nov 18",
     type: "expense",
     status: "completed",
     paymentMethod: "Apple Card",
@@ -181,7 +170,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Travel",
     categoryTheme: "blue",
     date: "2026-11-15T06:00:00Z",
-    displayDate: "Nov 15",
     type: "expense",
     status: "completed",
     paymentMethod: "Visa •• 4211",
@@ -195,7 +183,6 @@ export const MOCK_TRANSACTIONS: MockTransaction[] = [
     category: "Insurance",
     categoryTheme: "red",
     date: "2026-11-10T09:00:00Z",
-    displayDate: "Nov 10",
     type: "expense",
     status: "completed",
     paymentMethod: "Bank Transfer",
@@ -246,4 +233,42 @@ export function formatCurrency(
 export function pctChange(current: number, prior: number): number {
   if (prior === 0) return 0;
   return Math.round(((current - prior) / prior) * 100 * 10) / 10;
+}
+
+/** Formats an ISO transaction timestamp relative to the current local calendar date. */
+export function formatTransactionDate(
+  isoDate: string,
+  includeTimeForOlder = false,
+): string {
+  const txDate = new Date(isoDate);
+  if (Number.isNaN(txDate.getTime())) return isoDate;
+
+  const now = new Date();
+  const startOfTx = new Date(
+    txDate.getFullYear(),
+    txDate.getMonth(),
+    txDate.getDate(),
+  );
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  const dayDiff = Math.round(
+    (startOfToday.getTime() - startOfTx.getTime()) / 86_400_000,
+  );
+  const timeStr = txDate.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  if (dayDiff === 0) return `Today, ${timeStr}`;
+  if (dayDiff === 1) return `Yesterday, ${timeStr}`;
+
+  const datePart = txDate.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(txDate.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+  });
+  return includeTimeForOlder ? `${datePart}, ${timeStr}` : datePart;
 }

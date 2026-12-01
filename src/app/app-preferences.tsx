@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
   Linking,
   Platform,
@@ -14,17 +14,7 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import {
-  Gesture,
-  GestureDetector,
-  GestureHandlerRootView,
-} from "react-native-gesture-handler";
-import Animated, {
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from "react-native-reanimated";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowLeft,
@@ -43,11 +33,11 @@ import {
   LiquidGlassCircleButton,
   LiquidGlassSurface,
 } from "@/components/navigation/liquid-glass-circle-button";
+import { BlurRangeSlider } from "@/components/ui/blur-range-slider";
 import {
   DEFAULT_GLASS_BLUR_INTENSITY,
   MAX_GLASS_BLUR_INTENSITY,
   MIN_GLASS_BLUR_INTENSITY,
-  clampGlassBlurIntensity,
   usePreferences,
 } from "@/lib/preferences";
 
@@ -57,160 +47,6 @@ const PRESETS = [
   { label: "Default", value: 65 },
   { label: "Frosted", value: 90 },
 ] as const;
-
-const THUMB_SIZE = 26;
-
-interface BlurRangeSliderProps {
-  value: number;
-  isDark: boolean;
-  onLiveChange: (nextValue: number) => void;
-  onCommit: (nextValue: number) => void;
-}
-
-function BlurRangeSlider({
-  value,
-  isDark,
-  onLiveChange,
-  onCommit,
-}: BlurRangeSliderProps) {
-  const trackWidth = useSharedValue(260);
-  const progress = useSharedValue(
-    (value - MIN_GLASS_BLUR_INTENSITY) /
-      (MAX_GLASS_BLUR_INTENSITY - MIN_GLASS_BLUR_INTENSITY),
-  );
-  const isDragging = useSharedValue(0);
-
-  useEffect(() => {
-    if (isDragging.get() === 1) return;
-    const target =
-      (value - MIN_GLASS_BLUR_INTENSITY) /
-      (MAX_GLASS_BLUR_INTENSITY - MIN_GLASS_BLUR_INTENSITY);
-    progress.set(withSpring(target, { damping: 24, stiffness: 280 }));
-  }, [isDragging, progress, value]);
-
-  const emitLive = useCallback(
-    (p: number) => {
-      const next = clampGlassBlurIntensity(
-        MIN_GLASS_BLUR_INTENSITY +
-          p * (MAX_GLASS_BLUR_INTENSITY - MIN_GLASS_BLUR_INTENSITY),
-      );
-      onLiveChange(next);
-    },
-    [onLiveChange],
-  );
-
-  const emitCommit = useCallback(
-    (p: number) => {
-      const next = clampGlassBlurIntensity(
-        MIN_GLASS_BLUR_INTENSITY +
-          p * (MAX_GLASS_BLUR_INTENSITY - MIN_GLASS_BLUR_INTENSITY),
-      );
-      Haptics.selectionAsync().catch(() => {});
-      onCommit(next);
-    },
-    [onCommit],
-  );
-
-  const panGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .hitSlop({ top: 10, bottom: 10 })
-        .onBegin((e) => {
-          isDragging.set(1);
-          const w = Math.max(1, trackWidth.get());
-          const p = Math.max(0, Math.min(1, e.x / w));
-          progress.set(p);
-          runOnJS(emitLive)(p);
-        })
-        .onUpdate((e) => {
-          const w = Math.max(1, trackWidth.get());
-          const p = Math.max(0, Math.min(1, e.x / w));
-          progress.set(p);
-          runOnJS(emitLive)(p);
-        })
-        .onEnd((e) => {
-          const w = Math.max(1, trackWidth.get());
-          const p = Math.max(0, Math.min(1, e.x / w));
-          progress.set(p);
-          isDragging.set(0);
-          runOnJS(emitCommit)(p);
-        })
-        .onFinalize(() => {
-          isDragging.set(0);
-        }),
-    [emitCommit, emitLive, isDragging, progress, trackWidth],
-  );
-
-  const tapGesture = useMemo(
-    () =>
-      Gesture.Tap().onEnd((e) => {
-        const w = Math.max(1, trackWidth.get());
-        const p = Math.max(0, Math.min(1, e.x / w));
-        progress.set(withSpring(p, { damping: 24, stiffness: 280 }));
-        runOnJS(emitLive)(p);
-        runOnJS(emitCommit)(p);
-      }),
-    [emitCommit, emitLive, progress, trackWidth],
-  );
-
-  const gesture = useMemo(
-    () => Gesture.Race(panGesture, tapGesture),
-    [panGesture, tapGesture],
-  );
-
-  const fillStyle = useAnimatedStyle(() => ({
-    width: `${Math.max(4, Math.min(100, progress.get() * 100))}%`,
-  }));
-
-  const thumbStyle = useAnimatedStyle(() => {
-    const usable = Math.max(0, trackWidth.get() - THUMB_SIZE);
-    return {
-      transform: [{ translateX: progress.get() * usable }],
-    };
-  });
-
-  return (
-    <GestureDetector gesture={gesture}>
-      <View
-        onLayout={(e) => {
-          const w = e.nativeEvent.layout.width;
-          if (w > 0) trackWidth.set(w);
-        }}
-        className="h-10 justify-center"
-      >
-        <View
-          className="h-[10px] rounded-full overflow-hidden justify-center"
-          style={{
-            backgroundColor: isDark
-              ? "rgba(255,255,255,0.12)"
-              : "rgba(0,0,0,0.08)",
-          }}
-        >
-          <Animated.View
-            style={[
-              styles.sliderFill,
-              { backgroundColor: "#0094FF" },
-              fillStyle,
-            ]}
-          />
-        </View>
-
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.sliderThumb,
-            {
-              borderColor: isDark
-                ? "rgba(255,255,255,0.22)"
-                : "rgba(0,0,0,0.08)",
-            },
-            thumbStyle,
-          ]}
-        />
-      </View>
-    </GestureDetector>
-  );
-}
 
 export default function AppPreferencesScreen() {
   const isDark = useColorScheme() === "dark";
@@ -235,6 +71,10 @@ export default function AppPreferencesScreen() {
     },
     [update],
   );
+
+  const handleCancelIntensity = useCallback(() => {
+    setDraftOverride(null);
+  }, []);
 
   const handleSelectPreset = (presetValue: number) => {
     Haptics.selectionAsync().catch(() => {});
@@ -457,7 +297,7 @@ export default function AppPreferencesScreen() {
           </View>
 
           {/* ── Platform-Specific Liquid Glass Controls ─────────────────── */}
-          {isIos ? (
+          {hasNativeIosGlass ? (
             <View className="mb-5">
               <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
                 iOS Liquid Glass
@@ -487,7 +327,7 @@ export default function AppPreferencesScreen() {
 
                   <View className="px-2.5 py-1 rounded-full bg-[#30D158]/15">
                     <Text className="text-[11px] font-jakarta-bold text-[#30D158]">
-                      {hasNativeIosGlass ? "ACTIVE" : "SYSTEM"}
+                      ACTIVE
                     </Text>
                   </View>
                 </View>
@@ -568,6 +408,7 @@ export default function AppPreferencesScreen() {
                     isDark={isDark}
                     onLiveChange={setDraftOverride}
                     onCommit={handleCommitIntensity}
+                    onCancel={handleCancelIntensity}
                   />
                   <View className="flex-row justify-between mt-1">
                     <Text
@@ -722,23 +563,5 @@ const styles = StyleSheet.create({
   orb: {
     position: "absolute",
     borderRadius: 999,
-  },
-  sliderFill: {
-    height: "100%",
-    borderRadius: 999,
-  },
-  sliderThumb: {
-    position: "absolute",
-    left: 0,
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: THUMB_SIZE / 2,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 4,
-    elevation: 4,
   },
 });

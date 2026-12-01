@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   BackHandler,
   Pressable,
@@ -298,9 +304,17 @@ function DateRangeDropdownBody({
     if (preset === "month") {
       start = new Date(today.getFullYear(), today.getMonth(), 1);
     } else if (preset === "7d") {
-      start = new Date(today.getTime() - 6 * MS_PER_DAY);
+      start = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() - 6,
+      );
     } else {
-      start = new Date(today.getTime() - 29 * MS_PER_DAY);
+      start = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() - 29,
+      );
     }
     setDraftStart(start);
     setDraftEnd(end);
@@ -332,20 +346,17 @@ function DateRangeDropdownBody({
       pointerEvents="box-none"
       style={[StyleSheet.absoluteFill, { zIndex: 1100 }]}
     >
-      <Pressable style={StyleSheet.absoluteFill} onPress={closeDropdown}>
-        <Animated.View
-          style={[
-            styles.dropdownWrap,
-            { top: topOffset },
-            animStyle,
-          ]}
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            className="rounded-[24px]"
-          >
-            {/* Clipped Liquid Glass surface */}
-            <View className="rounded-[24px] overflow-hidden p-4">
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={closeDropdown}
+        accessible={false}
+      />
+      <Animated.View
+        style={[styles.dropdownWrap, { top: topOffset }, animStyle]}
+      >
+        <View className="rounded-[24px]">
+          {/* Clipped Liquid Glass surface */}
+          <View className="rounded-[24px] overflow-hidden p-4">
               <LiquidGlassSurface
                 blurTarget={blurTarget}
                 tintAlphaLight={0.78}
@@ -544,9 +555,8 @@ function DateRangeDropdownBody({
               style={{ borderColor: borderCol }}
               className="absolute inset-0 rounded-[24px] border"
             />
-          </Pressable>
-        </Animated.View>
-      </Pressable>
+        </View>
+      </Animated.View>
     </View>
   );
 }
