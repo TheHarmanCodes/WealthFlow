@@ -17,6 +17,12 @@ import {
 const THUMB_SIZE = 26;
 const ACCESSIBILITY_STEP = 5;
 
+function positionToProgress(x: number, width: number): number {
+  "worklet";
+  const usable = Math.max(1, width - THUMB_SIZE);
+  return Math.max(0, Math.min(1, (x - THUMB_SIZE / 2) / usable));
+}
+
 export interface BlurRangeSliderProps {
   value: number;
   isDark: boolean;
@@ -81,22 +87,20 @@ export function BlurRangeSlider({
         .hitSlop({ top: 10, bottom: 10 })
         .onBegin((e) => {
           isDragging.set(1);
-          const w = Math.max(1, trackWidth.get());
-          const p = Math.max(0, Math.min(1, e.x / w));
+          const p = positionToProgress(e.x, trackWidth.get());
           progress.set(p);
           runOnJS(emitLive)(p);
         })
         .onUpdate((e) => {
-          const w = Math.max(1, trackWidth.get());
-          const p = Math.max(0, Math.min(1, e.x / w));
+          const p = positionToProgress(e.x, trackWidth.get());
           progress.set(p);
           runOnJS(emitLive)(p);
         })
-        .onEnd((e) => {
-          const w = Math.max(1, trackWidth.get());
-          const p = Math.max(0, Math.min(1, e.x / w));
-          progress.set(p);
+        .onEnd((e, success) => {
           isDragging.set(0);
+          if (!success) return;
+          const p = positionToProgress(e.x, trackWidth.get());
+          progress.set(p);
           runOnJS(emitCommit)(p);
         })
         .onFinalize((_e, success) => {
@@ -110,9 +114,9 @@ export function BlurRangeSlider({
 
   const tapGesture = useMemo(
     () =>
-      Gesture.Tap().onEnd((e) => {
-        const w = Math.max(1, trackWidth.get());
-        const p = Math.max(0, Math.min(1, e.x / w));
+      Gesture.Tap().onEnd((e, success) => {
+        if (!success) return;
+        const p = positionToProgress(e.x, trackWidth.get());
         progress.set(withSpring(p, { damping: 24, stiffness: 280 }));
         runOnJS(emitLive)(p);
         runOnJS(emitCommit)(p);

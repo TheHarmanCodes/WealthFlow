@@ -1422,6 +1422,17 @@ function EditProfileBody({
                           </Text>
                         </Pressable>
                       </View>
+                      <Pressable
+                        onPress={() => {
+                          setPendingEmailId(null);
+                          setEmailVerifyCode("");
+                          setEmailError(null);
+                        }}
+                        disabled={emailBusy}
+                        style={styles.addEmailTrigger}
+                      >
+                        <Text style={styles.blueActionText}>Change Address</Text>
+                      </Pressable>
                     </>
                   )}
                   {emailError && (
