@@ -250,8 +250,8 @@ export function DynamicScreenHeader({
 
       <View
         pointerEvents="box-none"
-        style={{ paddingTop: resolvedTopOffset }}
-        className={`flex-row items-center px-5 py-3 ${
+        style={{ paddingTop: resolvedTopOffset + 12, paddingBottom: 12 }}
+        className={`flex-row items-center px-5 ${
           onBackPress ? "justify-between" : "justify-end"
         }`}
       >

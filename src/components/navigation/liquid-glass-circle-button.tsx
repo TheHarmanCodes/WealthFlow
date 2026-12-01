@@ -89,11 +89,12 @@ export interface LiquidGlassSurfaceProps {
  * - iOS (when native Liquid Glass is available): uses system GlassView controlled by device settings.
  * - Android / fallback: uses expo-blur BlurView driven by user's glassBlurIntensity preference.
  */
+// 1. Inside LiquidGlassSurface (lines 89–134)
 export function LiquidGlassSurface({
   blurTarget,
   intensityOverride,
   tintAlphaLight = 0.46,
-  tintAlphaDark = 0.48,
+  tintAlphaDark = 0.92, // ↑ was 0.48 — deepens the dark glass fill
   interactive = false,
 }: LiquidGlassSurfaceProps) {
   const isDark = useColorScheme() === "dark";
@@ -116,7 +117,7 @@ export function LiquidGlassSurface({
     <>
       <BlurView
         intensity={intensity}
-        tint={isDark ? "systemMaterialDark" : "systemMaterialLight"}
+        tint={isDark ? "dark" : "systemMaterialLight"} // ← "dark" removes the grey material wash
         blurMethod={blurTarget ? "dimezisBlurView" : "none"}
         blurTarget={blurTarget}
         style={StyleSheet.absoluteFill}
@@ -126,7 +127,7 @@ export function LiquidGlassSurface({
           StyleSheet.absoluteFill,
           {
             backgroundColor: isDark
-              ? `rgba(28, 28, 30, ${tintAlphaDark})`
+              ? `rgba(22, 22, 24, ${tintAlphaDark})` // ← deeper charcoal base
               : `rgba(255, 255, 255, ${tintAlphaLight})`,
           },
         ]}

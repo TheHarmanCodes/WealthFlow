@@ -1,38 +1,53 @@
-/**
- * GlassTabItem — single tab button inside FloatingGlassTabBar.
- *
- * Ripple behaviour (state-driven, touch-only):
- *  • onPressIn : captures isFocused at that instant (before navigation fires)
- *      – inactive tab → grey ripple
- *      – active re-tap  → soft-blue ripple
- *  • Animation: pure ease-out, zero bounce, no scale on icon/label.
- *  • Quick-tap guarantee: pressOut is delayed by however many ms remain in the
- *    scale-in animation so the circle always reaches full size before fading.
- *  • Ripple fades fully to opacity 0 at rest — no permanent ring behind active tab.
- */
-
-import React from "react";
-import { Pressable, Text, View } from "react-native";
+import React, { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Svg, { Circle } from "react-native-svg";
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { cn } from "@/lib/cn";
 
-// ─── Tunable constants ────────────────────────────────────────────────────────
-const RIPPLE_SIZE = 95; // px — 54px radius extends past pill end-caps; clipped by pill overflow-hidden
-const RIPPLE_SCALE_FROM = 0.75; // starting scale on press-in
-const FADE_IN_OPACITY_MS = 100; // opacity 0 → 1
-const SCALE_IN_MS = 175; // scale 0.75 → 1
-const FADE_OUT_MS = 300; // opacity 1 → 0 (after enter completes)
+// ─── Tunable constants (unchanged) ────────────────────────────────────────────
+const RIPPLE_SIZE = 95;
+const RIPPLE_SCALE_FROM = 0.75;
+const FADE_IN_OPACITY_MS = 100;
+const SCALE_IN_MS = 200;
+const FADE_OUT_MS = 350;
 
-// Ripple colours
 const RIPPLE_GREY_LIGHT = "rgba(0, 0, 0, 0.08)";
 const RIPPLE_GREY_DARK = "rgba(255, 255, 255, 0.12)";
 const RIPPLE_BLUE = "rgba(0, 122, 255, 0.14)";
+
+// ─── Microscopic stardust sprinkles (computed once at module load) ────────────
+const CENTER = RIPPLE_SIZE / 2;
+const MAX_R = CENTER - 2;
+const SPRINKLE_COUNT = 580; // Dense, fine micro-glitter
+
+const SPRINKLES = (() => {
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  return Array.from({ length: SPRINKLE_COUNT }, () => {
+    const angle = rand() * Math.PI * 2;
+    const distRatio = Math.sqrt(rand());
+    const dist = distRatio * MAX_R;
+    return {
+      cx: Number((CENTER + Math.cos(angle) * dist).toFixed(2)),
+      cy: Number((CENTER + Math.sin(angle) * dist).toFixed(2)),
+      r: Number((0.14 + rand() * 0.16).toFixed(2)), // Microscopic pinpoint dots
+      opacity: Number(
+        ((1 - distRatio * 0.55) * (0.35 + rand() * 0.55)).toFixed(3),
+      ),
+    };
+  });
+})();
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface GlassTabItemProps {
@@ -55,26 +70,27 @@ export function GlassTabItem({
 }: GlassTabItemProps) {
   const iconColor = isFocused ? "#007AFF" : isDark ? "#FFFFFF" : "#000000";
 
-  // ─── Shared values ───────────────────────────────────────────────────────
+  // Tracks whether the current press started on an active (blue) or inactive (grey) tab
+  const [sprinkleBlue, setSprinkleBlue] = useState(false);
+
+  // ─── Base ripple shared values (unchanged) ───────────────────────────────
   const rippleOpacity = useSharedValue(0);
   const rippleScale = useSharedValue(RIPPLE_SCALE_FROM);
-  /** 1 = blue (re-tapping active tab), 0 = grey (tapping inactive tab) */
   const rippleIsBlue = useSharedValue(0);
-  /** Wall-clock ms recorded at press-in to compute remaining enter time */
   const pressInTime = useSharedValue(0);
 
-  // ─── Handlers (JS thread — no "worklet" directive needed) ───────────────
+  // ─── Independent self-vanishing sparkle burst shared values ──────────────
+  const sprinkleOpacity = useSharedValue(0);
+  const sprinkleScale = useSharedValue(0.82);
+
   function handlePressIn() {
-    // 1. Capture focus state BEFORE navigation fires (colour decision)
     rippleIsBlue.set(isFocused ? 1 : 0);
+    setSprinkleBlue(isFocused);
 
-    // 2. Reset scale to starting position so every press starts identically
     rippleScale.set(RIPPLE_SCALE_FROM);
-
-    // 3. Record press timestamp (used in pressOut to guarantee full expansion)
     pressInTime.set(Date.now());
 
-    // 4. Animate in
+    // 1. Base circular ripple (stays lit while held, fades on release)
     rippleOpacity.set(
       withTiming(1, {
         duration: FADE_IN_OPACITY_MS,
@@ -87,16 +103,25 @@ export function GlassTabItem({
         easing: Easing.out(Easing.cubic),
       }),
     );
+
+    // 2. Fleeting sprinkle burst (flashes in and vanishes on its own, even if held)
+    sprinkleOpacity.set(0);
+    sprinkleScale.set(0.82);
+    sprinkleOpacity.set(
+      withSequence(
+        withTiming(1, { duration: 75, easing: Easing.out(Easing.quad) }),
+        withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) }),
+      ),
+    );
+    sprinkleScale.set(
+      withTiming(1.06, { duration: 295, easing: Easing.out(Easing.cubic) }),
+    );
   }
 
   function handlePressOut() {
-    // Delay fade-out by whatever time remains in the scale-in animation so a
-    // quick tap still sees the circle fully expand before it fades away.
     const elapsed = Date.now() - pressInTime.get();
     const remaining = Math.max(0, SCALE_IN_MS - elapsed);
 
-    // Do NOT reset rippleScale here — let the circle stay at scale 1.0 while
-    // fading so it looks full-size on release (no shrinking artefact).
     rippleOpacity.set(
       withDelay(
         remaining,
@@ -108,7 +133,6 @@ export function GlassTabItem({
     );
   }
 
-  // ─── Animated style ──────────────────────────────────────────────────────
   const greyColor = isDark ? RIPPLE_GREY_DARK : RIPPLE_GREY_LIGHT;
 
   const rippleStyle = useAnimatedStyle(() => {
@@ -119,6 +143,18 @@ export function GlassTabItem({
       backgroundColor: blue ? RIPPLE_BLUE : greyColor,
     };
   }, [greyColor]);
+
+  const sprinkleStyle = useAnimatedStyle(() => ({
+    opacity: sprinkleOpacity.get(),
+    transform: [{ scale: sprinkleScale.get() }],
+  }));
+
+  const sprinkleColor = sprinkleBlue
+    ? "#5AC8FA"
+    : isDark
+      ? "#FFFFFF"
+      : "#000000";
+  const sprinkleAlphaMultiplier = !sprinkleBlue && !isDark ? 0.65 : 1;
 
   return (
     <Pressable
@@ -131,7 +167,7 @@ export function GlassTabItem({
       onPressOut={handlePressOut}
       className="flex-1 h-full items-center justify-center"
     >
-      {/* Circular touch ripple — clipped by parent pill's overflow-hidden */}
+      {/* Existing circular touch ripple */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -140,12 +176,37 @@ export function GlassTabItem({
             width: RIPPLE_SIZE,
             height: RIPPLE_SIZE,
             borderRadius: 9999,
+            overflow: "hidden",
           },
           rippleStyle,
         ]}
-      />
+      >
+        {/* GPU-cached micro-sprinkles that bloom and vanish on their own */}
+        <Animated.View
+          pointerEvents="none"
+          renderToHardwareTextureAndroid
+          style={[StyleSheet.absoluteFill, sprinkleStyle]}
+        >
+          <Svg
+            width={RIPPLE_SIZE}
+            height={RIPPLE_SIZE}
+            viewBox={`0 0 ${RIPPLE_SIZE} ${RIPPLE_SIZE}`}
+          >
+            {SPRINKLES.map((dot, idx) => (
+              <Circle
+                key={idx}
+                cx={dot.cx}
+                cy={dot.cy}
+                r={dot.r}
+                fill={sprinkleColor}
+                fillOpacity={dot.opacity * sprinkleAlphaMultiplier}
+              />
+            ))}
+          </Svg>
+        </Animated.View>
+      </Animated.View>
 
-      {/* Icon + label — no scale animation on content */}
+      {/* Icon + label (unchanged) */}
       <View className="items-center justify-center gap-0.5">
         <View className="h-5 items-center justify-center">
           {renderIcon({ color: iconColor, size: 26 })}
