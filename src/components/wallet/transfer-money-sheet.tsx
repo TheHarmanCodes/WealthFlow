@@ -29,6 +29,22 @@ export interface TransferMoneySheetProps {
   onClose: () => void;
 }
 
+function parseStrictTransferAmount(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const isValidFormat = trimmed.includes(",")
+    ? /^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d+)?$/.test(
+        trimmed,
+      )
+    : /^\d+(?:\.\d+)?$/.test(trimmed);
+
+  if (!isValidFormat) return null;
+
+  const num = Number(trimmed.replace(/,/g, ""));
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
 export function TransferMoneySheet({
   visible,
   initialFromId,
@@ -99,7 +115,10 @@ function TransferMoneyBody({
   const availableBalance = fromAsset ? getAvailableBalance(fromAsset) : 0;
   const activeCurrency = fromAsset?.currency ?? displayCurrency;
   const currencyInfo = getCurrencyByCode(activeCurrency);
-  const parsedAmount = Number.parseFloat(amountStr.replace(/,/g, ""));
+  const parsedAmount = parseStrictTransferAmount(amountStr);
+  const hasCurrencyMismatch = Boolean(
+    fromAsset && toAsset && fromAsset.currency !== toAsset.currency,
+  );
 
   const handleSelectFrom = (id: string) => {
     Haptics.selectionAsync().catch(() => {});
@@ -130,7 +149,17 @@ function TransferMoneyBody({
     if (submitting || !fromAsset || !toAsset) return;
     setError(null);
 
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    if (hasCurrencyMismatch) {
+      setError(
+        `Transfers between different currencies (${fromAsset.currency} → ${toAsset.currency}) are not supported.`,
+      );
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+        () => {},
+      );
+      return;
+    }
+
+    if (parsedAmount === null) {
       setError("Enter a valid transfer amount greater than 0.");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
         () => {},
@@ -211,6 +240,7 @@ function TransferMoneyBody({
             brandId={item.brandId}
             customLogoUri={item.customLogoUri}
             size={26}
+            foreground={isDark ? "light" : "dark"}
           />
           {selected && (
             <View className="w-5 h-5 rounded-full bg-[#007AFF] items-center justify-center">
@@ -458,8 +488,8 @@ function TransferMoneyBody({
               {/* Live Balance Preview */}
               {fromAsset &&
               toAsset &&
-              Number.isFinite(parsedAmount) &&
-              parsedAmount > 0 &&
+              !hasCurrencyMismatch &&
+              parsedAmount !== null &&
               parsedAmount <= availableBalance ? (
                 <View
                   style={{
@@ -516,17 +546,23 @@ function TransferMoneyBody({
                 </View>
               ) : null}
 
-              {/* Inline Error */}
+              {/* Inline Error / Currency Mismatch */}
               {error ? (
                 <Text className="text-[13px] font-jakarta-semibold text-[#FF3B30] px-1">
                   {error}
+                </Text>
+              ) : hasCurrencyMismatch && fromAsset && toAsset ? (
+                <Text className="text-[13px] font-jakarta-semibold text-[#FF3B30] px-1">
+                  Transfers between different currencies ({fromAsset.currency} →{" "}
+                  {toAsset.currency}) are not supported.
                 </Text>
               ) : null}
 
               {/* Confirm CTA */}
               <Pressable
                 onPress={handleTransfer}
-                disabled={submitting}
+                disabled={submitting || hasCurrencyMismatch}
+                style={{ opacity: submitting || hasCurrencyMismatch ? 0.55 : 1 }}
                 className="h-13 rounded-2xl bg-[#007AFF] items-center justify-center active:opacity-85"
               >
                 <Text className="text-[16px] font-jakarta-bold text-white">

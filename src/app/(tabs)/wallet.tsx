@@ -59,7 +59,7 @@ export default function WalletScreen() {
       : primaryAsset?.id ?? assets[0]?.id ?? null;
 
   const defaultHolderName =
-    user?.fullName?.trim().toUpperCase() || "PREET SINGH";
+    user?.fullName?.trim().toUpperCase() || "Account Holder";
 
   const openAddAsset = () => {
     Haptics.selectionAsync().catch(() => {});

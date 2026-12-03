@@ -11,6 +11,7 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -74,10 +75,27 @@ export function BrandPickerModal({
       });
 
       if (!result.canceled && result.assets[0]?.uri) {
+        const pickedUri = result.assets[0].uri;
+        let persistedUri = pickedUri;
+
+        if (Platform.OS !== "web") {
+          const logosDir = new Directory(Paths.document, "wallet-logos");
+          if (!logosDir.exists) {
+            logosDir.create({ intermediates: true, idempotent: true });
+          }
+          const cleanPath = pickedUri.split("?")[0] ?? "";
+          const extMatch = /\.[a-zA-Z0-9]+$/.exec(cleanPath);
+          const ext = extMatch ? extMatch[0].toLowerCase() : ".jpg";
+          const uniqueName = `logo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
+          const destFile = new File(logosDir, uniqueName);
+          new File(pickedUri).copy(destFile);
+          persistedUri = destFile.uri;
+        }
+
         Haptics.notificationAsync(
           Haptics.NotificationFeedbackType.Success,
         ).catch(() => {});
-        onSelectBrand("custom", result.assets[0].uri);
+        onSelectBrand("custom", persistedUri);
         onClose();
       }
     } catch {

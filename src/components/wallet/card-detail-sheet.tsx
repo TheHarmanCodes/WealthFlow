@@ -84,12 +84,7 @@ function CardDetailBody({
 }: Omit<CardDetailSheetProps, "visible"> & { asset: WalletAsset }) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
-  const {
-    assets,
-    activities,
-    setPrimaryAsset,
-    deleteAsset,
-  } = useWalletStore();
+  const { assets, activities, setPrimaryAsset, deleteAsset } = useWalletStore();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -243,438 +238,434 @@ function CardDetailBody({
 
   return (
     <View style={{ flex: 1, backgroundColor: bgColor }}>
-        {/* Header with prominent Edit button on top-right */}
-        <View
+      {/* Header with prominent Edit button on top-right */}
+      <View
+        style={{
+          paddingTop: Platform.OS === "ios" ? 16 : Math.max(insets.top, 16) + 6,
+          borderBottomColor: dividerColor,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+        }}
+        className="flex-row items-center justify-between px-5 pb-3.5 gap-3"
+      >
+        <Pressable
+          onPress={onClose}
+          hitSlop={10}
           style={{
-            paddingTop: Platform.OS === "ios" ? 16 : Math.max(insets.top, 16) + 6,
-            borderBottomColor: dividerColor,
-            borderBottomWidth: StyleSheet.hairlineWidth,
+            backgroundColor: isDark
+              ? "rgba(255,255,255,0.10)"
+              : "rgba(0,0,0,0.06)",
           }}
-          className="flex-row items-center justify-between px-5 pb-3.5 gap-3"
+          className="w-8 h-8 rounded-full items-center justify-center"
         >
-          <Pressable
-            onPress={onClose}
-            hitSlop={10}
-            style={{
-              backgroundColor: isDark
-                ? "rgba(255,255,255,0.10)"
-                : "rgba(0,0,0,0.06)",
-            }}
-            className="w-8 h-8 rounded-full items-center justify-center"
-          >
-            <X size={16} color={textPrimary} />
-          </Pressable>
+          <X size={16} color={textPrimary} />
+        </Pressable>
 
-          <View className="flex-row items-center gap-2 flex-1 justify-center">
-            <BrandLogoMark
-              brandId={liveAsset.brandId}
-              customLogoUri={liveAsset.customLogoUri}
-              size={24}
+        <View className="flex-row items-center gap-2 flex-1 justify-center">
+          <BrandLogoMark
+            brandId={liveAsset.brandId}
+            customLogoUri={liveAsset.customLogoUri}
+            size={24}
+          />
+          <Text
+            numberOfLines={1}
+            style={{ color: textPrimary }}
+            className="text-[17px] font-jakarta-bold tracking-[-0.3px]"
+          >
+            {liveAsset.name}
+          </Text>
+        </View>
+
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            onClose();
+            setTimeout(() => onEdit(liveAsset), 220);
+          }}
+          hitSlop={10}
+          className="flex-row items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#007AFF] active:opacity-80"
+        >
+          <Pencil size={13} color="#FFFFFF" strokeWidth={2.4} />
+          <Text className="text-[13px] font-jakarta-bold text-white">Edit</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: 18,
+          paddingBottom: Math.max(insets.bottom, 24) + 32,
+          gap: 20,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Card Visual Summary */}
+        <View className="items-center">
+          <View className="w-full max-w-[360px]">
+            <WalletCard
+              asset={liveAsset}
+              balancesHidden={balancesHidden}
+              isPreview
+              compact
             />
+          </View>
+        </View>
+
+        {/* This Month's Inflow vs Outflow */}
+        <View className="flex-row gap-3">
+          <View
+            style={{
+              backgroundColor: groupBg,
+              borderColor,
+              borderWidth: 1,
+            }}
+            className="flex-1 rounded-2xl p-4"
+          >
+            <View className="flex-row items-center gap-1.5 mb-1.5">
+              <ArrowDownLeft size={14} color="#30D158" />
+              <Text
+                style={{ color: textMuted }}
+                className="text-[12px] font-jakarta-semibold"
+              >
+                Month Inflow
+              </Text>
+            </View>
             <Text
               numberOfLines={1}
-              style={{ color: textPrimary }}
-              className="text-[17px] font-jakarta-bold tracking-[-0.3px]"
+              style={{
+                color: "#30D158",
+                fontVariant: ["tabular-nums"],
+              }}
+              className="text-[19px] font-jakarta-bold tracking-[-0.4px]"
             >
-              {liveAsset.name}
+              {balancesHidden
+                ? "••••••"
+                : formatMoney(monthlyTotals.inflow, liveAsset.currency)}
             </Text>
           </View>
 
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              onClose();
-              onEdit(liveAsset);
+          <View
+            style={{
+              backgroundColor: groupBg,
+              borderColor,
+              borderWidth: 1,
             }}
-            hitSlop={10}
-            className="flex-row items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#007AFF] active:opacity-80"
+            className="flex-1 rounded-2xl p-4"
           >
-            <Pencil size={13} color="#FFFFFF" strokeWidth={2.4} />
-            <Text className="text-[13px] font-jakarta-bold text-white">
-              Edit
+            <View className="flex-row items-center gap-1.5 mb-1.5">
+              <ArrowUpRight size={14} color="#FF3B30" />
+              <Text
+                style={{ color: textMuted }}
+                className="text-[12px] font-jakarta-semibold"
+              >
+                Month Outflow
+              </Text>
+            </View>
+            <Text
+              numberOfLines={1}
+              style={{
+                color: textPrimary,
+                fontVariant: ["tabular-nums"],
+              }}
+              className="text-[19px] font-jakarta-bold tracking-[-0.4px]"
+            >
+              {balancesHidden
+                ? "••••••"
+                : formatMoney(monthlyTotals.outflow, liveAsset.currency)}
             </Text>
-          </Pressable>
+          </View>
         </View>
 
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={{
-            paddingHorizontal: 20,
-            paddingTop: 18,
-            paddingBottom: Math.max(insets.bottom, 24) + 32,
-            gap: 20,
-          }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Card Visual Summary */}
-          <View className="items-center">
-            <View className="w-full max-w-[360px]">
-              <WalletCard
-                asset={liveAsset}
-                balancesHidden={balancesHidden}
-                isPreview
-                compact
+        {/* Credit Utilization Breakdown (Credit Cards only) */}
+        {isCredit && (
+          <View
+            style={{
+              backgroundColor: groupBg,
+              borderColor,
+              borderWidth: 1,
+            }}
+            className="rounded-2xl p-4 gap-3"
+          >
+            <View className="flex-row items-center justify-between">
+              <Text
+                style={{ color: textPrimary }}
+                className="text-[15px] font-jakarta-bold"
+              >
+                Credit Utilization
+              </Text>
+              <Text
+                style={{
+                  color:
+                    utilizationPct > 75
+                      ? "#FF3B30"
+                      : utilizationPct > 45
+                        ? "#FF9500"
+                        : "#34C759",
+                  fontVariant: ["tabular-nums"],
+                }}
+                className="text-[13px] font-jakarta-bold"
+              >
+                {utilizationPct.toFixed(1)}% Used
+              </Text>
+            </View>
+
+            <View
+              style={{
+                backgroundColor: isDark
+                  ? "rgba(255,255,255,0.10)"
+                  : "rgba(0,0,0,0.08)",
+              }}
+              className="w-full h-2.5 rounded-full overflow-hidden"
+            >
+              <View
+                style={{
+                  width: `${utilizationPct}%`,
+                  backgroundColor:
+                    utilizationPct > 75
+                      ? "#FF3B30"
+                      : utilizationPct > 45
+                        ? "#FF9500"
+                        : "#34C759",
+                }}
+                className="h-full rounded-full"
+              />
+            </View>
+
+            <View className="flex-row items-center justify-between pt-1">
+              <View>
+                <Text
+                  style={{ color: textMuted }}
+                  className="text-[11px] font-jakarta-medium"
+                >
+                  Available Credit
+                </Text>
+                <Text
+                  style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
+                  className="text-[14px] font-jakarta-bold mt-0.5"
+                >
+                  {balancesHidden
+                    ? "••••••"
+                    : formatMoney(availableCredit, liveAsset.currency)}
+                </Text>
+              </View>
+
+              <View className="items-center">
+                <Text
+                  style={{ color: textMuted }}
+                  className="text-[11px] font-jakarta-medium"
+                >
+                  Total Limit
+                </Text>
+                <Text
+                  style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
+                  className="text-[14px] font-jakarta-bold mt-0.5"
+                >
+                  {balancesHidden
+                    ? "••••••"
+                    : formatMoney(creditLimit, liveAsset.currency)}
+                </Text>
+              </View>
+
+              {liveAsset.billingDay ? (
+                <View className="items-end">
+                  <Text
+                    style={{ color: textMuted }}
+                    className="text-[11px] font-jakarta-medium"
+                  >
+                    Due Day
+                  </Text>
+                  <View className="flex-row items-center gap-1 mt-0.5">
+                    <Calendar size={12} color="#007AFF" />
+                    <Text
+                      style={{ color: textPrimary }}
+                      className="text-[14px] font-jakarta-bold"
+                    >
+                      Day {liveAsset.billingDay}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        )}
+
+        {/* Card Settings & Actions */}
+        <View>
+          <Text
+            style={{ color: textMuted }}
+            className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
+          >
+            Card Controls
+          </Text>
+
+          <View
+            style={{
+              backgroundColor: groupBg,
+              borderColor,
+              borderWidth: 1,
+            }}
+            className="rounded-2xl overflow-hidden"
+          >
+            <View className="px-4 py-3.5 flex-row items-center justify-between">
+              <View className="flex-row items-center gap-3 flex-1 pr-3">
+                <View className="w-9 h-9 rounded-xl bg-[#30D158]/15 items-center justify-center">
+                  <ShieldCheck size={18} color="#30D158" />
+                </View>
+                <View className="flex-1">
+                  <Text
+                    style={{ color: textPrimary }}
+                    className="text-[15px] font-jakarta-semibold"
+                  >
+                    Set as Default Payment Card
+                  </Text>
+                  <Text
+                    style={{ color: textMuted }}
+                    className="text-[12px] font-jakarta mt-0.5"
+                  >
+                    Default source for Home tab expenses
+                  </Text>
+                </View>
+              </View>
+              <PillSwitch
+                value={liveAsset.isPrimary}
+                disabled={liveAsset.isPrimary}
+                onValueChange={(next) => {
+                  if (next) {
+                    Haptics.notificationAsync(
+                      Haptics.NotificationFeedbackType.Success,
+                    ).catch(() => {});
+                    void setPrimaryAsset(liveAsset.id);
+                  }
+                }}
+                accessibilityLabel="Set as default payment card"
               />
             </View>
           </View>
+        </View>
 
-          {/* This Month's Inflow vs Outflow */}
-          <View className="flex-row gap-3">
+        {/* Delete Card Action */}
+        <View className="gap-3">
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setConfirmDelete((v) => !v);
+            }}
+            style={{
+              backgroundColor: groupBg,
+              borderColor: confirmDelete
+                ? "rgba(255, 59, 48, 0.45)"
+                : borderColor,
+              borderWidth: 1,
+            }}
+            className="h-12 rounded-2xl flex-row items-center justify-center gap-2 active:opacity-75"
+          >
+            <Trash2 size={16} color="#FF3B30" />
+            <Text className="text-[14px] font-jakarta-bold text-[#FF3B30]">
+              Delete Card
+            </Text>
+          </Pressable>
+
+          {confirmDelete && (
             <View
               style={{
-                backgroundColor: groupBg,
-                borderColor,
-                borderWidth: 1,
-              }}
-              className="flex-1 rounded-2xl p-4"
-            >
-              <View className="flex-row items-center gap-1.5 mb-1.5">
-                <ArrowDownLeft size={14} color="#30D158" />
-                <Text
-                  style={{ color: textMuted }}
-                  className="text-[12px] font-jakarta-semibold"
-                >
-                  Month Inflow
-                </Text>
-              </View>
-              <Text
-                numberOfLines={1}
-                style={{
-                  color: "#30D158",
-                  fontVariant: ["tabular-nums"],
-                }}
-                className="text-[19px] font-jakarta-bold tracking-[-0.4px]"
-              >
-                {balancesHidden
-                  ? "••••••"
-                  : formatMoney(monthlyTotals.inflow, liveAsset.currency)}
-              </Text>
-            </View>
-
-            <View
-              style={{
-                backgroundColor: groupBg,
-                borderColor,
-                borderWidth: 1,
-              }}
-              className="flex-1 rounded-2xl p-4"
-            >
-              <View className="flex-row items-center gap-1.5 mb-1.5">
-                <ArrowUpRight size={14} color="#FF3B30" />
-                <Text
-                  style={{ color: textMuted }}
-                  className="text-[12px] font-jakarta-semibold"
-                >
-                  Month Outflow
-                </Text>
-              </View>
-              <Text
-                numberOfLines={1}
-                style={{
-                  color: textPrimary,
-                  fontVariant: ["tabular-nums"],
-                }}
-                className="text-[19px] font-jakarta-bold tracking-[-0.4px]"
-              >
-                {balancesHidden
-                  ? "••••••"
-                  : formatMoney(monthlyTotals.outflow, liveAsset.currency)}
-              </Text>
-            </View>
-          </View>
-
-          {/* Credit Utilization Breakdown (Credit Cards only) */}
-          {isCredit && (
-            <View
-              style={{
-                backgroundColor: groupBg,
-                borderColor,
+                backgroundColor: isDark ? "rgba(255, 59, 48, 0.14)" : "#FFEAEA",
+                borderColor: "rgba(255, 59, 48, 0.35)",
                 borderWidth: 1,
               }}
               className="rounded-2xl p-4 gap-3"
             >
-              <View className="flex-row items-center justify-between">
-                <Text
-                  style={{ color: textPrimary }}
-                  className="text-[15px] font-jakarta-bold"
-                >
-                  Credit Utilization
-                </Text>
-                <Text
-                  style={{
-                    color:
-                      utilizationPct > 75
-                        ? "#FF3B30"
-                        : utilizationPct > 45
-                          ? "#FF9500"
-                          : "#34C759",
-                    fontVariant: ["tabular-nums"],
-                  }}
-                  className="text-[13px] font-jakarta-bold"
-                >
-                  {utilizationPct.toFixed(1)}% Used
-                </Text>
-              </View>
-
-              <View
-                style={{
-                  backgroundColor: isDark
-                    ? "rgba(255,255,255,0.10)"
-                    : "rgba(0,0,0,0.08)",
-                }}
-                className="w-full h-2.5 rounded-full overflow-hidden"
+              <Text
+                style={{ color: textPrimary }}
+                className="text-[14px] font-jakarta-semibold"
               >
-                <View
+                Remove {liveAsset.name} from your wallet?
+              </Text>
+              <Text
+                style={{ color: textMuted }}
+                className="text-[12px] font-jakarta leading-[17px]"
+              >
+                This deletes the card and its local card activity from this
+                device.
+              </Text>
+              <View className="flex-row gap-2.5">
+                <Pressable
+                  onPress={() => setConfirmDelete(false)}
                   style={{
-                    width: `${utilizationPct}%`,
-                    backgroundColor:
-                      utilizationPct > 75
-                        ? "#FF3B30"
-                        : utilizationPct > 45
-                          ? "#FF9500"
-                          : "#34C759",
+                    backgroundColor: groupBg,
+                    borderColor,
+                    borderWidth: 1,
                   }}
-                  className="h-full rounded-full"
-                />
-              </View>
-
-              <View className="flex-row items-center justify-between pt-1">
-                <View>
+                  className="flex-1 h-10 rounded-xl items-center justify-center"
+                >
                   <Text
-                    style={{ color: textMuted }}
-                    className="text-[11px] font-jakarta-medium"
+                    style={{ color: textPrimary }}
+                    className="text-[13px] font-jakarta-semibold"
                   >
-                    Available Credit
+                    Cancel
                   </Text>
-                  <Text
-                    style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
-                    className="text-[14px] font-jakarta-bold mt-0.5"
-                  >
-                    {balancesHidden
-                      ? "••••••"
-                      : formatMoney(availableCredit, liveAsset.currency)}
+                </Pressable>
+                <Pressable
+                  onPress={handleDeleteConfirm}
+                  disabled={deleting}
+                  className="flex-1 h-10 rounded-xl bg-[#FF3B30] items-center justify-center"
+                >
+                  <Text className="text-[13px] font-jakarta-bold text-white">
+                    {deleting ? "Deleting..." : "Confirm Delete"}
                   </Text>
-                </View>
-
-                <View className="items-center">
-                  <Text
-                    style={{ color: textMuted }}
-                    className="text-[11px] font-jakarta-medium"
-                  >
-                    Total Limit
-                  </Text>
-                  <Text
-                    style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
-                    className="text-[14px] font-jakarta-bold mt-0.5"
-                  >
-                    {balancesHidden
-                      ? "••••••"
-                      : formatMoney(creditLimit, liveAsset.currency)}
-                  </Text>
-                </View>
-
-                {liveAsset.billingDay ? (
-                  <View className="items-end">
-                    <Text
-                      style={{ color: textMuted }}
-                      className="text-[11px] font-jakarta-medium"
-                    >
-                      Due Day
-                    </Text>
-                    <View className="flex-row items-center gap-1 mt-0.5">
-                      <Calendar size={12} color="#007AFF" />
-                      <Text
-                        style={{ color: textPrimary }}
-                        className="text-[14px] font-jakarta-bold"
-                      >
-                        Day {liveAsset.billingDay}
-                      </Text>
-                    </View>
-                  </View>
-                ) : null}
+                </Pressable>
               </View>
             </View>
           )}
+        </View>
 
-          {/* Card Settings & Actions */}
-          <View>
+        {/* Card Activity List */}
+        <View>
+          <View className="flex-row items-center justify-between mb-2 px-1">
             <Text
               style={{ color: textMuted }}
-              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
+              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px]"
             >
-              Card Controls
+              Card Activity
             </Text>
-
-            <View
-              style={{
-                backgroundColor: groupBg,
-                borderColor,
-                borderWidth: 1,
-              }}
-              className="rounded-2xl overflow-hidden"
+            <Text
+              style={{ color: textMuted }}
+              className="text-[12px] font-jakarta-medium"
             >
-              <View className="px-4 py-3.5 flex-row items-center justify-between">
-                <View className="flex-row items-center gap-3 flex-1 pr-3">
-                  <View className="w-9 h-9 rounded-xl bg-[#30D158]/15 items-center justify-center">
-                    <ShieldCheck size={18} color="#30D158" />
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      style={{ color: textPrimary }}
-                      className="text-[15px] font-jakarta-semibold"
-                    >
-                      Set as Default Payment Card
-                    </Text>
-                    <Text
-                      style={{ color: textMuted }}
-                      className="text-[12px] font-jakarta mt-0.5"
-                    >
-                      Default source for Home tab expenses
-                    </Text>
-                  </View>
-                </View>
-                <PillSwitch
-                  value={liveAsset.isPrimary}
-                  disabled={liveAsset.isPrimary}
-                  onValueChange={(next) => {
-                    if (next) {
-                      Haptics.notificationAsync(
-                        Haptics.NotificationFeedbackType.Success,
-                      ).catch(() => {});
-                      void setPrimaryAsset(liveAsset.id);
-                    }
-                  }}
-                  accessibilityLabel="Set as default payment card"
-                />
-              </View>
-            </View>
+              {cardActivities.length}{" "}
+              {cardActivities.length === 1 ? "entry" : "entries"}
+            </Text>
           </View>
 
-          {/* Delete Card Action */}
-          <View className="gap-3">
-            <Pressable
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                setConfirmDelete((v) => !v);
-              }}
-              style={{
-                backgroundColor: groupBg,
-                borderColor: confirmDelete
-                  ? "rgba(255, 59, 48, 0.45)"
-                  : borderColor,
-                borderWidth: 1,
-              }}
-              className="h-12 rounded-2xl flex-row items-center justify-center gap-2 active:opacity-75"
-            >
-              <Trash2 size={16} color="#FF3B30" />
-              <Text className="text-[14px] font-jakarta-bold text-[#FF3B30]">
-                Delete Card
-              </Text>
-            </Pressable>
-
-            {confirmDelete && (
-              <View
-                style={{
-                  backgroundColor: isDark
-                    ? "rgba(255, 59, 48, 0.14)"
-                    : "#FFEAEA",
-                  borderColor: "rgba(255, 59, 48, 0.35)",
-                  borderWidth: 1,
-                }}
-                className="rounded-2xl p-4 gap-3"
-              >
+          <View
+            style={{
+              backgroundColor: groupBg,
+              borderColor,
+              borderWidth: 1,
+            }}
+            className="rounded-2xl overflow-hidden"
+          >
+            {cardActivities.length === 0 ? (
+              <View className="py-8 px-5 items-center justify-center">
                 <Text
                   style={{ color: textPrimary }}
                   className="text-[14px] font-jakarta-semibold"
                 >
-                  Remove {liveAsset.name} from your wallet?
+                  No activity on this card yet
                 </Text>
                 <Text
                   style={{ color: textMuted }}
-                  className="text-[12px] font-jakarta leading-[17px]"
+                  className="text-[12px] font-jakarta text-center mt-1"
                 >
-                  This deletes the card and its local card activity from this
-                  device.
+                  Internal transfers and expenses linked to this card will
+                  appear here.
                 </Text>
-                <View className="flex-row gap-2.5">
-                  <Pressable
-                    onPress={() => setConfirmDelete(false)}
-                    style={{
-                      backgroundColor: groupBg,
-                      borderColor,
-                      borderWidth: 1,
-                    }}
-                    className="flex-1 h-10 rounded-xl items-center justify-center"
-                  >
-                    <Text
-                      style={{ color: textPrimary }}
-                      className="text-[13px] font-jakarta-semibold"
-                    >
-                      Cancel
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={handleDeleteConfirm}
-                    disabled={deleting}
-                    className="flex-1 h-10 rounded-xl bg-[#FF3B30] items-center justify-center"
-                  >
-                    <Text className="text-[13px] font-jakarta-bold text-white">
-                      {deleting ? "Deleting..." : "Confirm Delete"}
-                    </Text>
-                  </Pressable>
-                </View>
               </View>
+            ) : (
+              cardActivities.map((act, idx) => renderActivityRow(act, idx))
             )}
           </View>
-
-          {/* Card Activity List */}
-          <View>
-            <View className="flex-row items-center justify-between mb-2 px-1">
-              <Text
-                style={{ color: textMuted }}
-                className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px]"
-              >
-                Card Activity
-              </Text>
-              <Text
-                style={{ color: textMuted }}
-                className="text-[12px] font-jakarta-medium"
-              >
-                {cardActivities.length}{" "}
-                {cardActivities.length === 1 ? "entry" : "entries"}
-              </Text>
-            </View>
-
-            <View
-              style={{
-                backgroundColor: groupBg,
-                borderColor,
-                borderWidth: 1,
-              }}
-              className="rounded-2xl overflow-hidden"
-            >
-              {cardActivities.length === 0 ? (
-                <View className="py-8 px-5 items-center justify-center">
-                  <Text
-                    style={{ color: textPrimary }}
-                    className="text-[14px] font-jakarta-semibold"
-                  >
-                    No activity on this card yet
-                  </Text>
-                  <Text
-                    style={{ color: textMuted }}
-                    className="text-[12px] font-jakarta text-center mt-1"
-                  >
-                    Internal transfers and expenses linked to this card will
-                    appear here.
-                  </Text>
-                </View>
-              ) : (
-                cardActivities.map((act, idx) => renderActivityRow(act, idx))
-              )}
-            </View>
-          </View>
-        </ScrollView>
-      </View>
+        </View>
+      </ScrollView>
+    </View>
   );
 }

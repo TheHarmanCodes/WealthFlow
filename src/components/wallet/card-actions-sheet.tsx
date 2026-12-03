@@ -117,6 +117,7 @@ function CardActionsContent({
             brandId={asset.brandId}
             customLogoUri={asset.customLogoUri}
             size={34}
+            foreground={isDark ? "light" : "dark"}
           />
           <View className="flex-1">
             <Text

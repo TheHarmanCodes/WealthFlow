@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useAuth } from "@clerk/expo";
 import React, {
   createContext,
   useCallback,
@@ -312,7 +313,8 @@ export const WALLET_THEMES: Record<WalletThemeId, WalletThemeConfig> = {
   },
 };
 
-export const WALLET_THEME_LIST: WalletThemeConfig[] = Object.values(WALLET_THEMES);
+export const WALLET_THEME_LIST: WalletThemeConfig[] =
+  Object.values(WALLET_THEMES);
 
 export interface WalletBrandMeta {
   id: WalletBrandId;
@@ -323,21 +325,94 @@ export interface WalletBrandMeta {
 }
 
 export const WALLET_BRANDS: WalletBrandMeta[] = [
-  { id: "visa", label: "Visa", shortLabel: "VISA", category: "network", keywords: "visa card debit credit" },
-  { id: "mastercard", label: "Mastercard", shortLabel: "MC", category: "network", keywords: "mastercard debit credit" },
-  { id: "rupay", label: "RuPay", shortLabel: "RuPay", category: "network", keywords: "rupay npci india debit credit" },
-  { id: "amex", label: "American Express", shortLabel: "AMEX", category: "network", keywords: "amex american express credit" },
-  { id: "hdfc", label: "HDFC Bank", shortLabel: "HDFC", category: "bank", keywords: "hdfc millennia regalia bank" },
-  { id: "sbi", label: "State Bank of India", shortLabel: "SBI", category: "bank", keywords: "sbi state bank india" },
-  { id: "icici", label: "ICICI Bank", shortLabel: "ICICI", category: "bank", keywords: "icici coral amazon bank" },
-  { id: "axis", label: "Axis Bank", shortLabel: "AXIS", category: "bank", keywords: "axis flipkart ace bank" },
-  { id: "kotak", label: "Kotak Mahindra", shortLabel: "KOTAK", category: "bank", keywords: "kotak 811 mahindra bank" },
-  { id: "upi", label: "UPI Lite / Account", shortLabel: "UPI", category: "digital", keywords: "upi gpay phonepe paytm digital" },
-  { id: "cash", label: "Physical Cash", shortLabel: "CASH", category: "cash", keywords: "cash wallet notes currency" },
-  { id: "wallet", label: "Digital Wallet", shortLabel: "WALLET", category: "digital", keywords: "digital wallet apple pay" },
+  {
+    id: "visa",
+    label: "Visa",
+    shortLabel: "VISA",
+    category: "network",
+    keywords: "visa card debit credit",
+  },
+  {
+    id: "mastercard",
+    label: "Mastercard",
+    shortLabel: "MC",
+    category: "network",
+    keywords: "mastercard debit credit",
+  },
+  {
+    id: "rupay",
+    label: "RuPay",
+    shortLabel: "RuPay",
+    category: "network",
+    keywords: "rupay npci india debit credit",
+  },
+  {
+    id: "amex",
+    label: "American Express",
+    shortLabel: "AMEX",
+    category: "network",
+    keywords: "amex american express credit",
+  },
+  {
+    id: "hdfc",
+    label: "HDFC Bank",
+    shortLabel: "HDFC",
+    category: "bank",
+    keywords: "hdfc millennia regalia bank",
+  },
+  {
+    id: "sbi",
+    label: "State Bank of India",
+    shortLabel: "SBI",
+    category: "bank",
+    keywords: "sbi state bank india",
+  },
+  {
+    id: "icici",
+    label: "ICICI Bank",
+    shortLabel: "ICICI",
+    category: "bank",
+    keywords: "icici coral amazon bank",
+  },
+  {
+    id: "axis",
+    label: "Axis Bank",
+    shortLabel: "AXIS",
+    category: "bank",
+    keywords: "axis flipkart ace bank",
+  },
+  {
+    id: "kotak",
+    label: "Kotak Mahindra",
+    shortLabel: "KOTAK",
+    category: "bank",
+    keywords: "kotak 811 mahindra bank",
+  },
+  {
+    id: "upi",
+    label: "UPI Lite / Account",
+    shortLabel: "UPI",
+    category: "digital",
+    keywords: "upi gpay phonepe paytm digital",
+  },
+  {
+    id: "cash",
+    label: "Physical Cash",
+    shortLabel: "CASH",
+    category: "cash",
+    keywords: "cash wallet notes currency",
+  },
+  {
+    id: "wallet",
+    label: "Digital Wallet",
+    shortLabel: "WALLET",
+    category: "digital",
+    keywords: "digital wallet apple pay",
+  },
 ];
 
 const ASSETS_KEY = "wealthflow_wallet_assets_v1";
+const ASSETS_BACKUP_KEY = "wealthflow_wallet_assets_corrupt_backup_v1";
 const ACTIVITIES_KEY = "wealthflow_wallet_activities_v1";
 const SEEDED_KEY = "wealthflow_wallet_seeded_v1";
 const PRIVACY_KEY = "wealthflow_wallet_privacy_v1";
@@ -393,13 +468,11 @@ function createStarterAssets(currencyCode: string): WalletAsset[] {
   const now = new Date().toISOString();
   return [
     {
-      id: "starter_hdfc_bank",
-      name: "HDFC Bank",
+      id: "starter_bank_account",
+      name: "Bank Account",
       type: "bank",
-      balance: 42580,
-      holderName: "PREET SINGH",
-      cardNumberLast4: "3196",
-      expiry: "08/29",
+      balance: 0,
+      holderName: "Account Holder",
       brandId: "hdfc",
       themeId: "midnight",
       patternId: "none",
@@ -412,7 +485,7 @@ function createStarterAssets(currencyCode: string): WalletAsset[] {
       id: "starter_everyday_cash",
       name: "Everyday Cash",
       type: "cash",
-      balance: 3450,
+      balance: 0,
       holderName: "Physical Wallet",
       brandId: "cash",
       themeId: "mint",
@@ -431,29 +504,13 @@ function sanitizeStoredAsset(raw: Record<string, unknown>): {
 } {
   const hasRemovedFields =
     "cvv" in raw || "fullCardNumber" in raw || "isFrozen" in raw;
-  let name = String(raw.name ?? "Asset");
-  let holderName = String(raw.holderName ?? "");
-  let cardNumberLast4 =
+  const name = String(raw.name ?? "Asset");
+  const holderName = String(raw.holderName ?? "");
+  const cardNumberLast4 =
     typeof raw.cardNumberLast4 === "string" && raw.cardNumberLast4.trim()
       ? raw.cardNumberLast4.replace(/\D/g, "").slice(-4)
       : undefined;
-  let changed = hasRemovedFields;
-
-  if (
-    raw.id === "starter_hdfc_millennia" &&
-    name === "HDFC Millennia" &&
-    holderName === "Personal Account"
-  ) {
-    name = "HDFC Bank";
-    holderName = "PREET SINGH";
-    cardNumberLast4 = cardNumberLast4 === "4829" ? "3196" : cardNumberLast4;
-    changed = true;
-  }
-
-  if (raw.id === "starter_everyday_cash" && holderName === "Cash on Hand") {
-    holderName = "Physical Wallet";
-    changed = true;
-  }
+  const changed = hasRemovedFields;
 
   const asset: WalletAsset = {
     id: String(raw.id ?? createId("asset")),
@@ -498,7 +555,8 @@ function sanitizeStoredAsset(raw: Record<string, unknown>): {
     patternId: normalizeWalletPattern(raw.patternId),
     isUpiLinked: Boolean(raw.isUpiLinked),
     isPrimary: Boolean(raw.isPrimary),
-    currency: typeof raw.currency === "string" && raw.currency ? raw.currency : "USD",
+    currency:
+      typeof raw.currency === "string" && raw.currency ? raw.currency : "USD",
     createdAt:
       typeof raw.createdAt === "string"
         ? raw.createdAt
@@ -508,8 +566,20 @@ function sanitizeStoredAsset(raw: Record<string, unknown>): {
   return { asset, changed };
 }
 
+function getWalletStorageKeys(accountId: string) {
+  const safeScope = encodeURIComponent(accountId);
+  return {
+    assetsKey: `${ASSETS_KEY}_${safeScope}`,
+    backupKey: `${ASSETS_BACKUP_KEY}_${safeScope}`,
+    activitiesKey: `${ACTIVITIES_KEY}_${safeScope}`,
+    seededKey: `${SEEDED_KEY}_${safeScope}`,
+    privacyKey: `${PRIVACY_KEY}_${safeScope}`,
+  };
+}
+
 // ─── Module-level reactive store (works both via Context & imperative calls) ──
 interface WalletSnapshot {
+  accountId: string | null;
   assets: WalletAsset[];
   activities: WalletActivity[];
   hydrated: boolean;
@@ -517,6 +587,7 @@ interface WalletSnapshot {
 }
 
 let state: WalletSnapshot = {
+  accountId: null,
   assets: [],
   activities: [],
   hydrated: false,
@@ -524,6 +595,7 @@ let state: WalletSnapshot = {
 };
 
 let hydratePromise: Promise<WalletSnapshot> | null = null;
+let hydratingAccountId: string | null = null;
 const listeners = new Set<(next: WalletSnapshot) => void>();
 
 function emit() {
@@ -536,18 +608,50 @@ function emit() {
   });
 }
 
-async function persistAssets(assets: WalletAsset[]): Promise<void> {
+export function resetWalletStore(): void {
+  hydratePromise = null;
+  hydratingAccountId = null;
+  if (
+    state.accountId === null &&
+    state.assets.length === 0 &&
+    state.activities.length === 0 &&
+    !state.hydrated &&
+    !state.balancesHidden
+  ) {
+    return;
+  }
+  state = {
+    accountId: null,
+    assets: [],
+    activities: [],
+    hydrated: false,
+    balancesHidden: false,
+  };
+  emit();
+}
+
+async function persistAssets(
+  assets: WalletAsset[],
+  accountId: string,
+): Promise<void> {
+  if (state.accountId !== accountId) return;
+  const keys = getWalletStorageKeys(accountId);
   try {
-    await AsyncStorage.setItem(ASSETS_KEY, JSON.stringify(assets));
-    await AsyncStorage.setItem(SEEDED_KEY, "1");
+    await AsyncStorage.setItem(keys.assetsKey, JSON.stringify(assets));
+    await AsyncStorage.setItem(keys.seededKey, "1");
   } catch (e) {
     console.warn("[WalletStore] Failed to persist assets:", e);
   }
 }
 
-async function persistActivities(activities: WalletActivity[]): Promise<void> {
+async function persistActivities(
+  activities: WalletActivity[],
+  accountId: string,
+): Promise<void> {
+  if (state.accountId !== accountId) return;
+  const keys = getWalletStorageKeys(accountId);
   try {
-    await AsyncStorage.setItem(ACTIVITIES_KEY, JSON.stringify(activities));
+    await AsyncStorage.setItem(keys.activitiesKey, JSON.stringify(activities));
   } catch (e) {
     console.warn("[WalletStore] Failed to persist activities:", e);
   }
@@ -555,48 +659,110 @@ async function persistActivities(activities: WalletActivity[]): Promise<void> {
 
 export async function hydrateWalletStore(
   defaultCurrencyCode = "USD",
+  accountId?: string | null,
 ): Promise<WalletSnapshot> {
-  if (state.hydrated) return state;
-  if (hydratePromise) return hydratePromise;
+  const targetAccountId =
+    accountId !== undefined ? accountId : state.accountId;
+
+  if (!targetAccountId) {
+    resetWalletStore();
+    return state;
+  }
+
+  if (state.hydrated && state.accountId === targetAccountId) {
+    return state;
+  }
+
+  if (state.accountId !== targetAccountId) {
+    hydratePromise = null;
+    hydratingAccountId = null;
+    state = {
+      accountId: targetAccountId,
+      assets: [],
+      activities: [],
+      hydrated: false,
+      balancesHidden: false,
+    };
+    emit();
+  }
+
+  if (hydratePromise && hydratingAccountId === targetAccountId) {
+    return hydratePromise;
+  }
+
+  hydratingAccountId = targetAccountId;
+  const keys = getWalletStorageKeys(targetAccountId);
 
   hydratePromise = (async () => {
     try {
       const [rawAssets, rawActivities, seededFlag, privacyFlag] =
         await Promise.all([
-          AsyncStorage.getItem(ASSETS_KEY).catch(() => null),
-          AsyncStorage.getItem(ACTIVITIES_KEY).catch(() => null),
-          AsyncStorage.getItem(SEEDED_KEY).catch(() => null),
-          AsyncStorage.getItem(PRIVACY_KEY).catch(() => null),
+          AsyncStorage.getItem(keys.assetsKey),
+          AsyncStorage.getItem(keys.activitiesKey),
+          AsyncStorage.getItem(keys.seededKey),
+          AsyncStorage.getItem(keys.privacyKey),
         ]);
+
+      if (state.accountId !== targetAccountId) {
+        return state;
+      }
 
       let loadedAssets: WalletAsset[] = [];
       let loadedActivities: WalletActivity[] = [];
 
       if (rawAssets !== null) {
+        let parsedAssets: unknown;
         try {
-          const parsed = JSON.parse(rawAssets);
-          if (Array.isArray(parsed)) {
-            let needsMigration = false;
-            loadedAssets = parsed
-              .filter(
-                (item): item is Record<string, unknown> =>
-                  typeof item === "object" && item !== null,
-              )
-              .map((item) => {
-                const res = sanitizeStoredAsset(item);
-                if (res.changed) needsMigration = true;
-                return res.asset;
-              });
-            if (needsMigration) {
-              await persistAssets(loadedAssets);
-            }
+          parsedAssets = JSON.parse(rawAssets);
+        } catch (parseErr) {
+          console.warn("[WalletStore] Failed to parse stored assets:", parseErr);
+          try {
+            await AsyncStorage.setItem(keys.backupKey, rawAssets);
+          } catch (backupErr) {
+            console.warn("[WalletStore] Failed to back up raw assets:", backupErr);
           }
-        } catch {
-          loadedAssets = [];
+          if (hydratingAccountId === targetAccountId) {
+            hydratePromise = null;
+            hydratingAccountId = null;
+          }
+          return state;
+        }
+
+        if (!Array.isArray(parsedAssets)) {
+          console.warn("[WalletStore] Stored assets payload is not an array.");
+          try {
+            await AsyncStorage.setItem(keys.backupKey, rawAssets);
+          } catch (backupErr) {
+            console.warn("[WalletStore] Failed to back up raw assets:", backupErr);
+          }
+          if (hydratingAccountId === targetAccountId) {
+            hydratePromise = null;
+            hydratingAccountId = null;
+          }
+          return state;
+        }
+
+        let needsMigration = false;
+        loadedAssets = parsedAssets
+          .filter(
+            (item): item is Record<string, unknown> =>
+              typeof item === "object" && item !== null,
+          )
+          .map((item) => {
+            const res = sanitizeStoredAsset(item);
+            if (res.changed) needsMigration = true;
+            return res.asset;
+          });
+        if (needsMigration) {
+          await persistAssets(loadedAssets, targetAccountId);
         }
       } else if (!seededFlag) {
         loadedAssets = createStarterAssets(defaultCurrencyCode);
-        await persistAssets(loadedAssets);
+        await persistAssets(loadedAssets, targetAccountId);
+      }
+
+      if (state.accountId !== targetAccountId) {
+        return state;
       }
 
       if (rawActivities !== null) {
@@ -611,6 +777,7 @@ export async function hydrateWalletStore(
       }
 
       state = {
+        accountId: targetAccountId,
         assets: loadedAssets,
         activities: loadedActivities,
         hydrated: true,
@@ -618,9 +785,11 @@ export async function hydrateWalletStore(
       };
       emit();
     } catch (e) {
-      console.warn("[WalletStore] Hydration error:", e);
-      state = { ...state, hydrated: true };
-      emit();
+      console.warn("[WalletStore] Hydration read error:", e);
+      if (hydratingAccountId === targetAccountId) {
+        hydratePromise = null;
+        hydratingAccountId = null;
+      }
     }
     return state;
   })();
@@ -640,7 +809,7 @@ function normalizePrimary(
   const targetId =
     preferredPrimaryId && assets.some((a) => a.id === preferredPrimaryId)
       ? preferredPrimaryId
-      : assets.find((a) => a.isPrimary)?.id ?? assets[0].id;
+      : (assets.find((a) => a.isPrimary)?.id ?? assets[0].id);
 
   return assets.map((a) => ({
     ...a,
@@ -652,7 +821,11 @@ export async function addAsset(
   input: NewWalletAssetInput,
 ): Promise<WalletAsset> {
   if (!state.hydrated) await hydrateWalletStore(input.currency);
+  if (!state.hydrated || !state.accountId) {
+    throw new Error("Wallet storage failed to hydrate. Cannot add asset.");
+  }
 
+  const accountId = state.accountId;
   const newAsset: WalletAsset = {
     ...input,
     patternId: normalizeWalletPattern(input.patternId),
@@ -667,7 +840,7 @@ export async function addAsset(
 
   state = { ...state, assets: nextAssets };
   emit();
-  await persistAssets(nextAssets);
+  await persistAssets(nextAssets, accountId);
   return nextAssets.find((a) => a.id === newAsset.id) ?? newAsset;
 }
 
@@ -676,7 +849,9 @@ export async function updateAsset(
   patch: Partial<Omit<WalletAsset, "id" | "createdAt">>,
 ): Promise<void> {
   if (!state.hydrated) await hydrateWalletStore();
+  if (!state.hydrated || !state.accountId) return;
 
+  const accountId = state.accountId;
   const updated = state.assets.map((asset) =>
     asset.id === id ? { ...asset, ...patch } : asset,
   );
@@ -687,12 +862,14 @@ export async function updateAsset(
 
   state = { ...state, assets: nextAssets };
   emit();
-  await persistAssets(nextAssets);
+  await persistAssets(nextAssets, accountId);
 }
 
 export async function deleteAsset(id: string): Promise<void> {
   if (!state.hydrated) await hydrateWalletStore();
+  if (!state.hydrated || !state.accountId) return;
 
+  const accountId = state.accountId;
   const remaining = state.assets.filter((a) => a.id !== id);
   const nextAssets = normalizePrimary(remaining);
   const remainingIds = new Set(nextAssets.map((a) => a.id));
@@ -705,19 +882,21 @@ export async function deleteAsset(id: string): Promise<void> {
   state = { ...state, assets: nextAssets, activities: nextActivities };
   emit();
   await Promise.all([
-    persistAssets(nextAssets),
-    persistActivities(nextActivities),
+    persistAssets(nextAssets, accountId),
+    persistActivities(nextActivities, accountId),
   ]);
 }
 
 export async function setPrimaryAsset(id: string): Promise<void> {
   if (!state.hydrated) await hydrateWalletStore();
+  if (!state.hydrated || !state.accountId) return;
   if (!state.assets.some((a) => a.id === id)) return;
 
+  const accountId = state.accountId;
   const nextAssets = normalizePrimary(state.assets, id);
   state = { ...state, assets: nextAssets };
   emit();
-  await persistAssets(nextAssets);
+  await persistAssets(nextAssets, accountId);
 }
 
 export async function recordTransactionOnAsset(
@@ -727,8 +906,10 @@ export async function recordTransactionOnAsset(
   meta?: RecordTransactionMeta,
 ): Promise<boolean> {
   if (!state.hydrated) await hydrateWalletStore();
+  if (!state.hydrated || !state.accountId) return false;
   if (!Number.isFinite(amount) || amount <= 0) return false;
 
+  const accountId = state.accountId;
   const target = state.assets.find((a) => a.id === assetId);
   if (!target) return false;
 
@@ -767,8 +948,8 @@ export async function recordTransactionOnAsset(
   state = { ...state, assets: nextAssets, activities: nextActivities };
   emit();
   await Promise.all([
-    persistAssets(nextAssets),
-    persistActivities(nextActivities),
+    persistAssets(nextAssets, accountId),
+    persistActivities(nextActivities, accountId),
   ]);
   return true;
 }
@@ -781,18 +962,35 @@ export async function transferBetweenAssets({
   date,
 }: TransferBetweenAssetsInput): Promise<{ ok: boolean; error?: string }> {
   if (!state.hydrated) await hydrateWalletStore();
+  if (!state.hydrated || !state.accountId) {
+    return { ok: false, error: "Wallet storage is unavailable. Please try again." };
+  }
+
+  const accountId = state.accountId;
 
   if (fromId === toId) {
-    return { ok: false, error: "Source and destination cards must be different." };
+    return {
+      ok: false,
+      error: "Source and destination cards must be different.",
+    };
   }
   if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: "Enter a valid transfer amount greater than 0." };
+    return {
+      ok: false,
+      error: "Enter a valid transfer amount greater than 0.",
+    };
   }
 
   const fromAsset = state.assets.find((a) => a.id === fromId);
   const toAsset = state.assets.find((a) => a.id === toId);
   if (!fromAsset || !toAsset) {
     return { ok: false, error: "Selected asset could not be found." };
+  }
+  if (fromAsset.currency !== toAsset.currency) {
+    return {
+      ok: false,
+      error: `Transfers between different currencies (${fromAsset.currency} → ${toAsset.currency}) are not supported.`,
+    };
   }
 
   const available = getAvailableBalance(fromAsset);
@@ -802,7 +1000,12 @@ export async function transferBetweenAssets({
       error: `Insufficient available balance (${formatMoney(available, fromAsset.currency)}).`,
     };
   }
-
+  if (toAsset.type === "credit" && amount > Math.max(0, toAsset.balance)) {
+    return {
+      ok: false,
+      error: `Amount exceeds the current bill (${formatMoney(Math.max(0, toAsset.balance), toAsset.currency)}).`,
+    };
+  }
   const roundedAmount = Math.round(amount * 100) / 100;
   const nextAssets = state.assets.map((asset) => {
     if (asset.id === fromId) {
@@ -839,17 +1042,19 @@ export async function transferBetweenAssets({
   state = { ...state, assets: nextAssets, activities: nextActivities };
   emit();
   await Promise.all([
-    persistAssets(nextAssets),
-    persistActivities(nextActivities),
+    persistAssets(nextAssets, accountId),
+    persistActivities(nextActivities, accountId),
   ]);
   return { ok: true };
 }
 
 export async function setBalancesHidden(hidden: boolean): Promise<void> {
+  if (!state.accountId) return;
+  const keys = getWalletStorageKeys(state.accountId);
   state = { ...state, balancesHidden: hidden };
   emit();
   try {
-    await AsyncStorage.setItem(PRIVACY_KEY, hidden ? "1" : "0");
+    await AsyncStorage.setItem(keys.privacyKey, hidden ? "1" : "0");
   } catch (e) {
     console.warn("[WalletStore] Failed to persist privacy toggle:", e);
   }
@@ -890,6 +1095,7 @@ export interface WalletStoreValue {
 const WalletContext = createContext<WalletStoreValue | null>(null);
 
 function useWalletStoreInternal(): WalletStoreValue {
+  const { userId, isLoaded } = useAuth();
   const { prefs, hydrated: prefsHydrated } = usePreferences();
   const [snapshot, setSnapshot] = useState<WalletSnapshot>(state);
 
@@ -897,14 +1103,20 @@ function useWalletStoreInternal(): WalletStoreValue {
     const onChange = (next: WalletSnapshot) => setSnapshot(next);
     listeners.add(onChange);
 
-    if (prefsHydrated) {
-      void hydrateWalletStore(prefs.currencyCode).then(setSnapshot);
+    if (isLoaded) {
+      if (!userId) {
+        resetWalletStore();
+      } else if (prefsHydrated) {
+        void hydrateWalletStore(prefs.currencyCode, userId).then(() =>
+          setSnapshot(getWalletState()),
+        );
+      }
     }
 
     return () => {
       listeners.delete(onChange);
     };
-  }, [prefsHydrated, prefs.currencyCode]);
+  }, [isLoaded, userId, prefsHydrated, prefs.currencyCode]);
 
   const toggleBalancesHidden = useCallback(async () => {
     await setBalancesHidden(!state.balancesHidden);
@@ -913,8 +1125,7 @@ function useWalletStoreInternal(): WalletStoreValue {
   return useMemo(() => {
     const { assets, activities, hydrated, balancesHidden } = snapshot;
     const primaryAsset = assets.find((a) => a.isPrimary) ?? assets[0] ?? null;
-    const safeAmount = (v: number) =>
-      Number.isFinite(v) ? Math.max(0, v) : 0;
+    const safeAmount = (v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0);
 
     const bankTotal = assets
       .filter((a) => a.type === "bank")
