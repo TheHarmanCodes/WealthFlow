@@ -16,6 +16,7 @@ import {
   setSessionBiometricUnlocked,
   useBiometricSessionLock,
 } from "@/lib/preferences";
+import { WalletProvider } from "@/lib/wallet-store";
 import "../../global.css";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -122,26 +123,28 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <ClerkLoaded>
-        <AuthBiometricGate>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: {
-                backgroundColor: isDark ? "#000000" : "#FFFFFF",
-              },
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen name="onboarding" />
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="legal" />
-            <Stack.Screen name="help" />
-            <Stack.Screen name="app-preferences" />
-            <Stack.Screen name="design" />
-            <Stack.Screen name="sso-callback" />
-          </Stack>
-        </AuthBiometricGate>
+        <WalletProvider>
+          <AuthBiometricGate>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: {
+                  backgroundColor: isDark ? "#000000" : "#FFFFFF",
+                },
+              }}
+            >
+              <Stack.Screen name="index" />
+              <Stack.Screen name="onboarding" />
+              <Stack.Screen name="(auth)" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="legal" />
+              <Stack.Screen name="help" />
+              <Stack.Screen name="app-preferences" />
+              <Stack.Screen name="design" />
+              <Stack.Screen name="sso-callback" />
+            </Stack>
+          </AuthBiometricGate>
+        </WalletProvider>
       </ClerkLoaded>
     </ClerkProvider>
   );
