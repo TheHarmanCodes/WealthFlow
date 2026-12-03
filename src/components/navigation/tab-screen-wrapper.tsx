@@ -10,6 +10,7 @@ import {
 interface TabScreenWrapperProps {
   title: string;
   hideTitle?: boolean;
+  lightBackgroundColor?: string;
   onBackPress?: () => void;
   children?: React.ReactNode;
 }
@@ -17,6 +18,7 @@ interface TabScreenWrapperProps {
 export function TabScreenWrapper({
   title,
   hideTitle = false,
+  lightBackgroundColor = "#F8FAFC",
   onBackPress,
   children,
 }: TabScreenWrapperProps) {
@@ -29,7 +31,7 @@ export function TabScreenWrapper({
     <View
       style={[
         styles.screenRoot,
-        { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
+        { backgroundColor: isDark ? "#000000" : lightBackgroundColor },
       ]}
     >
       {/* BlurTargetView wraps screen content so sibling BlurViews (header & popover) blur it live */}

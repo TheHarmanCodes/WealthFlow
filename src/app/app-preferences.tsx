@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowLeft,
   Calendar,
+  CreditCard,
   Download,
   ExternalLink,
   Layers,
@@ -39,6 +40,7 @@ import {
   MAX_GLASS_BLUR_INTENSITY,
   MIN_GLASS_BLUR_INTENSITY,
   usePreferences,
+  type WalletLayoutMode,
 } from "@/lib/preferences";
 
 const PRESETS = [
@@ -82,6 +84,11 @@ export default function AppPreferencesScreen() {
     void update({ glassBlurIntensity: presetValue });
   };
 
+  const handleSelectWalletLayout = (layout: WalletLayoutMode) => {
+    Haptics.selectionAsync().catch(() => {});
+    void update({ walletLayout: layout });
+  };
+
   const iconColor = isDark ? "#FFFFFF" : "#000000";
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textMuted = isDark ? "#9CA3AF" : "#6B7280";
@@ -101,6 +108,84 @@ export default function AppPreferencesScreen() {
           }}
           showsVerticalScrollIndicator={false}
         >
+          {/* ── Wallet View Layout Selector ─────────────────────────────── */}
+          <View className="mb-5">
+            <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6E6E73] dark:text-[#8E8E93] mb-2 pl-1">
+              Wallet View
+            </Text>
+
+            <View className="rounded-[22px] border p-5 bg-white dark:bg-[#1C1C1E] border-black/[0.04] dark:border-white/[0.08] gap-4">
+              <View className="flex-row items-center gap-3">
+                <View className="w-9 h-9 rounded-[11px] bg-[#007AFF]/12 items-center justify-center">
+                  <CreditCard size={18} color="#007AFF" />
+                </View>
+                <View className="flex-1">
+                  <Text
+                    style={{ color: textPrimary }}
+                    className="text-[16px] font-jakarta-bold"
+                  >
+                    Card Layout Style
+                  </Text>
+                  <Text
+                    style={{ color: textMuted }}
+                    className="text-[12px] font-jakarta-regular mt-0.5"
+                  >
+                    {prefs.walletLayout === "stack"
+                      ? "Overlapping Apple Wallet card stack"
+                      : "Scannable vertical list of cards & assets"}
+                  </Text>
+                </View>
+              </View>
+
+              <View
+                style={{
+                  backgroundColor: isDark
+                    ? "rgba(255,255,255,0.08)"
+                    : "rgba(118,118,128,0.12)",
+                }}
+                className="flex-row p-1 rounded-2xl"
+              >
+                {(
+                  [
+                    { value: "list", label: "List" },
+                    { value: "stack", label: "Stacked" },
+                  ] as const
+                ).map((option) => {
+                  const selected = prefs.walletLayout === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => handleSelectWalletLayout(option.value)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      style={{
+                        backgroundColor: selected
+                          ? isDark
+                            ? "#2C2C2E"
+                            : "#FFFFFF"
+                          : "transparent",
+                      }}
+                      className="flex-1 py-2.5 rounded-xl items-center justify-center"
+                    >
+                      <Text
+                        style={{
+                          color: selected ? textPrimary : textMuted,
+                        }}
+                        className={`text-[13px] ${
+                          selected
+                            ? "font-jakarta-bold"
+                            : "font-jakarta-medium"
+                        }`}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+
           {/* ── Live Liquid Glass Preview Stage ────────────────────────── */}
           <View className="mb-5">
             <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">

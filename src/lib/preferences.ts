@@ -5,6 +5,11 @@ import { Appearance, Platform } from "react-native";
 import { detectDeviceCurrency } from "@/constants/currencies";
 
 export type ThemePreference = "system" | "light" | "dark";
+export type WalletLayoutMode = "list" | "stack";
+
+export function normalizeWalletLayout(value: unknown): WalletLayoutMode {
+  return value === "stack" ? "stack" : "list";
+}
 
 export interface NotificationChannels {
   spendingAlerts: boolean;
@@ -34,6 +39,7 @@ export interface UserPreferences {
   hasSeenNotificationPrompt: boolean;
   notificationChannels: NotificationChannels;
   glassBlurIntensity: number;
+  walletLayout: WalletLayoutMode;
 }
 
 /**
@@ -62,6 +68,7 @@ function createDefaultPreferences(): UserPreferences {
       weeklyDigest: true,
     },
     glassBlurIntensity: DEFAULT_GLASS_BLUR_INTENSITY,
+    walletLayout: "list",
   };
 }
 
@@ -174,6 +181,7 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           glassBlurIntensity: clampGlassBlurIntensity(
             parsed.glassBlurIntensity,
           ),
+          walletLayout: normalizeWalletLayout(parsed.walletLayout),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -197,6 +205,7 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           glassBlurIntensity: clampGlassBlurIntensity(
             parsed.glassBlurIntensity,
           ),
+          walletLayout: normalizeWalletLayout(parsed.walletLayout),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -245,6 +254,10 @@ export async function updatePreferences(
       patch.glassBlurIntensity !== undefined
         ? clampGlassBlurIntensity(patch.glassBlurIntensity)
         : currentPrefs.glassBlurIntensity,
+    walletLayout:
+      patch.walletLayout !== undefined
+        ? normalizeWalletLayout(patch.walletLayout)
+        : currentPrefs.walletLayout,
     notificationChannels: {
       ...currentPrefs.notificationChannels,
       ...(patch.notificationChannels ?? {}),
@@ -283,6 +296,7 @@ export async function updatePreferences(
       hasSeenNotificationPrompt: next.hasSeenNotificationPrompt,
       notificationChannels: next.notificationChannels,
       glassBlurIntensity: next.glassBlurIntensity,
+      walletLayout: next.walletLayout,
     };
     await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(serializable));
   } catch (e) {
