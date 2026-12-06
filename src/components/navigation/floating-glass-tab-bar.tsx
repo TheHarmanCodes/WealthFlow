@@ -16,9 +16,9 @@
  */
 
 import React from "react";
-import { StyleSheet, View, useColorScheme } from "react-native";
+import { Platform, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BlurView } from "expo-blur";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { Tabs } from "expo-router";
 import { User } from "lucide-react-native";
@@ -29,6 +29,8 @@ import {
   WalletSolidIcon,
 } from "./android-tab-icons";
 import { GlassTabItem } from "./glass-tab-item";
+import { LiquidGlassSurface } from "./liquid-glass-circle-button";
+import { useTabBlurTarget } from "./tab-blur-target-context";
 import { usePreferences } from "@/lib/preferences";
 
 // ─── Type ─────────────────────────────────────────────────────────────────────
@@ -75,6 +77,110 @@ function getLabel(route: string, override?: string) {
   return override ?? ROUTE_LABELS[route] ?? route;
 }
 
+interface TabBarPillItem {
+  key: string;
+  name: string;
+  label: string;
+  isFocused: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+}
+
+interface FloatingGlassTabBarPillProps {
+  items: TabBarPillItem[];
+  isDark: boolean;
+  blurTarget?: React.RefObject<View | null>;
+  intensityOverride?: number;
+}
+
+function FloatingGlassTabBarPill({
+  items,
+  isDark,
+  blurTarget,
+  intensityOverride,
+}: FloatingGlassTabBarPillProps) {
+  const useNativeIosGlass = Platform.OS === "ios" && isLiquidGlassAvailable();
+
+  return (
+    <View className="w-full max-w-[420px] h-16 rounded-full">
+      {/* Full-bleed clipping container (borderless so Android clips flush to edge) */}
+      <View className="flex-1 rounded-full overflow-hidden">
+        <LiquidGlassSurface
+          blurTarget={blurTarget}
+          intensityOverride={intensityOverride}
+          tintAlphaLight={0.48}
+          tintAlphaDark={0.64}
+          interactive
+        />
+
+        {/* Tab items */}
+        <View className="flex-1 flex-row items-center px-3">
+          {items.map((item) => (
+            <GlassTabItem
+              key={item.key}
+              name={item.name}
+              label={item.label}
+              isFocused={item.isFocused}
+              isDark={isDark}
+              onPress={item.onPress}
+              onLongPress={item.onLongPress ?? (() => {})}
+              renderIcon={({ color, size }) => (
+                <TabIcon route={item.name} color={color} size={size} />
+              )}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* Hairline border overlaid on top (iOS GlassView renders its own specular edge) */}
+      {!useNativeIosGlass && (
+        <View
+          pointerEvents="none"
+          className="absolute inset-0 rounded-full border border-black/[0.08] dark:border-white/[0.12]"
+        />
+      )}
+    </View>
+  );
+}
+
+const PREVIEW_ROUTES = ["index", "stats", "ai", "wallet", "profile"] as const;
+
+export interface FloatingGlassTabBarPreviewProps {
+  activeTab?: string;
+  onSelectTab?: (routeName: string) => void;
+  blurTarget?: React.RefObject<View | null>;
+  intensityOverride?: number;
+}
+
+/**
+ * Standalone live preview of the FloatingGlassTabBar pill for App Preferences.
+ */
+export function FloatingGlassTabBarPreview({
+  activeTab = "index",
+  onSelectTab,
+  blurTarget,
+  intensityOverride,
+}: FloatingGlassTabBarPreviewProps) {
+  const isDark = useColorScheme() === "dark";
+
+  const items: TabBarPillItem[] = PREVIEW_ROUTES.map((routeName) => ({
+    key: routeName,
+    name: routeName,
+    label: ROUTE_LABELS[routeName],
+    isFocused: activeTab === routeName,
+    onPress: () => onSelectTab?.(routeName),
+  }));
+
+  return (
+    <FloatingGlassTabBarPill
+      items={items}
+      isDark={isDark}
+      blurTarget={blurTarget}
+      intensityOverride={intensityOverride}
+    />
+  );
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 export function FloatingGlassTabBar({
   state,
@@ -84,6 +190,7 @@ export function FloatingGlassTabBar({
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const { prefs } = usePreferences();
+  const { blurTarget } = useTabBlurTarget();
   const bottom = Math.max(insets.bottom, 12);
 
   const scrimColors = isDark
@@ -99,6 +206,36 @@ export function FloatingGlassTabBar({
         "rgba(255, 255, 255, 0.28)",
         "rgba(255, 255, 255, 0)",
       ] as const);
+
+  const items: TabBarPillItem[] = state.routes.map((route, index) => {
+    const { options } = descriptors[route.key];
+    const isFocused = state.index === index;
+    const label = getLabel(
+      route.name,
+      typeof options.tabBarLabel === "string"
+        ? options.tabBarLabel
+        : options.title,
+    );
+
+    return {
+      key: route.key,
+      name: route.name,
+      label,
+      isFocused,
+      onPress: () => {
+        const event = navigation.emit({
+          type: "tabPress",
+          target: route.key,
+          canPreventDefault: true,
+        });
+        if (!isFocused && !event.defaultPrevented) {
+          navigation.navigate(route.name, route.params);
+        }
+      },
+      onLongPress: () =>
+        navigation.emit({ type: "tabLongPress", target: route.key }),
+    };
+  });
 
   return (
     <View
@@ -122,68 +259,12 @@ export function FloatingGlassTabBar({
         }}
       />
 
-      <View className="w-full max-w-[420px] h-16 rounded-full">
-        {/* Full-bleed clipping container (borderless so Android clips flush to edge) */}
-        <View className="flex-1 rounded-full overflow-hidden">
-          {/* Layer 1 — frosted glass */}
-          <BlurView
-            intensity={prefs.glassBlurIntensity}
-            tint={isDark ? "dark" : "light"}
-            style={StyleSheet.absoluteFill}
-          />
-          {/* Layer 2 — colour tint (#F6F6F6 light / #202020 dark) */}
-          <View className="absolute inset-0 bg-[#F6F6F6]/[0.82] dark:bg-[#202020]/[0.82]" />
-
-          {/* Layer 3 — tab items (each owns its own ripple Animated.View) */}
-          <View className="flex-1 flex-row items-center px-3">
-            {state.routes.map((route, index) => {
-              const { options } = descriptors[route.key];
-              const isFocused = state.index === index;
-              const label = getLabel(
-                route.name,
-                typeof options.tabBarLabel === "string"
-                  ? options.tabBarLabel
-                  : options.title,
-              );
-
-              const handlePress = () => {
-                const event = navigation.emit({
-                  type: "tabPress",
-                  target: route.key,
-                  canPreventDefault: true,
-                });
-                if (!isFocused && !event.defaultPrevented) {
-                  navigation.navigate(route.name, route.params);
-                }
-              };
-
-              const handleLongPress = () =>
-                navigation.emit({ type: "tabLongPress", target: route.key });
-
-              return (
-                <GlassTabItem
-                  key={route.key}
-                  name={route.name}
-                  label={label}
-                  isFocused={isFocused}
-                  isDark={isDark}
-                  onPress={handlePress}
-                  onLongPress={handleLongPress}
-                  renderIcon={({ color, size }) => (
-                    <TabIcon route={route.name} color={color} size={size} />
-                  )}
-                />
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Hairline border overlaid on top so it never insets the ripple clip */}
-        <View
-          pointerEvents="none"
-          className="absolute inset-0 rounded-full border border-black/[0.08] dark:border-white/[0.12]"
-        />
-      </View>
+      <FloatingGlassTabBarPill
+        items={items}
+        isDark={isDark}
+        blurTarget={blurTarget}
+        intensityOverride={prefs.navbarBlurIntensity}
+      />
     </View>
   );
 }

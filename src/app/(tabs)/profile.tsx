@@ -267,12 +267,14 @@ export default function ProfileScreen() {
 
   const iconTint = isDark ? "#FFFFFF" : "#000000";
   const BioIcon = bioCaps.isFaceId ? ScanFace : Fingerprint;
+  const rowPressClass = "active:bg-black/[0.04] dark:active:bg-white/[0.06]";
 
   return (
     <TabScreenWrapper
       title="Profile"
       hideTitle
       onBackPress={() => router.navigate("/(tabs)")}
+      menuOptionIds={["preferences"]}
     >
       {/* Clean Cardless Profile Hero matching reference */}
       <View className="items-center pt-9 pb-7">
@@ -280,7 +282,7 @@ export default function ProfileScreen() {
           onPress={() => openEditProfile("profile")}
           accessibilityRole="button"
           accessibilityLabel="Edit profile photo"
-          className="mb-4"
+          className="mb-4 rounded-full overflow-hidden active:opacity-80"
         >
           <View className="w-[104px] h-[104px] rounded-full bg-[#0094FF]/12 items-center justify-center overflow-hidden">
             {avatarUrl ? (
@@ -310,15 +312,13 @@ export default function ProfileScreen() {
         </Text>
 
         <Pressable
-          onPress={() => openEditProfile("profile")}
+          onPressIn={() => openEditProfile("profile")}
           accessibilityRole="button"
           accessibilityLabel="Edit"
           style={{ backgroundColor: "#0094ff" }}
-          className="mt-4 px-7 h-[40px] rounded-full items-center justify-center active:opacity-85"
+          className="mt-4 px-7 h-[40px] rounded-full overflow-hidden items-center justify-center active:opacity-85"
         >
-          <Text className="text-[15px] font-jakarta-bold text-white">
-            Edit
-          </Text>
+          <Text className="text-[15px] font-jakarta-bold text-white">Edit</Text>
         </Pressable>
       </View>
 
@@ -331,7 +331,8 @@ export default function ProfileScreen() {
         <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#1C1C1E] border-[#F1F5F9] dark:border-white/[0.08]">
           <Pressable
             onPress={() => openEditProfile("profile")}
-            className="flex-row items-center px-3.5 py-4"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-4 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <Mail size={18} color={iconTint} />
@@ -356,7 +357,8 @@ export default function ProfileScreen() {
 
           <Pressable
             onPress={() => openEditProfile("profile")}
-            className="flex-row items-center px-3.5 py-4"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-4 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <Sparkles size={18} color={iconTint} />
@@ -388,7 +390,8 @@ export default function ProfileScreen() {
           <Pressable
             onPress={() => handleToggleBiometrics(!prefs.biometricEnabled)}
             disabled={bioBusy}
-            className="flex-row items-center px-3.5 py-4"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-4 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <BioIcon size={18} color={iconTint} />
@@ -420,7 +423,8 @@ export default function ProfileScreen() {
           {/* Two-Factor Authentication */}
           <Pressable
             onPress={() => setSecuritySheetOpen(true)}
-            className="flex-row items-center px-3.5 py-5"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-5 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <ShieldCheck size={18} color={iconTint} />
@@ -448,7 +452,8 @@ export default function ProfileScreen() {
           {/* Password & Sessions */}
           <Pressable
             onPress={() => openEditProfile("password")}
-            className="flex-row items-center px-3.5 py-5"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-5 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <KeyRound size={18} color={iconTint} />
@@ -477,7 +482,8 @@ export default function ProfileScreen() {
           {/* Push Notifications */}
           <Pressable
             onPress={() => setNotifSheetOpen(true)}
-            className="flex-row items-center px-3.5 py-5"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-5 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <Bell size={18} color={iconTint} />
@@ -505,7 +511,8 @@ export default function ProfileScreen() {
           {/* Appearance & Theme */}
           <Pressable
             onPress={() => setThemeSheetOpen(true)}
-            className="flex-row items-center px-3.5 py-5"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-5 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <Palette size={18} color={iconTint} />
@@ -533,7 +540,8 @@ export default function ProfileScreen() {
         <View className="rounded-[16px] border overflow-hidden bg-white dark:bg-[#1C1C1E] border-[#F1F5F9] dark:border-white/[0.08]">
           <Pressable
             onPress={() => router.push("/help")}
-            className="flex-row items-center px-3.5 py-5"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-5 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <HelpCircle size={18} color={iconTint} />
@@ -550,7 +558,8 @@ export default function ProfileScreen() {
 
           <Pressable
             onPress={() => router.push("/legal")}
-            className="flex-row items-center px-3.5 py-5"
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-5 ${rowPressClass}`}
           >
             <View className="w-7 items-center mr-2.5">
               <PrivacyPolicyIcon size={18} color={iconTint} />
@@ -570,7 +579,8 @@ export default function ProfileScreen() {
         onPress={handleSignOut}
         accessibilityRole="button"
         accessibilityLabel="Sign out"
-        className="flex-row items-center justify-center gap-2 py-5 rounded-[16px] bg-[#FF453A]/10 mt-2 mb-4"
+        android_ripple={{ color: "rgba(255, 69, 58, 0.22)" }}
+        className="flex-row items-center justify-center gap-2 py-5 rounded-[16px] overflow-hidden bg-[#FF453A]/10 mt-2 mb-4 active:opacity-75"
       >
         <LogOut size={18} color="#FF453A" />
         <Text className="text-[#FF453A] text-[15px] font-jakarta-bold">

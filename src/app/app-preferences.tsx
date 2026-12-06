@@ -30,6 +30,7 @@ import {
   Sparkles,
 } from "lucide-react-native";
 import { HEADER_TOP_MARGIN } from "@/components/navigation/dynamic-screen-header";
+import { FloatingGlassTabBarPreview } from "@/components/navigation/floating-glass-tab-bar";
 import {
   LiquidGlassCircleButton,
   LiquidGlassSurface,
@@ -37,6 +38,7 @@ import {
 import { BlurRangeSlider } from "@/components/ui/blur-range-slider";
 import {
   DEFAULT_GLASS_BLUR_INTENSITY,
+  DEFAULT_NAVBAR_BLUR_INTENSITY,
   MAX_GLASS_BLUR_INTENSITY,
   MIN_GLASS_BLUR_INTENSITY,
   usePreferences,
@@ -49,6 +51,147 @@ const PRESETS = [
   { label: "Default", value: 65 },
   { label: "Frosted", value: 90 },
 ] as const;
+
+interface BlurIntensityCardProps {
+  title: string;
+  subtitle: string;
+  value: number;
+  defaultValue: number;
+  isDark: boolean;
+  textPrimary: string;
+  textMuted: string;
+  onLiveChange: (value: number) => void;
+  onCommit: (value: number) => void;
+  onCancel: () => void;
+  onSelectPreset: (value: number) => void;
+}
+
+function BlurIntensityCard({
+  title,
+  subtitle,
+  value,
+  defaultValue,
+  isDark,
+  textPrimary,
+  textMuted,
+  onLiveChange,
+  onCommit,
+  onCancel,
+  onSelectPreset,
+}: BlurIntensityCardProps) {
+  return (
+    <View className="rounded-[22px] border p-5 bg-white dark:bg-[#1C1C1E] border-[#E5E7EB] dark:border-white/[0.08]">
+      <View className="flex-row items-center justify-between mb-1">
+        <View className="flex-row items-center gap-2.5 flex-1 pr-2">
+          <View className="w-9 h-9 rounded-[11px] bg-[#0094FF]/15 items-center justify-center">
+            <SlidersHorizontal size={18} color="#0094FF" />
+          </View>
+          <View className="flex-1">
+            <Text
+              style={{ color: textPrimary }}
+              className="text-[16px] font-jakarta-bold"
+            >
+              {title}
+            </Text>
+            <Text
+              style={{ color: textMuted }}
+              className="text-[12px] font-jakarta-regular"
+            >
+              {subtitle}
+            </Text>
+          </View>
+        </View>
+
+        <View className="px-3 py-1 rounded-full bg-[#0094FF]/15">
+          <Text className="text-[13px] font-jakarta-bold text-[#0094FF]">
+            {value}%
+          </Text>
+        </View>
+      </View>
+
+      {/* Interactive Range Slider */}
+      <View className="mt-4">
+        <BlurRangeSlider
+          value={value}
+          isDark={isDark}
+          onLiveChange={onLiveChange}
+          onCommit={onCommit}
+          onCancel={onCancel}
+        />
+        <View className="flex-row justify-between mt-1">
+          <Text
+            style={{ color: textMuted }}
+            className="text-[11px] font-jakarta-medium"
+          >
+            {MIN_GLASS_BLUR_INTENSITY}% Clear
+          </Text>
+          <Text
+            style={{ color: textMuted }}
+            className="text-[11px] font-jakarta-medium"
+          >
+            {MAX_GLASS_BLUR_INTENSITY}% Frosted
+          </Text>
+        </View>
+      </View>
+
+      {/* Quick Presets */}
+      <View className="flex-row gap-2 mt-4">
+        {PRESETS.map((preset) => {
+          const selected = value === preset.value;
+          return (
+            <Pressable
+              key={preset.label}
+              onPress={() => onSelectPreset(preset.value)}
+              accessibilityRole="button"
+              accessibilityLabel={`Set ${title} to ${preset.label} ${preset.value}%`}
+              style={{
+                backgroundColor: selected
+                  ? "#0094FF"
+                  : isDark
+                    ? "rgba(255,255,255,0.08)"
+                    : "rgba(0,0,0,0.05)",
+              }}
+              className="flex-1 py-2.5 rounded-[12px] items-center"
+            >
+              <Text
+                style={{
+                  color: selected ? "#FFFFFF" : textPrimary,
+                }}
+                className="text-[12px] font-jakarta-semibold"
+              >
+                {preset.label}
+              </Text>
+              <Text
+                style={{
+                  color: selected ? "rgba(255,255,255,0.82)" : textMuted,
+                }}
+                className="text-[10px] font-jakarta-medium mt-0.5"
+              >
+                {preset.value}%
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Reset Button */}
+      {value !== defaultValue && (
+        <Pressable
+          onPress={() => onSelectPreset(defaultValue)}
+          className="mt-4 h-[42px] rounded-[14px] bg-black/[0.05] dark:bg-white/[0.08] flex-row items-center justify-center gap-2"
+        >
+          <RotateCcw size={14} color={textPrimary} />
+          <Text
+            style={{ color: textPrimary }}
+            className="text-[13px] font-jakarta-semibold"
+          >
+            Reset to Default ({defaultValue}%)
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
 
 export default function AppPreferencesScreen() {
   const isDark = useColorScheme() === "dark";
@@ -64,7 +207,13 @@ export default function AppPreferencesScreen() {
   const hasNativeIosGlass = isIos && isLiquidGlassAvailable();
 
   const [draftOverride, setDraftOverride] = useState<number | null>(null);
+  const [navbarDraftOverride, setNavbarDraftOverride] = useState<number | null>(
+    null,
+  );
+  const [previewTab, setPreviewTab] = useState<string>("index");
   const activeIntensity = draftOverride ?? prefs.glassBlurIntensity;
+  const activeNavbarIntensity =
+    navbarDraftOverride ?? prefs.navbarBlurIntensity;
 
   const handleCommitIntensity = useCallback(
     (nextValue: number) => {
@@ -82,6 +231,24 @@ export default function AppPreferencesScreen() {
     Haptics.selectionAsync().catch(() => {});
     setDraftOverride(null);
     void update({ glassBlurIntensity: presetValue });
+  };
+
+  const handleCommitNavbarIntensity = useCallback(
+    (nextValue: number) => {
+      setNavbarDraftOverride(null);
+      void update({ navbarBlurIntensity: nextValue });
+    },
+    [update],
+  );
+
+  const handleCancelNavbarIntensity = useCallback(() => {
+    setNavbarDraftOverride(null);
+  }, []);
+
+  const handleSelectNavbarPreset = (presetValue: number) => {
+    Haptics.selectionAsync().catch(() => {});
+    setNavbarDraftOverride(null);
+    void update({ navbarBlurIntensity: presetValue });
   };
 
   const handleSelectWalletLayout = (layout: WalletLayoutMode) => {
@@ -172,9 +339,7 @@ export default function AppPreferencesScreen() {
                           color: selected ? textPrimary : textMuted,
                         }}
                         className={`text-[13px] ${
-                          selected
-                            ? "font-jakarta-bold"
-                            : "font-jakarta-medium"
+                          selected ? "font-jakarta-bold" : "font-jakarta-medium"
                         }`}
                       >
                         {option.label}
@@ -195,7 +360,7 @@ export default function AppPreferencesScreen() {
             <View
               className="rounded-[26px] overflow-hidden border"
               style={{
-                height: 218,
+                height: 304,
                 borderColor: isDark
                   ? "rgba(255,255,255,0.10)"
                   : "rgba(0,0,0,0.07)",
@@ -262,7 +427,7 @@ export default function AppPreferencesScreen() {
                 />
 
                 {/* Sample content underneath the glass */}
-                <View className="p-5 justify-end flex-1">
+                <View className="p-5 pb-[92px] justify-end flex-1">
                   <Text
                     style={{
                       color: isDark
@@ -288,9 +453,9 @@ export default function AppPreferencesScreen() {
                 </View>
               </BlurTargetView>
 
-              {/* Floating Live Glass Rings & Popover Preview */}
+              {/* Floating Live Glass Rings, Popover & Bottom Navbar Preview */}
               <View
-                pointerEvents="none"
+                pointerEvents="box-none"
                 style={StyleSheet.absoluteFill}
                 className="p-4 justify-between"
               >
@@ -318,7 +483,7 @@ export default function AppPreferencesScreen() {
                     >
                       {hasNativeIosGlass
                         ? "System Liquid Glass"
-                        : `Blur · ${activeIntensity}%`}
+                        : `Glass ${activeIntensity}% · Nav ${activeNavbarIntensity}%`}
                     </Text>
                   </View>
 
@@ -355,7 +520,7 @@ export default function AppPreferencesScreen() {
                         key={label}
                         className="flex-row items-center gap-2.5 px-3.5 py-2"
                       >
-                        <Icon size={14} color={iconColor} strokeWidth={2} />
+                        <Icon size={12} color={iconColor} strokeWidth={2} />
                         <Text
                           style={{ color: iconColor }}
                           className="text-[12px] font-jakarta-medium"
@@ -366,12 +531,23 @@ export default function AppPreferencesScreen() {
                     ))}
                   </View>
                   <View
+                    pointerEvents="none"
                     style={{
                       borderColor: isDark
                         ? "rgba(255,255,255,0.18)"
                         : "rgba(0,0,0,0.08)",
                     }}
                     className="absolute inset-0 rounded-[20px] border"
+                  />
+                </View>
+
+                {/* Live Floating Bottom Navbar Preview */}
+                <View className="items-center">
+                  <FloatingGlassTabBarPreview
+                    activeTab={previewTab}
+                    onSelectTab={setPreviewTab}
+                    blurTarget={previewBlurTargetRef}
+                    intensityOverride={activeNavbarIntensity}
                   />
                 </View>
               </View>
@@ -447,126 +623,49 @@ export default function AppPreferencesScreen() {
             </View>
           ) : null}
 
-          {/* Android (or older iOS without native GlassView API) Range Slider */}
+          {/* Android (or older iOS without native GlassView API) Range Sliders */}
           {!hasNativeIosGlass && (
-            <View className="mb-5">
-              <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
-                {isIos ? "Fallback Blur Intensity" : "Expo Blur Customization"}
-              </Text>
+            <View className="mb-5 gap-4">
+              <View>
+                <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
+                  {isIos
+                    ? "Fallback Blur Intensity"
+                    : "Expo Blur Customization"}
+                </Text>
 
-              <View className="rounded-[22px] border p-5 bg-white dark:bg-[#1C1C1E] border-[#E5E7EB] dark:border-white/[0.08]">
-                <View className="flex-row items-center justify-between mb-1">
-                  <View className="flex-row items-center gap-2.5">
-                    <View className="w-9 h-9 rounded-[11px] bg-[#0094FF]/15 items-center justify-center">
-                      <SlidersHorizontal size={18} color="#0094FF" />
-                    </View>
-                    <View>
-                      <Text
-                        style={{ color: textPrimary }}
-                        className="text-[16px] font-jakarta-bold"
-                      >
-                        Liquid Glass Blur Range
-                      </Text>
-                      <Text
-                        style={{ color: textMuted }}
-                        className="text-[12px] font-jakarta-regular"
-                      >
-                        Profile ring, 3-dot menu & popovers
-                      </Text>
-                    </View>
-                  </View>
+                <BlurIntensityCard
+                  title="Liquid Glass Blur Range"
+                  subtitle="Profile ring, 3-dot menu & popovers"
+                  value={activeIntensity}
+                  defaultValue={DEFAULT_GLASS_BLUR_INTENSITY}
+                  isDark={isDark}
+                  textPrimary={textPrimary}
+                  textMuted={textMuted}
+                  onLiveChange={setDraftOverride}
+                  onCommit={handleCommitIntensity}
+                  onCancel={handleCancelIntensity}
+                  onSelectPreset={handleSelectPreset}
+                />
+              </View>
 
-                  <View className="px-3 py-1 rounded-full bg-[#0094FF]/15">
-                    <Text className="text-[13px] font-jakarta-bold text-[#0094FF]">
-                      {activeIntensity}%
-                    </Text>
-                  </View>
-                </View>
+              <View>
+                <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
+                  Bottom Navbar Blur
+                </Text>
 
-                {/* Interactive Range Slider */}
-                <View className="mt-4">
-                  <BlurRangeSlider
-                    value={activeIntensity}
-                    isDark={isDark}
-                    onLiveChange={setDraftOverride}
-                    onCommit={handleCommitIntensity}
-                    onCancel={handleCancelIntensity}
-                  />
-                  <View className="flex-row justify-between mt-1">
-                    <Text
-                      style={{ color: textMuted }}
-                      className="text-[11px] font-jakarta-medium"
-                    >
-                      {MIN_GLASS_BLUR_INTENSITY}% Clear
-                    </Text>
-                    <Text
-                      style={{ color: textMuted }}
-                      className="text-[11px] font-jakarta-medium"
-                    >
-                      {MAX_GLASS_BLUR_INTENSITY}% Frosted
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Quick Presets */}
-                <View className="flex-row gap-2 mt-4">
-                  {PRESETS.map((preset) => {
-                    const selected = activeIntensity === preset.value;
-                    return (
-                      <Pressable
-                        key={preset.label}
-                        onPress={() => handleSelectPreset(preset.value)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set blur to ${preset.label} ${preset.value}%`}
-                        style={{
-                          backgroundColor: selected
-                            ? "#0094FF"
-                            : isDark
-                              ? "rgba(255,255,255,0.08)"
-                              : "rgba(0,0,0,0.05)",
-                        }}
-                        className="flex-1 py-2.5 rounded-[12px] items-center"
-                      >
-                        <Text
-                          style={{
-                            color: selected ? "#FFFFFF" : textPrimary,
-                          }}
-                          className="text-[12px] font-jakarta-semibold"
-                        >
-                          {preset.label}
-                        </Text>
-                        <Text
-                          style={{
-                            color: selected
-                              ? "rgba(255,255,255,0.82)"
-                              : textMuted,
-                          }}
-                          className="text-[10px] font-jakarta-medium mt-0.5"
-                        >
-                          {preset.value}%
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {/* Reset Button */}
-                {activeIntensity !== DEFAULT_GLASS_BLUR_INTENSITY && (
-                  <Pressable
-                    onPress={() =>
-                      handleSelectPreset(DEFAULT_GLASS_BLUR_INTENSITY)
-                    }
-                    className="mt-4 h-[42px] rounded-[14px] bg-black/[0.05] dark:bg-white/[0.08] flex-row items-center justify-center gap-2"
-                  >
-                    <RotateCcw size={14} color={textPrimary} />
-                    <Text
-                      style={{ color: textPrimary }}
-                      className="text-[13px] font-jakarta-semibold"
-                    >
-                      Reset to Default ({DEFAULT_GLASS_BLUR_INTENSITY}%)
-                    </Text>
-                  </Pressable>
-                )}
+                <BlurIntensityCard
+                  title="Navbar Liquid Glass Blur"
+                  subtitle="Floating bottom navigation bar"
+                  value={activeNavbarIntensity}
+                  defaultValue={DEFAULT_NAVBAR_BLUR_INTENSITY}
+                  isDark={isDark}
+                  textPrimary={textPrimary}
+                  textMuted={textMuted}
+                  onLiveChange={setNavbarDraftOverride}
+                  onCommit={handleCommitNavbarIntensity}
+                  onCancel={handleCancelNavbarIntensity}
+                  onSelectPreset={handleSelectNavbarPreset}
+                />
               </View>
             </View>
           )}
@@ -587,7 +686,7 @@ export default function AppPreferencesScreen() {
                     style={{ color: textPrimary }}
                     className="text-[14px] font-jakarta-semibold"
                   >
-                    Header Rings, Menus & Glass Cards
+                    Bottom Navbar, Header Rings & Menus
                   </Text>
                   <Text
                     style={{ color: textMuted }}
