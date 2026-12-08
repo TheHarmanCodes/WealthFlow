@@ -9,6 +9,15 @@ const RIPPLE_BLUE = "rgba(0, 122, 255, 0.36)";
 const NAV_DELAY_MS = 65; // Lets the ripple bloom before switching screens
 const RIPPLE_SETTLE_MS = 380; // Lets the incoming grey ripple finish before swapping to blue
 
+let sharedNavTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearSharedNavTimer() {
+  if (sharedNavTimer) {
+    clearTimeout(sharedNavTimer);
+    sharedNavTimer = null;
+  }
+}
+
 export interface GlassTabItemProps {
   name: string;
   label: string;
@@ -28,7 +37,7 @@ export function GlassTabItem({
   renderIcon,
 }: GlassTabItemProps) {
   const iconColor = isFocused ? "#007AFF" : isDark ? "#FFFFFF" : "#000000";
-  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ownedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [useBlueRipple, setUseBlueRipple] = useState(isFocused);
   const [prevFocused, setPrevFocused] = useState(isFocused);
 
@@ -49,7 +58,9 @@ export function GlassTabItem({
 
   useEffect(() => {
     return () => {
-      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      if (ownedTimerRef.current && sharedNavTimer === ownedTimerRef.current) {
+        clearSharedNavTimer();
+      }
     };
   }, []);
 
@@ -68,14 +79,23 @@ export function GlassTabItem({
   );
 
   const handlePress = () => {
+    clearSharedNavTimer();
+    ownedTimerRef.current = null;
     if (isFocused) {
       onPress();
       return;
     }
-    if (navTimerRef.current) clearTimeout(navTimerRef.current);
-    navTimerRef.current = setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (sharedNavTimer === timer) {
+        sharedNavTimer = null;
+      }
+      if (ownedTimerRef.current === timer) {
+        ownedTimerRef.current = null;
+      }
       onPress();
     }, NAV_DELAY_MS);
+    sharedNavTimer = timer;
+    ownedTimerRef.current = timer;
   };
 
   return (

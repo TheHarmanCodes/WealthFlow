@@ -312,7 +312,7 @@ export default function ProfileScreen() {
         </Text>
 
         <Pressable
-          onPressIn={() => openEditProfile("profile")}
+          onPress={() => openEditProfile("profile")}
           accessibilityRole="button"
           accessibilityLabel="Edit"
           style={{ backgroundColor: "#0094ff" }}

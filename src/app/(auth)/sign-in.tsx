@@ -12,7 +12,7 @@ import {
   Smartphone,
   User,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -38,12 +38,18 @@ import {
 } from "@/lib/auth-validation";
 import { getClerkErrorMessage } from "@/lib/clerk-error";
 
-type SecondFactorMethod = "totp" | "email_code" | "phone_code" | "backup_code";
+type SecondFactorMethod =
+  | "totp"
+  | "email_code"
+  | "email_link"
+  | "phone_code"
+  | "backup_code";
 
 interface SecondFactorOption {
   strategy: SecondFactorMethod;
   label: string;
   safeIdentifier?: string;
+  emailAddressId?: string;
 }
 
 export default function SignInScreen() {
@@ -66,7 +72,14 @@ export default function SignInScreen() {
   const [mfaOtpCode, setMfaOtpCode] = useState("");
   const [backupCode, setBackupCode] = useState("");
   const [mfaEmailSent, setMfaEmailSent] = useState(false);
+  const [mfaEmailFailed, setMfaEmailFailed] = useState(false);
+  const [mfaEmailLinkSent, setMfaEmailLinkSent] = useState(false);
   const [mfaPhoneSent, setMfaPhoneSent] = useState(false);
+  const [mfaPhoneFailed, setMfaPhoneFailed] = useState(false);
+
+  const attemptIdRef = useRef(0);
+  const inFlightEmailAttemptRef = useRef<number | null>(null);
+  const inFlightPhoneAttemptRef = useRef<number | null>(null);
 
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -91,6 +104,15 @@ export default function SignInScreen() {
         safeIdentifier: emailFactor.safeIdentifier,
       });
     }
+    const emailLinkFactor = factors.find((f) => f.strategy === "email_link");
+    if (emailLinkFactor && "safeIdentifier" in emailLinkFactor) {
+      options.push({
+        strategy: "email_link",
+        label: "Email Link",
+        safeIdentifier: emailLinkFactor.safeIdentifier,
+        emailAddressId: emailLinkFactor.emailAddressId,
+      });
+    }
     const phoneFactor = factors.find((f) => f.strategy === "phone_code");
     if (phoneFactor && "safeIdentifier" in phoneFactor) {
       options.push({
@@ -103,21 +125,13 @@ export default function SignInScreen() {
       options.push({ strategy: "backup_code", label: "Backup Code" });
     }
 
-    if (options.length === 0 && isSecondFactorRequired) {
-      options.push(
-        { strategy: "totp", label: "Authenticator" },
-        { strategy: "backup_code", label: "Backup Code" },
-      );
-    }
-
     return options;
-  }, [signIn.supportedSecondFactors, isSecondFactorRequired]);
+  }, [signIn.supportedSecondFactors]);
 
-  const activeMfaMethod: SecondFactorMethod = availableSecondFactors.some(
-    (f) => f.strategy === selectedMfaMethod,
-  )
-    ? selectedMfaMethod
-    : (availableSecondFactors[0]?.strategy ?? "totp");
+  const activeMfaMethod: SecondFactorMethod | null =
+    availableSecondFactors.some((f) => f.strategy === selectedMfaMethod)
+      ? selectedMfaMethod
+      : (availableSecondFactors[0]?.strategy ?? null);
 
   const finalizeSignIn = useCallback(async () => {
     await signIn.finalize({
@@ -130,32 +144,193 @@ export default function SignInScreen() {
     });
   }, [router, signIn]);
 
-  // Auto-send email code once if email_code is the active second factor
+  // Single owner for initial Email OTP second-factor send (with retry on reselect)
   useEffect(() => {
+    const attemptId = attemptIdRef.current;
     if (
       !isSecondFactorRequired ||
       activeMfaMethod !== "email_code" ||
-      mfaEmailSent
+      mfaEmailSent ||
+      mfaEmailFailed ||
+      inFlightEmailAttemptRef.current === attemptId
     ) {
       return;
     }
+    inFlightEmailAttemptRef.current = attemptId;
     let active = true;
     void signIn.mfa.sendEmailCode().then(({ error }) => {
-      if (!active) return;
+      if (inFlightEmailAttemptRef.current === attemptId) {
+        inFlightEmailAttemptRef.current = null;
+      }
+      if (!active || attemptIdRef.current !== attemptId) return;
       if (error) {
+        setMfaEmailFailed(true);
         setGeneralError(
           getClerkErrorMessage(error, "Could not send email verification code."),
         );
       } else {
+        setMfaEmailFailed(false);
         setMfaEmailSent(true);
       }
     });
     return () => {
       active = false;
     };
-  }, [isSecondFactorRequired, activeMfaMethod, mfaEmailSent, signIn]);
+  }, [
+    isSecondFactorRequired,
+    activeMfaMethod,
+    mfaEmailSent,
+    mfaEmailFailed,
+    signIn,
+  ]);
 
-  const handleSelectSecondFactorMethod = async (method: SecondFactorMethod) => {
+  // Single owner for initial SMS OTP second-factor send (with attempt guard)
+  useEffect(() => {
+    const attemptId = attemptIdRef.current;
+    if (
+      !isSecondFactorRequired ||
+      activeMfaMethod !== "phone_code" ||
+      mfaPhoneSent ||
+      mfaPhoneFailed ||
+      inFlightPhoneAttemptRef.current === attemptId
+    ) {
+      return;
+    }
+    inFlightPhoneAttemptRef.current = attemptId;
+    let active = true;
+    void signIn.mfa.sendPhoneCode().then(({ error }) => {
+      if (inFlightPhoneAttemptRef.current === attemptId) {
+        inFlightPhoneAttemptRef.current = null;
+      }
+      if (!active || attemptIdRef.current !== attemptId) return;
+      if (error) {
+        setMfaPhoneFailed(true);
+        setGeneralError(
+          getClerkErrorMessage(error, "Could not send SMS verification code."),
+        );
+      } else {
+        setMfaPhoneFailed(false);
+        setMfaPhoneSent(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    isSecondFactorRequired,
+    activeMfaMethod,
+    mfaPhoneSent,
+    mfaPhoneFailed,
+    signIn,
+  ]);
+
+  // Auto-send email link once if email_link is the active second factor
+  useEffect(() => {
+    const attemptId = attemptIdRef.current;
+    if (
+      !isSecondFactorRequired ||
+      activeMfaMethod !== "email_link" ||
+      mfaEmailLinkSent
+    ) {
+      return;
+    }
+    const emailLinkMeta = availableSecondFactors.find(
+      (f) => f.strategy === "email_link",
+    );
+    if (!emailLinkMeta?.emailAddressId) return;
+
+    let active = true;
+    const verificationUrl = AuthSession.makeRedirectUri();
+    void signIn.emailLink
+      .sendLink({
+        verificationUrl,
+        emailAddressId: emailLinkMeta.emailAddressId,
+      })
+      .then(async ({ error }) => {
+        if (!active || attemptIdRef.current !== attemptId) return;
+        if (error) {
+          setGeneralError(
+            getClerkErrorMessage(
+              error,
+              "Could not send email verification link.",
+            ),
+          );
+          return;
+        }
+        setMfaEmailLinkSent(true);
+        const waitRes = await signIn.emailLink.waitForVerification();
+        if (!active || attemptIdRef.current !== attemptId) return;
+        if (waitRes.error) {
+          setGeneralError(
+            getClerkErrorMessage(
+              waitRes.error,
+              "Email verification link expired or failed.",
+            ),
+          );
+          return;
+        }
+        if (signIn.status === "complete") {
+          await finalizeSignIn();
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    isSecondFactorRequired,
+    activeMfaMethod,
+    mfaEmailLinkSent,
+    availableSecondFactors,
+    signIn,
+    finalizeSignIn,
+  ]);
+
+  const handleResendEmailLink = async () => {
+    const emailLinkMeta = availableSecondFactors.find(
+      (f) => f.strategy === "email_link",
+    );
+    if (!emailLinkMeta?.emailAddressId) return;
+
+    const attemptId = attemptIdRef.current;
+    setGeneralError(null);
+    setLoading(true);
+    try {
+      const { error } = await signIn.emailLink.sendLink({
+        verificationUrl: AuthSession.makeRedirectUri(),
+        emailAddressId: emailLinkMeta.emailAddressId,
+      });
+      if (attemptIdRef.current !== attemptId) return;
+      if (error) {
+        setGeneralError(
+          getClerkErrorMessage(
+            error,
+            "Could not resend email verification link.",
+          ),
+        );
+        return;
+      }
+      setMfaEmailLinkSent(true);
+      const waitRes = await signIn.emailLink.waitForVerification();
+      if (attemptIdRef.current !== attemptId) return;
+      if (waitRes.error) {
+        setGeneralError(
+          getClerkErrorMessage(
+            waitRes.error,
+            "Email verification link expired or failed.",
+          ),
+        );
+        return;
+      }
+      if (signIn.status === "complete") {
+        await finalizeSignIn();
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectSecondFactorMethod = (method: SecondFactorMethod) => {
     setSelectedMfaMethod(method);
     setMfaOtpCode("");
     setBackupCode("");
@@ -163,46 +338,25 @@ export default function SignInScreen() {
     setGeneralError(null);
 
     if (method === "email_code" && !mfaEmailSent) {
-      setLoading(true);
-      try {
-        const { error } = await signIn.mfa.sendEmailCode();
-        if (error) {
-          setGeneralError(
-            getClerkErrorMessage(
-              error,
-              "Could not send email verification code.",
-            ),
-          );
-        } else {
-          setMfaEmailSent(true);
-        }
-      } finally {
-        setLoading(false);
-      }
+      setMfaEmailFailed(false);
     } else if (method === "phone_code" && !mfaPhoneSent) {
-      setLoading(true);
-      try {
-        const { error } = await signIn.mfa.sendPhoneCode();
-        if (error) {
-          setGeneralError(
-            getClerkErrorMessage(error, "Could not send SMS verification code."),
-          );
-        } else {
-          setMfaPhoneSent(true);
-        }
-      } finally {
-        setLoading(false);
-      }
+      setMfaPhoneFailed(false);
     }
   };
 
   const handleResetToCredentials = async () => {
+    attemptIdRef.current += 1;
+    inFlightEmailAttemptRef.current = null;
+    inFlightPhoneAttemptRef.current = null;
     setErrors({});
     setGeneralError(null);
     setMfaOtpCode("");
     setBackupCode("");
     setMfaEmailSent(false);
+    setMfaEmailFailed(false);
+    setMfaEmailLinkSent(false);
     setMfaPhoneSent(false);
+    setMfaPhoneFailed(false);
     try {
       await signIn.reset();
     } catch {
@@ -229,6 +383,9 @@ export default function SignInScreen() {
       setGeneralError(null);
       signInSchema.parse(formData);
 
+      attemptIdRef.current += 1;
+      inFlightEmailAttemptRef.current = null;
+      inFlightPhoneAttemptRef.current = null;
       setLoading(true);
 
       const { error } = await signIn.password({
@@ -255,7 +412,10 @@ export default function SignInScreen() {
         setMfaOtpCode("");
         setBackupCode("");
         setMfaEmailSent(false);
+        setMfaEmailFailed(false);
+        setMfaEmailLinkSent(false);
         setMfaPhoneSent(false);
+        setMfaPhoneFailed(false);
       } else if (signIn.status === "needs_new_password") {
         setGeneralError(
           "A password reset is required. Please use Forgot password below.",
@@ -281,25 +441,32 @@ export default function SignInScreen() {
 
   const handleResendMfaCode = async (): Promise<boolean> => {
     setGeneralError(null);
+    const attemptId = attemptIdRef.current;
     if (activeMfaMethod === "email_code") {
       const { error } = await signIn.mfa.sendEmailCode();
+      if (attemptIdRef.current !== attemptId) return false;
       if (error) {
+        setMfaEmailFailed(true);
         setGeneralError(
           getClerkErrorMessage(error, "Could not resend email code."),
         );
         return false;
       }
+      setMfaEmailFailed(false);
       setMfaEmailSent(true);
       return true;
     }
     if (activeMfaMethod === "phone_code") {
       const { error } = await signIn.mfa.sendPhoneCode();
+      if (attemptIdRef.current !== attemptId) return false;
       if (error) {
+        setMfaPhoneFailed(true);
         setGeneralError(
           getClerkErrorMessage(error, "Could not resend SMS code."),
         );
         return false;
       }
+      setMfaPhoneFailed(false);
       setMfaPhoneSent(true);
       return true;
     }
@@ -307,9 +474,14 @@ export default function SignInScreen() {
   };
 
   const handleVerifySecondFactor = async (overrideCode?: string) => {
-    if (loading) return;
+    if (loading || !activeMfaMethod) return;
     setErrors({});
     setGeneralError(null);
+
+    if (activeMfaMethod === "email_link") {
+      await handleResendEmailLink();
+      return;
+    }
 
     if (activeMfaMethod === "backup_code") {
       const parsed = backupCodeSchema.safeParse(backupCode);
@@ -463,9 +635,13 @@ export default function SignInScreen() {
       ? "Enter the 6-digit code from your authenticator app"
       : activeMfaMethod === "email_code"
         ? `Enter the 6-digit code sent to ${selectedFactorMeta?.safeIdentifier ?? "your email"}`
-        : activeMfaMethod === "phone_code"
-          ? `Enter the 6-digit SMS code sent to ${selectedFactorMeta?.safeIdentifier ?? "your phone"}`
-          : "Enter one of your single-use backup recovery codes"
+        : activeMfaMethod === "email_link"
+          ? `Open the verification link sent to ${selectedFactorMeta?.safeIdentifier ?? "your email"}`
+          : activeMfaMethod === "phone_code"
+            ? `Enter the 6-digit SMS code sent to ${selectedFactorMeta?.safeIdentifier ?? "your phone"}`
+            : activeMfaMethod === "backup_code"
+              ? "Enter one of your single-use backup recovery codes"
+              : "Additional verification is required to sign in"
     : "Sign in to continue to WealthFlow";
 
   const renderMfaIcon = (strategy: SecondFactorMethod, active: boolean) => {
@@ -474,6 +650,7 @@ export default function SignInScreen() {
       case "totp":
         return <ShieldCheck size={14} color={color} />;
       case "email_code":
+      case "email_link":
         return <Mail size={14} color={color} />;
       case "phone_code":
         return <Smartphone size={14} color={color} />;
@@ -619,7 +796,7 @@ export default function SignInScreen() {
                           accessibilityRole="button"
                           accessibilityState={{ selected: active }}
                           onPress={() =>
-                            void handleSelectSecondFactorMethod(factor.strategy)
+                            handleSelectSecondFactorMethod(factor.strategy)
                           }
                           style={{
                             backgroundColor: active
@@ -655,7 +832,65 @@ export default function SignInScreen() {
                 </View>
               )}
 
-              {activeMfaMethod === "backup_code" ? (
+              {activeMfaMethod === null ? (
+                <View
+                  style={{
+                    backgroundColor: isDark ? "#0F172A" : "#F8FAFC",
+                    borderColor: isDark ? "#1E293B" : "#E2E8F0",
+                  }}
+                  className="p-4 rounded-xl border mb-2"
+                >
+                  <Text
+                    style={{ color: isDark ? "#CBD5E1" : "#334155" }}
+                    className="text-xs sm:text-sm font-jakarta text-center leading-relaxed"
+                  >
+                    No supported verification method was returned for this
+                    device. Please return to sign in and try again.
+                  </Text>
+                </View>
+              ) : activeMfaMethod === "email_link" ? (
+                <>
+                  <View
+                    style={{
+                      backgroundColor: isDark ? "#0F172A" : "#F8FAFC",
+                      borderColor: isDark ? "#1E293B" : "#E2E8F0",
+                    }}
+                    className="p-4 rounded-xl border mb-3 items-center"
+                  >
+                    <Mail
+                      size={24}
+                      color="#38BDF8"
+                      style={{ marginBottom: 8 }}
+                    />
+                    <Text
+                      style={{ color: isDark ? "#E2E8F0" : "#0F172A" }}
+                      className="text-sm font-jakarta-semibold text-center mb-1"
+                    >
+                      Check your inbox
+                    </Text>
+                    <Text
+                      style={{ color: isDark ? "#94A3B8" : "#64748B" }}
+                      className="text-xs font-jakarta text-center leading-relaxed"
+                    >
+                      Open the verification link sent to{" "}
+                      {selectedFactorMeta?.safeIdentifier ?? "your email"} to
+                      verify this device and finish signing in.
+                    </Text>
+                  </View>
+
+                  <GradientButton
+                    title={
+                      mfaEmailLinkSent
+                        ? "Resend Verification Link"
+                        : "Send Verification Link"
+                    }
+                    size="lg"
+                    loading={isFetching}
+                    onPress={() => void handleResendEmailLink()}
+                    className="w-full rounded-2xl mt-1"
+                  />
+                </>
+              ) : activeMfaMethod === "backup_code" ? (
                 <AuthInput
                   label="Backup Recovery Code"
                   placeholder="Enter 8-character backup code"
@@ -720,13 +955,15 @@ export default function SignInScreen() {
                 />
               )}
 
-              <GradientButton
-                title="Verify & Sign In"
-                size="lg"
-                loading={isFetching}
-                onPress={() => void handleVerifySecondFactor()}
-                className="w-full rounded-2xl mt-2"
-              />
+              {activeMfaMethod !== null && activeMfaMethod !== "email_link" && (
+                <GradientButton
+                  title="Verify & Sign In"
+                  size="lg"
+                  loading={isFetching}
+                  onPress={() => void handleVerifySecondFactor()}
+                  className="w-full rounded-2xl mt-2"
+                />
+              )}
 
               <Pressable
                 accessibilityRole="button"

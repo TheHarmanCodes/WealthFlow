@@ -114,6 +114,7 @@ function BlurIntensityCard({
         <BlurRangeSlider
           value={value}
           isDark={isDark}
+          accessibilityLabel={title}
           onLiveChange={onLiveChange}
           onCommit={onCommit}
           onCancel={onCancel}
