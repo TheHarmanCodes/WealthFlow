@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { BlurTargetView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useUser } from "@clerk/expo";
 import {
   ArrowDown,
@@ -35,6 +35,7 @@ import {
   type DateRange,
 } from "@/components/navigation/date-range-dropdown";
 import { HomeScreenHeader } from "@/components/navigation/home-screen-header";
+import { useTabBlurTarget } from "@/components/navigation/tab-blur-target-context";
 import {
   ActionBtn,
   CashflowTicks,
@@ -64,7 +65,16 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useUser();
   const blurTargetRef = useRef<View | null>(null);
+  const { setTabBlurTarget } = useTabBlurTarget();
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (blurTargetRef.current) {
+        setTabBlurTarget(blurTargetRef);
+      }
+    }, [setTabBlurTarget]),
+  );
 
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [dateRange, setDateRange] = useState<DateRange>(() => {
@@ -460,6 +470,7 @@ export default function HomeScreen() {
       <DynamicScreenHeader
         blurTarget={blurTargetRef}
         topOffset={headerTop}
+        menuOptionIds={["date-range", "preferences"]}
         onSelectOption={(optionId) => {
           if (optionId === "date-range") {
             setCalendarOpen(true);

@@ -57,13 +57,28 @@ const MENU_OPTIONS = [
   { id: "preferences", label: "App Preferences", Icon: Settings },
 ] as const;
 
+export type HeaderMenuOptionId = (typeof MENU_OPTIONS)[number]["id"];
+
+export interface HeaderExtraMenuOption {
+  id: string;
+  label: string;
+  Icon: React.ComponentType<{
+    size?: number;
+    color?: string;
+    strokeWidth?: number;
+  }>;
+}
+
 export interface DynamicScreenHeaderProps {
   title?: string;
   blurTarget?: React.RefObject<View | null>;
   topOffset?: number;
   onBackPress?: () => void;
   onMenuPress?: () => void;
-  onSelectOption?: (optionId: (typeof MENU_OPTIONS)[number]["id"]) => void;
+  menuOptionIds?: readonly HeaderMenuOptionId[];
+  onSelectOption?: (optionId: HeaderMenuOptionId) => void;
+  extraMenuOptions?: HeaderExtraMenuOption[];
+  onSelectExtraOption?: (optionId: string) => void;
 }
 
 interface MenuOptionRowProps {
@@ -87,16 +102,16 @@ function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       accessibilityRole="button"
-      className="relative flex-row items-center gap-3 px-4 py-3.5 overflow-hidden"
+      className="relative flex-row items-center gap-2 px-4 py-3 overflow-hidden"
     >
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, rippleStyle]}
       />
-      <Icon size={18} color={contentColor} strokeWidth={2} />
+      <Icon size={15} color={contentColor} strokeWidth={2} />
       <Text
         style={{ color: contentColor }}
-        className="text-[15px] leading-[20px] font-jakarta-medium"
+        className="text-[14px] leading-[20px] font-jakarta-medium"
       >
         {label}
       </Text>
@@ -105,12 +120,19 @@ function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
 }
 
 export function DynamicScreenHeader({
+  title,
   blurTarget,
   topOffset,
   onBackPress,
   onMenuPress,
+  menuOptionIds,
   onSelectOption,
+  extraMenuOptions,
+  onSelectExtraOption,
 }: DynamicScreenHeaderProps) {
+  const visibleMenuOptions = menuOptionIds
+    ? MENU_OPTIONS.filter((opt) => menuOptionIds.includes(opt.id))
+    : MENU_OPTIONS;
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const useNativeIosGlass = Platform.OS === "ios" && isLiquidGlassAvailable();
@@ -222,6 +244,12 @@ export function DynamicScreenHeader({
     });
   };
 
+  const handleExtraOptionSelect = (id: string) => {
+    closeMenu(() => {
+      onSelectExtraOption?.(id);
+    });
+  };
+
   const topScrimColors = isDark
     ? TOP_SCRIM_COLORS_DARK
     : TOP_SCRIM_COLORS_LIGHT;
@@ -252,11 +280,11 @@ export function DynamicScreenHeader({
         pointerEvents="box-none"
         style={{ paddingTop: resolvedTopOffset + 12, paddingBottom: 12 }}
         className={`flex-row items-center px-5 ${
-          onBackPress ? "justify-between" : "justify-end"
+          onBackPress || title ? "justify-between" : "justify-end"
         }`}
       >
         {/* Optional Top-Left: Reusable 40×40 Circular Liquid-Glass Back Button */}
-        {onBackPress && (
+        {onBackPress ? (
           <LiquidGlassCircleButton
             onPress={onBackPress}
             accessibilityLabel="Go back to dashboard"
@@ -264,7 +292,17 @@ export function DynamicScreenHeader({
           >
             <ArrowLeft size={18} color={iconColor} strokeWidth={2.2} />
           </LiquidGlassCircleButton>
-        )}
+        ) : title ? (
+          <View className="min-h-[40px] justify-center pr-4">
+            <Text
+              numberOfLines={1}
+              style={{ color: iconColor }}
+              className="text-[28px] tracking-[-0.5px] font-jakarta-bold"
+            >
+              {title}
+            </Text>
+          </View>
+        ) : null}
 
         {/* Fixed Top-Right: 40×40 Circular Liquid-Glass Three-Dots Button */}
         <LiquidGlassCircleButton
@@ -298,11 +336,35 @@ export function DynamicScreenHeader({
                 <LiquidGlassSurface
                   blurTarget={blurTarget}
                   tintAlphaLight={0.48}
-                  tintAlphaDark={0.50}
+                  tintAlphaDark={0.5}
                 />
 
-                {/* Layer 3 — menu options */}
-                {MENU_OPTIONS.map(({ id, label, Icon }) => (
+                {/* Layer 3 — extra + default menu options */}
+                {extraMenuOptions && extraMenuOptions.length > 0 && (
+                  <>
+                    {extraMenuOptions.map(({ id, label, Icon }) => (
+                      <MenuOptionRow
+                        key={id}
+                        label={label}
+                        Icon={Icon}
+                        isDark={isDark}
+                        onPress={() => handleExtraOptionSelect(id)}
+                      />
+                    ))}
+                    {visibleMenuOptions.length > 0 && (
+                      <View
+                        style={{
+                          backgroundColor: isDark
+                            ? "rgba(255, 255, 255, 0.10)"
+                            : "rgba(0, 0, 0, 0.08)",
+                        }}
+                        className="h-px mx-3 my-1"
+                      />
+                    )}
+                  </>
+                )}
+
+                {visibleMenuOptions.map(({ id, label, Icon }) => (
                   <MenuOptionRow
                     key={id}
                     label={label}

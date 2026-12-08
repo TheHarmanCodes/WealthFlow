@@ -26,6 +26,7 @@ function positionToProgress(x: number, width: number): number {
 export interface BlurRangeSliderProps {
   value: number;
   isDark: boolean;
+  accessibilityLabel?: string;
   onLiveChange: (nextValue: number) => void;
   onCommit: (nextValue: number) => void;
   onCancel?: () => void;
@@ -35,6 +36,7 @@ export interface BlurRangeSliderProps {
 export function BlurRangeSlider({
   value,
   isDark,
+  accessibilityLabel = "Liquid Glass blur intensity",
   onLiveChange,
   onCommit,
   onCancel,
@@ -145,7 +147,7 @@ export function BlurRangeSlider({
       <View
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Liquid Glass blur intensity"
+        accessibilityLabel={accessibilityLabel}
         accessibilityValue={{
           min: MIN_GLASS_BLUR_INTENSITY,
           max: MAX_GLASS_BLUR_INTENSITY,

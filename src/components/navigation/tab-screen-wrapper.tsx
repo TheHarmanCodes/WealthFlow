@@ -1,17 +1,21 @@
-import React, { useRef } from "react";
+import React, { useCallback, useRef } from "react";
 import { ScrollView, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { BlurTargetView } from "expo-blur";
+import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   DynamicScreenHeader,
   HEADER_TOP_MARGIN,
+  type HeaderMenuOptionId,
 } from "./dynamic-screen-header";
+import { useTabBlurTarget } from "./tab-blur-target-context";
 
 interface TabScreenWrapperProps {
   title: string;
   hideTitle?: boolean;
   lightBackgroundColor?: string;
   onBackPress?: () => void;
+  menuOptionIds?: readonly HeaderMenuOptionId[];
   children?: React.ReactNode;
 }
 
@@ -20,12 +24,22 @@ export function TabScreenWrapper({
   hideTitle = false,
   lightBackgroundColor = "#F8FAFC",
   onBackPress,
+  menuOptionIds,
   children,
 }: TabScreenWrapperProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const blurTargetRef = useRef<View | null>(null);
+  const { setTabBlurTarget } = useTabBlurTarget();
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (blurTargetRef.current) {
+        setTabBlurTarget(blurTargetRef);
+      }
+    }, [setTabBlurTarget]),
+  );
 
   return (
     <View
@@ -70,6 +84,7 @@ export function TabScreenWrapper({
         blurTarget={blurTargetRef}
         topOffset={headerTop}
         onBackPress={onBackPress}
+        menuOptionIds={menuOptionIds}
       />
     </View>
   );

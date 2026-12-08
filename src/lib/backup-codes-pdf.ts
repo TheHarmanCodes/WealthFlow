@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 
@@ -323,6 +323,38 @@ export async function cleanupPendingBackupCodesPdfs(): Promise<void> {
   }
 }
 
+export async function renderHtmlToScopedPdf(
+  html: string,
+  filename: string,
+): Promise<string> {
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const { uri, base64 } = await Print.printToFileAsync({
+    html,
+    base64: true,
+  });
+
+  if (base64) {
+    try {
+      const scopedFile = new File(Paths.cache, safeName);
+      scopedFile.create({ intermediates: true, overwrite: true });
+      scopedFile.write(base64, { encoding: "base64" });
+      try {
+        const tempFile = new File(uri);
+        if (tempFile.exists) {
+          tempFile.delete();
+        }
+      } catch {
+        // Ignore cleanup failure for unscoped print temp file
+      }
+      return scopedFile.uri;
+    } catch {
+      // Fall back to original URI if scoped write fails
+    }
+  }
+
+  return uri;
+}
+
 export async function downloadBackupCodesPdf(
   params: BackupCodesPdfParams,
 ): Promise<void> {
@@ -335,17 +367,25 @@ export async function downloadBackupCodesPdf(
 
   await cleanupPendingBackupCodesPdfs();
 
-  const { uri } = await Print.printToFileAsync({ html });
-  await trackPendingPdfUri(uri);
+  const shareUri = await renderHtmlToScopedPdf(
+    html,
+    `wealthflow-backup-codes-${Date.now()}.pdf`,
+  );
+  await trackPendingPdfUri(shareUri);
 
   const canShare = await Sharing.isAvailableAsync();
   if (canShare) {
-    await Sharing.shareAsync(uri, {
-      mimeType: "application/pdf",
-      UTI: "com.adobe.pdf",
-      dialogTitle: "Save WealthFlow Backup Codes",
-    });
-  } else {
-    await Print.printAsync({ uri });
+    try {
+      await Sharing.shareAsync(shareUri, {
+        mimeType: "application/pdf",
+        UTI: "com.adobe.pdf",
+        dialogTitle: "Save WealthFlow Backup Codes",
+      });
+      return;
+    } catch {
+      // Fall back to native print/save dialog if sharing rejects the URI
+    }
   }
+
+  await Print.printAsync({ html });
 }

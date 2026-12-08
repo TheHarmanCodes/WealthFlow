@@ -20,6 +20,7 @@ export interface NotificationChannels {
 export const MIN_GLASS_BLUR_INTENSITY = 10;
 export const MAX_GLASS_BLUR_INTENSITY = 100;
 export const DEFAULT_GLASS_BLUR_INTENSITY = 65;
+export const DEFAULT_NAVBAR_BLUR_INTENSITY = 65;
 
 export function clampGlassBlurIntensity(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
@@ -39,6 +40,7 @@ export interface UserPreferences {
   hasSeenNotificationPrompt: boolean;
   notificationChannels: NotificationChannels;
   glassBlurIntensity: number;
+  navbarBlurIntensity: number;
   walletLayout: WalletLayoutMode;
 }
 
@@ -68,6 +70,7 @@ function createDefaultPreferences(): UserPreferences {
       weeklyDigest: true,
     },
     glassBlurIntensity: DEFAULT_GLASS_BLUR_INTENSITY,
+    navbarBlurIntensity: DEFAULT_NAVBAR_BLUR_INTENSITY,
     walletLayout: "list",
   };
 }
@@ -181,6 +184,9 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           glassBlurIntensity: clampGlassBlurIntensity(
             parsed.glassBlurIntensity,
           ),
+          navbarBlurIntensity: clampGlassBlurIntensity(
+            parsed.navbarBlurIntensity,
+          ),
           walletLayout: normalizeWalletLayout(parsed.walletLayout),
           notificationChannels: {
             ...defaults.notificationChannels,
@@ -204,6 +210,9 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           biometricEnabled: bioEnabled,
           glassBlurIntensity: clampGlassBlurIntensity(
             parsed.glassBlurIntensity,
+          ),
+          navbarBlurIntensity: clampGlassBlurIntensity(
+            parsed.navbarBlurIntensity,
           ),
           walletLayout: normalizeWalletLayout(parsed.walletLayout),
           notificationChannels: {
@@ -254,6 +263,10 @@ export async function updatePreferences(
       patch.glassBlurIntensity !== undefined
         ? clampGlassBlurIntensity(patch.glassBlurIntensity)
         : currentPrefs.glassBlurIntensity,
+    navbarBlurIntensity:
+      patch.navbarBlurIntensity !== undefined
+        ? clampGlassBlurIntensity(patch.navbarBlurIntensity)
+        : currentPrefs.navbarBlurIntensity,
     walletLayout:
       patch.walletLayout !== undefined
         ? normalizeWalletLayout(patch.walletLayout)
@@ -296,6 +309,7 @@ export async function updatePreferences(
       hasSeenNotificationPrompt: next.hasSeenNotificationPrompt,
       notificationChannels: next.notificationChannels,
       glassBlurIntensity: next.glassBlurIntensity,
+      navbarBlurIntensity: next.navbarBlurIntensity,
       walletLayout: next.walletLayout,
     };
     await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(serializable));

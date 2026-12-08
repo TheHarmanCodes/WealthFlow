@@ -19,6 +19,9 @@ interface OtpInputProps {
   onFocus?: () => void;
   editable?: boolean;
   isVerified?: boolean;
+  title?: string;
+  showValidity?: boolean;
+  showResend?: boolean;
 }
 
 export function OtpInput({
@@ -30,6 +33,9 @@ export function OtpInput({
   onFocus,
   editable = true,
   isVerified = false,
+  title = "Enter 6-Digit Security Code",
+  showValidity = true,
+  showResend = true,
 }: OtpInputProps) {
   const isDark = useColorScheme() === "dark";
   const inputRefs = useRef<(TextInput | null)[]>([]);
@@ -109,7 +115,7 @@ export function OtpInput({
             style={{ color: isDark ? "#94A3B8" : "#64748B" }}
             className="text-xs font-jakarta-bold tracking-wider uppercase"
           >
-            Enter 6-Digit Security Code
+            {title}
           </Text>
           {isVerified && (
             <View className="flex-row items-center px-1.5 py-0.5 rounded-full bg-emerald-500/15">
@@ -120,7 +126,7 @@ export function OtpInput({
             </View>
           )}
         </View>
-        {!isVerified && (
+        {!isVerified && showValidity && (
           <Text
             style={{ color: isDark ? "#64748B" : "#94A3B8" }}
             className="text-[11px] font-jakarta"
@@ -190,7 +196,7 @@ export function OtpInput({
       )}
 
       {/* Timer & Resend Row (Hidden when verified) */}
-      {!isVerified && (
+      {!isVerified && showResend && (
         <View className="flex-row items-center justify-between mt-0.5 px-1">
           <View className="flex-row items-center gap-1.5">
             <Clock size={14} color={isDark ? "#94A3B8" : "#64748B"} />

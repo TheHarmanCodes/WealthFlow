@@ -10,6 +10,25 @@ export const signInSchema = z.object({
 });
 
 export type SignInFormData = z.infer<typeof signInSchema>;
+
+export const emailOtpSignInSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email address is required")
+    .email("Enter a valid email address"),
+});
+
+export const sixDigitCodeSchema = z
+  .string()
+  .trim()
+  .length(6, "Please enter all 6 digits of the verification code")
+  .regex(/^\d{6}$/, "Code must be 6 digits");
+
+export const backupCodeSchema = z
+  .string()
+  .trim()
+  .min(6, "Please enter your backup recovery code");
 const passwordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters")

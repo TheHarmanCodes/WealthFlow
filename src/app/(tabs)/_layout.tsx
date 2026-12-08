@@ -1,14 +1,16 @@
 import { Tabs } from "expo-router";
 import { FloatingGlassTabBar } from "@/components/navigation/floating-glass-tab-bar";
+import { TabBlurTargetProvider } from "@/components/navigation/tab-blur-target-context";
 
 export default function TabLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-      }}
-      tabBar={(props) => <FloatingGlassTabBar {...props} />}
-    >
+    <TabBlurTargetProvider>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+        }}
+        tabBar={(props) => <FloatingGlassTabBar {...props} />}
+      >
       <Tabs.Screen
         name="index"
         options={{
@@ -39,6 +41,7 @@ export default function TabLayout() {
           title: "Profile",
         }}
       />
-    </Tabs>
+      </Tabs>
+    </TabBlurTargetProvider>
   );
 }
