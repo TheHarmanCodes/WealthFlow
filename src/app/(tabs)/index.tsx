@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,62 +9,98 @@ import {
   useColorScheme,
 } from "react-native";
 import { BlurTargetView } from "expo-blur";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "@clerk/expo";
 import {
-  ArrowDown,
+  AlertCircle,
   ArrowDownLeft,
-  ArrowUp,
+  ArrowLeftRight,
   ArrowUpRight,
-  Camera,
+  ArrowUpRightFromSquare,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  CreditCard,
   Eye,
   EyeOff,
-  TrendingUp,
+  Minus,
+  Palette,
   Plus,
-  ArrowUpRightFromSquare,
+  RotateCcw,
+  ScanLine,
   Wallet,
 } from "lucide-react-native";
+import {
+  ActionBtn,
+  MiniBarChart,
+  TxRow,
+} from "@/components/finance/home-dashboard-components";
 import { AccountDevicesPopover } from "@/components/navigation/account-devices-popover";
 import {
-  DynamicScreenHeader,
-  HEADER_TOP_MARGIN,
-} from "@/components/navigation/dynamic-screen-header";
-import {
   DateRangeDropdown,
+  formatDateRangeLabel,
   startOfDay,
   type DateRange,
 } from "@/components/navigation/date-range-dropdown";
+import {
+  DynamicScreenHeader,
+  HEADER_TOP_MARGIN,
+  type HeaderMenuItem,
+} from "@/components/navigation/dynamic-screen-header";
 import { HomeScreenHeader } from "@/components/navigation/home-screen-header";
 import { useTabBlurTarget } from "@/components/navigation/tab-blur-target-context";
-import {
-  ActionBtn,
-  CashflowTicks,
-  MiniBarChart,
-  TxDetail,
-  TxRow,
-} from "@/components/finance/home-dashboard-components";
-import { AnimatedBottomSheet } from "@/components/profile/animated-bottom-sheet";
+import { CategoryBadge } from "@/components/transactions/CategoryBadge";
+import { TransactionDetailSheet } from "@/components/transactions/TransactionDetailSheet";
+import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import { GlassCard } from "@/components/ui/glass-card";
+import { TransferMoneySheet } from "@/components/wallet/transfer-money-sheet";
+import type { TransactionRecord } from "@/db/database";
 import {
-  MOCK_TRANSACTIONS,
-  TOTAL_BALANCE,
-  TOTAL_INCOME,
-  TOTAL_EXPENSES,
-  NET_CASHFLOW,
-  PRIOR_INCOME,
-  PRIOR_EXPENSES,
-  formatCurrency,
-  pctChange,
-  type MockTransaction,
-} from "@/constants/mock-transactions";
+  getCategoryById,
+  type CategoryMeta,
+  type TransactionType,
+} from "@/lib/categories";
+import { useFinanceStore } from "@/lib/finance-store";
+import {
+  groupTransactionsByDate,
+  type TransactionDateSection,
+} from "@/lib/format-date";
+import { usePreferences } from "@/lib/preferences";
+import { formatMoney } from "@/lib/wallet-constants";
 
-// ── Main Screen ────────────────────────────────────────────────────────────────
+interface CategoryBucket {
+  key: string;
+  type: TransactionType;
+  category: CategoryMeta;
+  total: number;
+  count: number;
+  percentage: number;
+  items: TransactionRecord[];
+}
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
+  const { prefs } = usePreferences();
+  const {
+    assets,
+    transactions,
+    customCategories,
+    hydrated,
+    loadError,
+    balancesHidden,
+    totalLiquidBalance,
+    totalCreditDue,
+    displayCurrency,
+    toggleBalancesHidden,
+    retryHydration,
+  } = useFinanceStore();
+
   const blurTargetRef = useRef<View | null>(null);
   const { setTabBlurTarget } = useTabBlurTarget();
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
@@ -76,63 +113,281 @@ export default function HomeScreen() {
     }, [setTabBlurTarget]),
   );
 
-  const [balanceVisible, setBalanceVisible] = useState(true);
+  // Default to Last 30 Days (e.g. Nov 10 – Dec 9)
   const [dateRange, setDateRange] = useState<DateRange>(() => {
-    const now = new Date();
+    const today = startOfDay(new Date());
     return {
-      start: new Date(now.getFullYear(), now.getMonth(), 1),
-      end: startOfDay(now),
+      start: new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() - 29,
+      ),
+      end: today,
+      isAllTime: false,
     };
   });
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [selectedTx, setSelectedTx] = useState<MockTransaction | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
 
-  const handleTxPress = useCallback((tx: MockTransaction) => {
-    setSelectedTx(tx);
-    setSheetOpen(true);
+  // View Switcher: Recent | Category
+  const [listMode, setListMode] = useState<"recent" | "category">("recent");
+  const [expandedCategoryKey, setExpandedCategoryKey] = useState<string | null>(
+    null,
+  );
+
+  // Transaction Form & Detail Sheets
+  const [formOpen, setFormOpen] = useState(false);
+  const [formType, setFormType] = useState<TransactionType>("expense");
+  const [formAutoScan, setFormAutoScan] = useState(false);
+  const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
+  const [detailTx, setDetailTx] = useState<TransactionRecord | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+
+  const openNewTransaction = useCallback(
+    (mode: TransactionType, autoScan = false) => {
+      Haptics.selectionAsync().catch(() => {});
+      setEditingTx(null);
+      setFormType(mode);
+      setFormAutoScan(autoScan);
+      setFormOpen(true);
+    },
+    [],
+  );
+
+  const openEditTransaction = useCallback((tx: TransactionRecord) => {
+    Haptics.selectionAsync().catch(() => {});
+    setEditingTx(tx);
+    setFormType(tx.type);
+    setFormAutoScan(false);
+    setFormOpen(true);
   }, []);
 
-  const handleSheetClose = useCallback(() => {
-    setSheetOpen(false);
-  }, []);
+  const assetMap = useMemo(
+    () => new Map(assets.map((a) => [a.id, a])),
+    [assets],
+  );
 
-  // Computed display
-  const balance = formatCurrency(TOTAL_BALANCE);
-  const netCF = formatCurrency(NET_CASHFLOW);
-  const incCF = formatCurrency(TOTAL_INCOME);
-  const expCF = formatCurrency(TOTAL_EXPENSES);
-  const incPct = pctChange(TOTAL_INCOME, PRIOR_INCOME);
-  const expPct = pctChange(TOTAL_EXPENSES, PRIOR_EXPENSES);
-  const balancePct = 8.2; // mock month-over-month
-  const incomeBarPct =
-    (TOTAL_INCOME / (TOTAL_INCOME + TOTAL_EXPENSES)) * 100;
-  const expenseBarPct =
-    (TOTAL_EXPENSES / (TOTAL_INCOME + TOTAL_EXPENSES)) * 100;
+  const liquidAssetCount = useMemo(
+    () => assets.filter((a) => a.type !== "credit").length,
+    [assets],
+  );
+
+  // Real 7-day activity spark bars computed from user transactions
+  const last7DayBars = useMemo(() => {
+    const today = startOfDay(new Date());
+    const totals = new Array<number>(7).fill(0);
+    for (const tx of transactions) {
+      const d = startOfDay(new Date(tx.occurredAt));
+      const diff = Math.round((today.getTime() - d.getTime()) / 86_400_000);
+      if (diff >= 0 && diff < 7) {
+        totals[6 - diff] += tx.amount;
+      }
+    }
+    const maxVal = Math.max(...totals);
+    if (maxVal <= 0) return [16, 16, 16, 16, 16, 16, 16];
+    return totals.map((val) =>
+      val <= 0 ? 16 : Math.max(24, Math.round((val / maxVal) * 100)),
+    );
+  }, [transactions]);
+
+  // Filter transactions by selected DateRange
+  const periodTransactions = useMemo(() => {
+    if (dateRange.isAllTime) {
+      return transactions;
+    }
+    const rangeStartMs = startOfDay(dateRange.start).getTime();
+    const rangeEndMs = startOfDay(dateRange.end).getTime() + 86_399_999;
+    return transactions.filter((tx) => {
+      const txMs = new Date(tx.occurredAt).getTime();
+      return txMs >= rangeStartMs && txMs <= rangeEndMs;
+    });
+  }, [dateRange, transactions]);
+
+  // Period Totals (Expense & Income)
+  const { totalSpent, totalIncome } = useMemo(() => {
+    let spent = 0;
+    let income = 0;
+    for (const tx of periodTransactions) {
+      if (tx.type === "expense") spent += tx.amount;
+      else income += tx.amount;
+    }
+    return {
+      totalSpent: Math.round(spent * 100) / 100,
+      totalIncome: Math.round(income * 100) / 100,
+    };
+  }, [periodTransactions]);
+
+  // Expense Category Breakdown for Spending by Category card
+  const expenseCategoriesBreakdown = useMemo(() => {
+    const grouped = new Map<
+      string,
+      { category: CategoryMeta; amount: number; count: number }
+    >();
+    for (const tx of periodTransactions) {
+      if (tx.type !== "expense") continue;
+      const cat = getCategoryById(tx.categoryId, "expense", customCategories);
+      const existing = grouped.get(cat.id);
+      if (existing) {
+        existing.amount += tx.amount;
+        existing.count += 1;
+      } else {
+        grouped.set(cat.id, { category: cat, amount: tx.amount, count: 1 });
+      }
+    }
+
+    const list = Array.from(grouped.values()).sort(
+      (a, b) => b.amount - a.amount,
+    );
+    return list.map((item) => ({
+      ...item,
+      amount: Math.round(item.amount * 100) / 100,
+      percentage:
+        totalSpent > 0 ? Math.round((item.amount / totalSpent) * 100) : 0,
+    }));
+  }, [customCategories, periodTransactions, totalSpent]);
+
+  // Grouped Category Buckets for the Category View in Recent section
+  const groupedCategoryBuckets = useMemo<CategoryBucket[]>(() => {
+    const map = new Map<string, CategoryBucket>();
+    for (const tx of periodTransactions) {
+      const key = `${tx.type}:${tx.categoryId}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.total += tx.amount;
+        existing.count += 1;
+        existing.items.push(tx);
+      } else {
+        map.set(key, {
+          key,
+          type: tx.type,
+          category: getCategoryById(tx.categoryId, tx.type, customCategories),
+          total: tx.amount,
+          count: 1,
+          percentage: 0,
+          items: [tx],
+        });
+      }
+    }
+
+    const buckets = Array.from(map.values()).map((bucket) => {
+      const denom = bucket.type === "expense" ? totalSpent : totalIncome;
+      return {
+        ...bucket,
+        total: Math.round(bucket.total * 100) / 100,
+        percentage: denom > 0 ? Math.round((bucket.total / denom) * 100) : 0,
+      };
+    });
+
+    // Expenses first (highest first), then Income (highest first)
+    buckets.sort((a, b) => {
+      if (a.type !== b.type) return a.type === "expense" ? -1 : 1;
+      return b.total - a.total;
+    });
+    return buckets;
+  }, [customCategories, periodTransactions, totalIncome, totalSpent]);
+
+  const recentTransactions = useMemo(
+    () => periodTransactions.slice(0, 12),
+    [periodTransactions],
+  );
+
+  const recentDateSections = useMemo(
+    () => groupTransactionsByDate(recentTransactions),
+    [recentTransactions],
+  );
 
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
-  const textSecondary = isDark
-    ? "rgba(255,255,255,0.45)"
-    : "rgba(0,0,0,0.45)";
+  const textSecondary = isDark ? "#8E8E93" : "#6E6E73";
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
   const sectionBorder = isDark
     ? "rgba(255,255,255,0.08)"
-    : "rgba(0,0,0,0.07)";
-  const inAccent = "#0094ff";
-  const outGrey = isDark ? "rgba(255,255,255,0.28)" : "#D1D5DB";
-  const iconBoxBg = isDark ? "rgba(255,255,255,0.06)" : "#F8FAFC";
+    : "rgba(0,0,0,0.06)";
 
-  const filteredTransactions = useMemo(() => {
-    const rangeStartMs = startOfDay(dateRange.start).getTime();
-    const rangeEndMs = startOfDay(dateRange.end).getTime() + 86_399_999;
-    return MOCK_TRANSACTIONS.filter((tx) => {
-      const txMs = new Date(tx.date).getTime();
-      return txMs >= rangeStartMs && txMs <= rangeEndMs;
-    });
-  }, [dateRange]);
+  const homeMenuItems: HeaderMenuItem[] = useMemo(
+    () => [
+      {
+        id: "date-range",
+        label: "Date Range Filter",
+        icon: <Calendar size={15} color={textPrimary} strokeWidth={2} />,
+        onPress: () => setCalendarOpen(true),
+      },
+      {
+        id: "customization",
+        label: "Customization",
+        icon: <Palette size={15} color={textPrimary} strokeWidth={2} />,
+        onPress: () => router.push("/customization"),
+      },
+    ],
+    [router, textPrimary],
+  );
 
-  const RECENT = filteredTransactions.slice(0, 6);
+  if (isLoaded && user?.id && loadError) {
+    return (
+      <View
+        style={[
+          styles.loadingRoot,
+          { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
+        ]}
+      >
+        <View className="w-full max-w-[340px] bg-white dark:bg-[#1C1C1E] rounded-3xl p-7 border border-black/[0.04] dark:border-white/[0.08] items-center gap-4">
+          <View className="w-14 h-14 rounded-full bg-[#FF3B30]/12 items-center justify-center">
+            <AlertCircle size={26} color="#FF3B30" strokeWidth={1.9} />
+          </View>
+          <View className="items-center gap-1.5">
+            <Text
+              style={{ color: textPrimary }}
+              className="text-[18px] font-jakarta-bold text-center"
+            >
+              Unable to Load Accounts
+            </Text>
+            <Text
+              style={{ color: textSecondary }}
+              className="text-[13px] font-jakarta text-center leading-[19px]"
+            >
+              {loadError}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              retryHydration();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading accounts"
+            className="flex-row items-center gap-2 px-5 h-11 rounded-full bg-[#007AFF] active:opacity-85"
+          >
+            <RotateCcw size={15} color="#FFFFFF" strokeWidth={2.4} />
+            <Text className="text-[14px] font-jakarta-bold text-white">
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  // Clean loading state until Clerk user & SQLite store hydrate
+  if (!isLoaded || !user?.id || !hydrated) {
+    return (
+      <View
+        style={[
+          styles.loadingRoot,
+          { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
+        ]}
+      >
+        <ActivityIndicator size="large" color="#007AFF" />
+        <Text
+          style={{ color: textSecondary }}
+          className="text-[14px] font-jakarta-medium mt-3"
+        >
+          Loading your accounts...
+        </Text>
+      </View>
+    );
+  }
+
+  const topCategories = expenseCategoriesBreakdown.slice(0, 4);
+  const periodLabel = formatDateRangeLabel(dateRange);
 
   return (
     <View
@@ -147,7 +402,6 @@ export default function HomeScreen() {
           contentContainerStyle={[
             styles.content,
             {
-              // Aligns scrollable Home header with the fixed 40×40 three-dot ring
               paddingTop: headerTop + 12,
               paddingBottom: insets.bottom + 120,
             },
@@ -155,35 +409,37 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
           contentInsetAdjustmentBehavior="automatic"
         >
-          {/* Scrollable Home Header — moves with content while three-dot ring stays fixed */}
+          {/* Scrollable Home Header */}
           <HomeScreenHeader
-            firstName={user?.firstName}
-            imageUrl={user?.imageUrl}
+            firstName={user.firstName}
+            imageUrl={user.imageUrl}
             dateRange={dateRange}
             onPressDateRange={() => setCalendarOpen(true)}
             onPressProfile={() => setAccountOpen(true)}
           />
 
-          {/* ── A. Balance Card ─────────────────────────────────────────── */}
+          {/* ── A. Live Total Balance Card ─────────────────────────────── */}
           <GlassCard
             tint={isDark ? "dark" : "light"}
             className="mb-4"
             contentClassName="p-5"
           >
-            {/* Header row */}
             <View style={styles.balanceHeader}>
               <Text style={[styles.balanceLabel, { color: textSecondary }]}>
-                Total Balance
+                Total Liquid Balance
               </Text>
               <Pressable
-                onPress={() => setBalanceVisible((v) => !v)}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  void toggleBalancesHidden();
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  balanceVisible ? "Hide balance" : "Show balance"
+                  balancesHidden ? "Show balance" : "Hide balance"
                 }
                 hitSlop={12}
               >
-                {balanceVisible ? (
+                {balancesHidden ? (
                   <EyeOff size={18} color={textSecondary} />
                 ) : (
                   <Eye size={18} color={textSecondary} />
@@ -191,278 +447,585 @@ export default function HomeScreen() {
               </Pressable>
             </View>
 
-            {/* Balance + mini chart */}
             <View style={styles.balanceRow}>
-              <View>
-                {balanceVisible ? (
-                  <Text style={styles.balanceAmount}>
-                    <Text
-                      style={[styles.balanceDollars, { color: textPrimary }]}
-                    >
-                      {balance.dollars}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.balanceCents,
-                        { color: textSecondary },
-                      ]}
-                    >
-                      {balance.cents}
-                    </Text>
-                  </Text>
-                ) : (
-                  <Text style={[styles.balanceDollars, { color: textPrimary }]}>
-                    ••••••
-                  </Text>
-                )}
+              <View className="flex-1 pr-3">
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[
+                    styles.balanceAmountText,
+                    { color: textPrimary, fontVariant: ["tabular-nums"] },
+                  ]}
+                >
+                  {balancesHidden
+                    ? "••••••"
+                    : formatMoney(totalLiquidBalance, displayCurrency)}
+                </Text>
 
-                {/* Trend pill */}
-                <View style={styles.trendRow}>
-                  <TrendingUp size={13} color="#30D158" strokeWidth={2.5} />
-                  <Text style={styles.trendText}>
-                    +{balancePct}% this month
-                  </Text>
+                <View className="flex-row items-center flex-wrap gap-2 mt-2">
+                  <Pressable
+                    onPress={() => router.push("/(tabs)/wallet")}
+                    className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08] active:opacity-75"
+                  >
+                    <Wallet size={12} color="#007AFF" />
+                    <Text className="text-[11px] font-jakarta-semibold text-[#6E6E73] dark:text-[#8E8E93]">
+                      {liquidAssetCount === 0
+                        ? "Add an account in Wallet"
+                        : `${liquidAssetCount} ${liquidAssetCount === 1 ? "account" : "accounts"}`}
+                    </Text>
+                  </Pressable>
+
+                  {totalCreditDue > 0 && (
+                    <View
+                      style={{
+                        backgroundColor: isDark
+                          ? "rgba(255, 159, 10, 0.16)"
+                          : "#FFF3E0",
+                      }}
+                      className="flex-row items-center gap-1 px-2.5 py-1 rounded-full"
+                    >
+                      <CreditCard size={11} color="#FF9500" />
+                      <Text
+                        style={{ fontVariant: ["tabular-nums"] }}
+                        className="text-[11px] font-jakarta-semibold text-[#FF9500]"
+                      >
+                        Due{" "}
+                        {balancesHidden
+                          ? "••••"
+                          : formatMoney(totalCreditDue, displayCurrency, {
+                              compact: true,
+                            })}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </View>
 
-              <MiniBarChart isDark={isDark} />
+              <MiniBarChart isDark={isDark} bars={last7DayBars} />
             </View>
           </GlassCard>
 
-          {/* ── B. Quick Actions ────────────────────────────────────────── */}
+          {/* ── B. Updated 4-Button Quick Action Row ────────────────────── */}
           <View style={[styles.actionsRow, { marginBottom: 20 }]}>
             <ActionBtn
-              icon={<Plus size={22} color="#FFFFFF" strokeWidth={2.5} />}
-              label="Add Money"
+              icon={<Minus size={22} color="#FFFFFF" strokeWidth={2.6} />}
+              label="Expense"
               isDark={isDark}
               accent
-              onPress={() => {
-                // TODO: open add-money sheet
-              }}
-            />
-            <ActionBtn
-              icon={
-                <ArrowUpRight
-                  size={22}
-                  color={isDark ? "#FFFFFF" : "#1C1C1E"}
-                  strokeWidth={2.5}
-                />
-              }
-              label="Send"
-              isDark={isDark}
-              onPress={() => {
-                // TODO: open send sheet
-              }}
+              onPress={() => openNewTransaction("expense", false)}
             />
             <ActionBtn
               icon={
                 <ArrowDownLeft
                   size={22}
                   color={isDark ? "#FFFFFF" : "#1C1C1E"}
-                  strokeWidth={2.5}
+                  strokeWidth={2.4}
                 />
               }
-              label="Receive"
+              label="Income"
+              isDark={isDark}
+              onPress={() => openNewTransaction("income", false)}
+            />
+            <ActionBtn
+              icon={
+                <ArrowLeftRight
+                  size={20}
+                  color={isDark ? "#FFFFFF" : "#1C1C1E"}
+                  strokeWidth={2.3}
+                />
+              }
+              label="Transfer"
               isDark={isDark}
               onPress={() => {
-                // TODO: open receive sheet
+                Haptics.selectionAsync().catch(() => {});
+                setTransferOpen(true);
               }}
             />
             <ActionBtn
               icon={
-                <Camera
-                  size={22}
+                <ScanLine
+                  size={21}
                   color={isDark ? "#FFFFFF" : "#1C1C1E"}
-                  strokeWidth={2.5}
+                  strokeWidth={2.2}
                 />
               }
               label="Scan"
               isDark={isDark}
-              onPress={() => {
-                // TODO: navigate to camera → AI expense flow
-                router.push("/scan-receipt" as never);
-              }}
+              onPress={() => openNewTransaction("expense", true)}
             />
           </View>
 
-          {/* ── C. Cashflow ─────────────────────────────────────────────── */}
+          {/* ── C. Spending by Category Card ────────────────────────────── */}
           <View
-            style={[
-              styles.section,
-              {
-                backgroundColor: cardBg,
-                borderColor: sectionBorder,
-                marginBottom: 16,
-              },
-            ]}
+            style={{ borderCurve: "continuous" }}
+            className="bg-[#F5F5F7] dark:bg-[#18181A] rounded-[28px] overflow-hidden p-5 border border-black/[0.08] dark:border-white/[0.14] mb-5 gap-4"
           >
-            {/* Header Row: Wallet Icon + Title left, ↗ Box Button right */}
-            <Pressable
-              onPress={() => router.push("/(tabs)/stats")}
-              style={styles.cfHeaderRow}
-              accessibilityRole="button"
-              accessibilityLabel="View cashflow stats"
-            >
-              <View style={styles.cfTitleGroup}>
-                <View
-                  style={[
-                    styles.cfIconBox,
-                    {
-                      backgroundColor: iconBoxBg,
-                      borderColor: sectionBorder,
-                    },
-                  ]}
+            {isDark && (
+              <LinearGradient
+                pointerEvents="none"
+                colors={["rgba(255,255,255,0.05)", "rgba(255,255,255,0.01)"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+
+            {/* Header Row */}
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-2">
+                <Text
+                  style={{ color: textPrimary }}
+                  className="text-[16px] font-jakarta-bold tracking-[-0.2px]"
                 >
-                  <Wallet size={15} color={textSecondary} strokeWidth={2} />
-                </View>
-                <Text style={[styles.cfTitleText, { color: textPrimary }]}>
-                  Cashflow
+                  Spending by Category
                 </Text>
               </View>
 
-              <View
-                style={[
-                  styles.cfArrowBox,
-                  {
-                    backgroundColor: iconBoxBg,
-                    borderColor: sectionBorder,
-                  },
-                ]}
+              <Pressable
+                onPress={() => router.push("/(tabs)/stats")}
+                accessibilityRole="button"
+                accessibilityLabel="Open stats tab"
+                className="w-8 h-8 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] items-center justify-center active:opacity-75"
               >
                 <ArrowUpRight size={15} color={textPrimary} strokeWidth={2.2} />
-              </View>
-            </Pressable>
+              </Pressable>
+            </View>
 
-            {/* Net total */}
-            <Text style={styles.cfNet}>
-              <Text style={[styles.cfNetDollars, { color: textPrimary }]}>
-                {netCF.dollars}
-              </Text>
-              <Text style={[styles.cfNetCents, { color: textSecondary }]}>
-                {netCF.cents}
-              </Text>
-            </Text>
-
-            {/* Income + Outflow Columns */}
-            <View style={styles.cfCols}>
-              {/* In */}
-              <View style={[styles.cfCol, { borderLeftColor: inAccent }]}>
-                <View>
-                  <Text style={styles.cfAmountLine}>
-                    <Text style={[styles.cfAmount, { color: textPrimary }]}>
-                      {incCF.dollars}
-                    </Text>
-                    <Text style={[styles.cfInOutTag, { color: textSecondary }]}>
-                      {" "}In
-                    </Text>
-                  </Text>
-                  <View style={styles.cfBadge}>
-                    {incPct >= 0 ? (
-                      <ArrowUp size={11} color="#30D158" strokeWidth={2.5} />
-                    ) : (
-                      <ArrowDown size={11} color={textSecondary} strokeWidth={2.5} />
-                    )}
-                    <Text style={[styles.cfBadgeText, { color: textSecondary }]}>
-                      {Math.abs(incPct)}% vs last month
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.cfBottomGroup}>
-                  <Text style={[styles.cfPct, { color: textPrimary }]}>
-                    {Math.round(incomeBarPct)}%
-                  </Text>
-                  <CashflowTicks color={inAccent} />
-                </View>
+            {/* Total Spent + Compact Income Badge */}
+            <View className="flex-row items-baseline justify-between flex-wrap gap-2">
+              <View>
+                <Text
+                  style={{ color: textSecondary }}
+                  className="text-[12px] font-jakarta-medium mb-0.5"
+                >
+                  Spent · {periodLabel}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
+                  className="text-[30px] font-jakarta-bold tracking-[-0.8px]"
+                >
+                  {balancesHidden
+                    ? "••••••"
+                    : formatMoney(totalSpent, displayCurrency)}
+                </Text>
               </View>
 
-              {/* Out (grey instead of red) */}
-              <View style={[styles.cfCol, { borderLeftColor: outGrey }]}>
-                <View>
-                  <Text style={styles.cfAmountLine}>
-                    <Text style={[styles.cfAmount, { color: textPrimary }]}>
-                      {expCF.dollars}
-                    </Text>
-                    <Text style={[styles.cfInOutTag, { color: textSecondary }]}>
-                      {" "}Out
-                    </Text>
+              <View className="px-3 py-1.5 rounded-full bg-black/[0.05] dark:bg-white/[0.08]">
+                <Text
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="text-[12px] font-jakarta-semibold text-[#6E6E73] dark:text-[#8E8E93]"
+                >
+                  Income{" "}
+                  <Text className="text-[#30D158] font-jakarta-bold">
+                    {balancesHidden
+                      ? "••••"
+                      : `+${formatMoney(totalIncome, displayCurrency, {
+                          compact: true,
+                        })}`}
                   </Text>
-                  <View style={styles.cfBadge}>
-                    {expPct >= 0 ? (
-                      <ArrowUp size={11} color="#30D158" strokeWidth={2.5} />
-                    ) : (
-                      <ArrowDown size={11} color={textSecondary} strokeWidth={2.5} />
-                    )}
-                    <Text style={[styles.cfBadgeText, { color: textSecondary }]}>
-                      {Math.abs(expPct)}% vs last month
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.cfBottomGroup}>
-                  <Text style={[styles.cfPct, { color: textPrimary }]}>
-                    {Math.round(expenseBarPct)}%
-                  </Text>
-                  <CashflowTicks color={outGrey} />
-                </View>
+                </Text>
               </View>
             </View>
-          </View>
 
-          {/* ── D. Recent Transactions ───────────────────────────────────── */}
-          <View style={styles.recentHeader}>
-            <Text style={[styles.sectionTitle, { color: textPrimary }]}>
-              Recent
-            </Text>
-            <Pressable
-              onPress={() => router.push("/(tabs)/stats")}
-              style={styles.viewAllBtn}
-              accessibilityRole="button"
-              accessibilityLabel="View all transactions"
-            >
-              <Text style={styles.viewAllText}>View All</Text>
-              <ArrowUpRightFromSquare
-                size={13}
-                color="#007AFF"
-                strokeWidth={2}
-              />
-            </Pressable>
-          </View>
-
-          <View style={styles.txList}>
-            {RECENT.length > 0 ? (
-              RECENT.map((tx) => (
-                <TxRow
-                  key={tx.id}
-                  tx={tx}
-                  isDark={isDark}
-                  onPress={() => handleTxPress(tx)}
-                />
-              ))
+            {/* Multi-Segment Horizontal Category Bar */}
+            {expenseCategoriesBreakdown.length > 0 ? (
+              <View className="w-full h-1.5 rounded-full overflow-hidden flex-row gap-[2px] bg-black/[0.06] dark:bg-white/10">
+                {expenseCategoriesBreakdown.map((item) => (
+                  <View
+                    key={item.category.id}
+                    style={{
+                      flex: Math.max(item.amount, 0.01),
+                      backgroundColor: item.category.color,
+                    }}
+                    className="h-full rounded-full"
+                  />
+                ))}
+              </View>
             ) : (
-              <View
-                style={[
-                  styles.section,
-                  {
-                    backgroundColor: cardBg,
-                    borderColor: sectionBorder,
-                    alignItems: "center",
-                    paddingVertical: 24,
-                  },
-                ]}
-              >
+              <View className="w-full h-1.5 rounded-full bg-[#E5E5EA] dark:bg-white/10" />
+            )}
+
+            {/* Top 3–4 Categories or Clean Empty State */}
+            {topCategories.length === 0 ? (
+              <View className="py-3 items-center">
                 <Text
-                  style={{
-                    color: textSecondary,
-                    fontSize: 14,
-                    fontFamily: "PlusJakartaSans-Medium",
-                  }}
+                  style={{ color: textSecondary }}
+                  className="text-[13px] font-jakarta-medium"
                 >
-                  No transactions in this date range
+                  No expenses in this period
                 </Text>
+              </View>
+            ) : (
+              <View className="gap-3 pt-0.5">
+                {topCategories.map((item) => (
+                  <View
+                    key={item.category.id}
+                    className="flex-row items-center justify-between gap-3"
+                  >
+                    <View className="flex-row items-center gap-2.5 flex-1">
+                      <CategoryBadge
+                        category={item.category}
+                        size={32}
+                        borderRadius={11}
+                      />
+                      <Text
+                        numberOfLines={1}
+                        ellipsizeMode="tail"
+                        style={{ color: textPrimary }}
+                        className="text-[14px] font-jakarta-semibold flex-1"
+                      >
+                        {item.category.label}
+                      </Text>
+                    </View>
+
+                    <View className="flex-row items-center gap-2.5">
+                      <Text
+                        style={{
+                          color: textSecondary,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                        className="text-[12px] font-jakarta-medium"
+                      >
+                        {item.percentage}%
+                      </Text>
+                      <Text
+                        style={{
+                          color: textPrimary,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                        className="text-[14px] font-jakarta-bold min-w-[68px] text-right"
+                      >
+                        {balancesHidden
+                          ? "••••"
+                          : formatMoney(item.amount, displayCurrency)}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
               </View>
             )}
           </View>
+
+          {/* ── D. Upgraded Recent Section (Recent | Category + View All) ── */}
+          <View className="flex-row items-center justify-between gap-2 mb-3">
+            <Text style={[styles.sectionTitle, { color: textPrimary }]}>
+              Recent
+            </Text>
+
+            <View className="flex-row items-center gap-2.5">
+              {/* Compact Apple Segmented Toggle */}
+              <View
+                style={{
+                  backgroundColor: isDark
+                    ? "rgba(255,255,255,0.08)"
+                    : "rgba(118,118,128,0.12)",
+                }}
+                className="flex-row p-0.5 rounded-xl"
+              >
+                {(
+                  [
+                    { key: "recent", label: "Recent" },
+                    { key: "category", label: "Category" },
+                  ] as const
+                ).map((tab) => {
+                  const selected = listMode === tab.key;
+                  return (
+                    <Pressable
+                      key={tab.key}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setListMode(tab.key);
+                      }}
+                      style={{
+                        backgroundColor: selected
+                          ? isDark
+                            ? "#2C2C2E"
+                            : "#FFFFFF"
+                          : "transparent",
+                      }}
+                      className="px-2.5 py-1 rounded-[10px]"
+                    >
+                      <Text
+                        style={{ color: selected ? textPrimary : textSecondary }}
+                        className={`text-[11px] ${
+                          selected
+                            ? "font-jakarta-bold"
+                            : "font-jakarta-medium"
+                        }`}
+                      >
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  router.push({
+                    pathname: "/transactions",
+                    params: {
+                      startMs: String(startOfDay(dateRange.start).getTime()),
+                      endMs: String(
+                        startOfDay(dateRange.end).getTime() + 86_399_999,
+                      ),
+                      isAllTime: dateRange.isAllTime ? "1" : "0",
+                      periodLabel,
+                    },
+                  });
+                }}
+                style={styles.viewAllBtn}
+                accessibilityRole="button"
+                accessibilityLabel="View all transactions"
+              >
+                <Text style={styles.viewAllText}>View All</Text>
+                <ArrowUpRightFromSquare
+                  size={13}
+                  color="#007AFF"
+                  strokeWidth={2}
+                />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* List Body */}
+          {periodTransactions.length === 0 ? (
+            <View
+              style={[
+                styles.emptySection,
+                {
+                  backgroundColor: cardBg,
+                  borderColor: sectionBorder,
+                },
+              ]}
+            >
+              <Text
+                style={{ color: textPrimary }}
+                className="text-[15px] font-jakarta-bold"
+              >
+                No transactions in {periodLabel}
+              </Text>
+              <Text
+                style={{ color: textSecondary }}
+                className="text-[13px] font-jakarta text-center mt-1 max-w-[260px] leading-[18px]"
+              >
+                Log an expense or income to track your cashflow and category
+                breakdown automatically.
+              </Text>
+              <Pressable
+                onPress={() => openNewTransaction("expense", false)}
+                className="mt-4 flex-row items-center gap-1.5 px-4 h-10 rounded-full bg-[#007AFF] active:opacity-85"
+              >
+                <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
+                <Text className="text-[13px] font-jakarta-bold text-white">
+                  Log Expense
+                </Text>
+              </Pressable>
+            </View>
+          ) : listMode === "recent" ? (
+            prefs.transactionGrouping === "grouped" ? (
+              <View className="gap-3.5">
+                {recentDateSections.map((section: TransactionDateSection) => {
+                  const hasExp = section.spentTotal > 0;
+                  const hasInc = section.incomeTotal > 0;
+                  const subText = balancesHidden
+                    ? "••••"
+                    : hasExp && !hasInc
+                      ? `-${formatMoney(section.spentTotal, displayCurrency)}`
+                      : !hasExp && hasInc
+                        ? `+${formatMoney(section.incomeTotal, displayCurrency)}`
+                        : `${section.netTotal >= 0 ? "+" : "-"}${formatMoney(Math.abs(section.netTotal), displayCurrency)}`;
+                  const subColor = balancesHidden
+                    ? textSecondary
+                    : hasExp && !hasInc
+                      ? isDark
+                        ? "#FF453A"
+                        : "#FF3B30"
+                      : !hasExp && hasInc
+                        ? "#30D158"
+                        : section.netTotal >= 0
+                          ? "#30D158"
+                          : isDark
+                            ? "#FF453A"
+                            : "#FF3B30";
+
+                  return (
+                    <View key={section.key} className="gap-2">
+                      <View className="flex-row items-center justify-between px-1">
+                        <Text
+                          style={{ color: textSecondary }}
+                          className="text-[12px] font-jakarta-bold uppercase tracking-[0.6px]"
+                        >
+                          {section.label}
+                        </Text>
+                        <Text
+                          style={{
+                            color: subColor,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                          className="text-[12px] font-jakarta-bold"
+                        >
+                          {subText}
+                        </Text>
+                      </View>
+                      <View style={styles.txList}>
+                        {section.data.map((tx) => {
+                          const asset = assetMap.get(tx.assetId);
+                          return (
+                            <TxRow
+                              key={tx.id}
+                              tx={tx}
+                              assetName={asset?.name}
+                              currencyCode={asset?.currency ?? displayCurrency}
+                              includeTime={prefs.includeTransactionTime}
+                              customCategories={customCategories}
+                              showInlineDate={false}
+                              balancesHidden={balancesHidden}
+                              isDark={isDark}
+                              onPress={() => {
+                                Haptics.selectionAsync().catch(() => {});
+                                setDetailTx(tx);
+                              }}
+                            />
+                          );
+                        })}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.txList}>
+                {recentTransactions.map((tx) => {
+                  const asset = assetMap.get(tx.assetId);
+                  return (
+                    <TxRow
+                      key={tx.id}
+                      tx={tx}
+                      assetName={asset?.name}
+                      currencyCode={asset?.currency ?? displayCurrency}
+                      includeTime={prefs.includeTransactionTime}
+                      customCategories={customCategories}
+                      showInlineDate
+                      balancesHidden={balancesHidden}
+                      isDark={isDark}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setDetailTx(tx);
+                      }}
+                    />
+                  );
+                })}
+              </View>
+            )
+          ) : (
+            <View style={styles.txList}>
+              {groupedCategoryBuckets.map((bucket) => {
+                const isExpanded = expandedCategoryKey === bucket.key;
+                const isIncome = bucket.type === "income";
+                const amountColor = isIncome
+                  ? "#30D158"
+                  : isDark
+                    ? "#FF453A"
+                    : "#FF3B30";
+
+                return (
+                  <View key={bucket.key} className="gap-2">
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setExpandedCategoryKey((prev) =>
+                          prev === bucket.key ? null : bucket.key,
+                        );
+                      }}
+                      style={{
+                        backgroundColor: cardBg,
+                        borderColor: isExpanded ? "#007AFF" : sectionBorder,
+                        borderWidth: 1,
+                        borderCurve: "continuous",
+                      }}
+                      className="flex-row items-center gap-3 p-3.5 rounded-[20px] active:opacity-85"
+                    >
+                      <CategoryBadge
+                        category={bucket.category}
+                        size={44}
+                        borderRadius={14}
+                      />
+
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                          style={{ color: textPrimary }}
+                          className="text-[15px] font-jakarta-semibold"
+                        >
+                          {bucket.category.label}
+                        </Text>
+                        <Text
+                          style={{
+                            color: textSecondary,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                          className="text-[12px] font-jakarta mt-0.5"
+                        >
+                          {bucket.count}{" "}
+                          {bucket.count === 1 ? "transaction" : "transactions"} ·{" "}
+                          {bucket.percentage}%
+                        </Text>
+                      </View>
+
+                      <View className="flex-row items-center gap-2">
+                        <Text
+                          style={{
+                            color: balancesHidden ? textSecondary : amountColor,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                          className="text-[15px] font-jakarta-bold"
+                        >
+                          {balancesHidden
+                            ? "••••"
+                            : `${isIncome ? "+" : "-"}${formatMoney(bucket.total, displayCurrency)}`}
+                        </Text>
+                        {isExpanded ? (
+                          <ChevronUp size={16} color={textSecondary} />
+                        ) : (
+                          <ChevronDown size={16} color={textSecondary} />
+                        )}
+                      </View>
+                    </Pressable>
+
+                    {isExpanded && (
+                      <View className="pl-4 gap-2">
+                        {bucket.items.map((tx) => {
+                          const asset = assetMap.get(tx.assetId);
+                          return (
+                            <TxRow
+                              key={tx.id}
+                              tx={tx}
+                              assetName={asset?.name}
+                              currencyCode={asset?.currency ?? displayCurrency}
+                              includeTime={prefs.includeTransactionTime}
+                              customCategories={customCategories}
+                              showInlineDate
+                              balancesHidden={balancesHidden}
+                              isDark={isDark}
+                              onPress={() => {
+                                Haptics.selectionAsync().catch(() => {});
+                                setDetailTx(tx);
+                              }}
+                            />
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </ScrollView>
       </BlurTargetView>
 
@@ -470,12 +1033,7 @@ export default function HomeScreen() {
       <DynamicScreenHeader
         blurTarget={blurTargetRef}
         topOffset={headerTop}
-        menuOptionIds={["date-range", "preferences"]}
-        onSelectOption={(optionId) => {
-          if (optionId === "date-range") {
-            setCalendarOpen(true);
-          }
-        }}
+        menuItems={homeMenuItems}
       />
 
       {/* Calendar Custom Date-Range Dropdown */}
@@ -496,164 +1054,77 @@ export default function HomeScreen() {
         onClose={() => setAccountOpen(false)}
       />
 
-      {/* Transaction Detail Sheet */}
-      {selectedTx && (
-        <AnimatedBottomSheet
-          visible={sheetOpen}
-          onClose={handleSheetClose}
-        >
-          {() => <TxDetail tx={selectedTx} isDark={isDark} />}
-        </AnimatedBottomSheet>
-      )}
+      {/* Add / Edit Transaction Modal Sheet */}
+      <TransactionFormSheet
+        visible={formOpen}
+        initialType={formType}
+        editingTransaction={editingTx}
+        autoTriggerScanReceipt={formAutoScan}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingTx(null);
+          setFormAutoScan(false);
+        }}
+      />
+
+      {/* Transaction Detail Sheet (Read / Edit / Delete) */}
+      <TransactionDetailSheet
+        visible={Boolean(detailTx)}
+        transaction={detailTx}
+        onClose={() => setDetailTx(null)}
+        onEdit={openEditTransaction}
+      />
+
+      {/* Wallet Transfer Sheet */}
+      <TransferMoneySheet
+        visible={transferOpen}
+        onClose={() => setTransferOpen(false)}
+      />
     </View>
   );
 }
 
-// ── Styles ─────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  loadingRoot: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 20 },
 
-  // Balance card
   balanceHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   balanceLabel: {
-    fontSize: 14,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontSize: 13,
+    fontFamily: "PlusJakartaSans-SemiBold",
   },
   balanceRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-end",
   },
-  balanceAmount: { flexDirection: "row", alignItems: "baseline" },
-  balanceDollars: {
-    fontSize: 40,
+  balanceAmountText: {
+    fontSize: 36,
     fontFamily: "PlusJakartaSans-Bold",
-    letterSpacing: -1.5,
-  },
-  balanceCents: {
-    fontSize: 24,
-    fontFamily: "PlusJakartaSans-SemiBold",
-    letterSpacing: -0.5,
-  },
-  trendRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 8,
-    backgroundColor: "rgba(48,209,88,0.12)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    alignSelf: "flex-start",
-  },
-  trendText: {
-    color: "#30D158",
-    fontSize: 12,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    letterSpacing: -1.2,
   },
 
-  // Quick actions
   actionsRow: {
     flexDirection: "row",
     justifyContent: "space-between",
   },
 
-  // Section card (Cashflow)
-  section: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 18,
-  },
   sectionTitle: {
     fontSize: 18,
     fontFamily: "PlusJakartaSans-Bold",
     letterSpacing: -0.3,
-  },
-
-  // Cashflow
-  cfHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  cfTitleGroup: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  cfIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cfTitleText: {
-    fontSize: 16,
-    fontFamily: "PlusJakartaSans-SemiBold",
-    letterSpacing: -0.2,
-  },
-  cfArrowBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cfNet: { flexDirection: "row", alignItems: "baseline", marginBottom: 18 },
-  cfNetDollars: {
-    fontSize: 32,
-    fontFamily: "PlusJakartaSans-Bold",
-    letterSpacing: -1,
-  },
-  cfNetCents: {
-    fontSize: 28,
-    fontFamily: "PlusJakartaSans-SemiBold",
-    letterSpacing: -0.6,
-  },
-  cfCols: { flexDirection: "row", gap: 14 },
-  cfCol: {
-    flex: 1,
-    borderLeftWidth: 2,
-    paddingLeft: 10,
-    justifyContent: "space-between",
-  },
-  cfAmountLine: {
-    marginBottom: 2,
-  },
-  cfAmount: {
-    fontSize: 17,
-    fontFamily: "PlusJakartaSans-SemiBold",
-    letterSpacing: -0.3,
-  },
-  cfInOutTag: {
-    fontSize: 13,
-    fontFamily: "PlusJakartaSans-Medium",
-  },
-  cfBadge: { flexDirection: "row", alignItems: "center", gap: 3 },
-  cfBadgeText: { fontSize: 11, fontFamily: "PlusJakartaSans-Medium" },
-  cfBottomGroup: {
-    marginTop: 14,
-    gap: 6,
-  },
-  cfPct: { fontSize: 13, fontFamily: "PlusJakartaSans-SemiBold" },
-
-  // Recent transactions
-  recentHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
   },
   viewAllBtn: {
     flexDirection: "row",
@@ -666,4 +1137,12 @@ const styles = StyleSheet.create({
     fontFamily: "PlusJakartaSans-SemiBold",
   },
   txList: { gap: 10 },
+  emptySection: {
+    borderRadius: 24,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+    alignItems: "center",
+  },
 });

@@ -16,20 +16,28 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Calendar,
+  Paperclip,
   Pencil,
   ShieldCheck,
   Trash2,
   X,
 } from "lucide-react-native";
-import { formatTransactionDate } from "@/constants/mock-transactions";
+import { CategoryBadge } from "@/components/transactions/CategoryBadge";
+import { TransactionDetailSheet } from "@/components/transactions/TransactionDetailSheet";
+import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import { PillSwitch } from "@/components/ui/pill-switch";
+import type { AssetHistoryEntry, TransactionRecord } from "@/db/database";
+import {
+  formatTransactionDisplayDate,
+  getCategoryById,
+} from "@/lib/categories";
+import { useFinanceStore } from "@/lib/finance-store";
+import { usePreferences } from "@/lib/preferences";
 import {
   formatMoney,
   getAvailableBalance,
-  useWalletStore,
-  type WalletActivity,
   type WalletAsset,
-} from "@/lib/wallet-store";
+} from "@/lib/wallet-constants";
 import { BrandLogoMark } from "./brand-icons";
 import { WalletCard } from "./wallet-card";
 
@@ -84,10 +92,19 @@ function CardDetailBody({
 }: Omit<CardDetailSheetProps, "visible"> & { asset: WalletAsset }) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
-  const { assets, activities, setPrimaryAsset, deleteAsset } = useWalletStore();
+  const { prefs } = usePreferences();
+  const {
+    assets,
+    customCategories,
+    getAssetHistory,
+    setPrimaryAsset,
+    deleteAsset,
+  } = useFinanceStore();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
+  const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
 
   // Always resolve the freshest copy of the asset from the store
   const liveAsset = useMemo(
@@ -95,12 +112,10 @@ function CardDetailBody({
     [assets, asset],
   );
 
-  const cardActivities = useMemo(() => {
+  const cardHistory = useMemo(() => {
     if (!liveAsset) return [];
-    return activities.filter(
-      (act) => act.assetId === liveAsset.id || act.toAssetId === liveAsset.id,
-    );
-  }, [activities, liveAsset]);
+    return getAssetHistory(liveAsset.id);
+  }, [getAssetHistory, liveAsset]);
 
   const monthlyTotals = useMemo(() => {
     if (!liveAsset) return { inflow: 0, outflow: 0 };
@@ -108,22 +123,24 @@ function CardDetailBody({
     let inflow = 0;
     let outflow = 0;
 
-    for (const act of cardActivities) {
-      if (!isSameMonth(act.date, now)) continue;
-      if (act.kind === "income") {
-        inflow += act.amount;
-      } else if (act.kind === "expense") {
-        outflow += act.amount;
-      } else if (act.kind === "transfer") {
-        if (act.toAssetId === liveAsset.id) {
-          inflow += act.amount;
-        } else if (act.assetId === liveAsset.id) {
-          outflow += act.amount;
+    for (const entry of cardHistory) {
+      if (!isSameMonth(entry.occurredAt, now)) continue;
+      if (entry.kind === "transaction") {
+        if (entry.transaction.type === "income") {
+          inflow += entry.transaction.amount;
+        } else {
+          outflow += entry.transaction.amount;
+        }
+      } else if (entry.kind === "transfer") {
+        if (entry.transfer.toAssetId === liveAsset.id) {
+          inflow += entry.transfer.amount;
+        } else if (entry.transfer.fromAssetId === liveAsset.id) {
+          outflow += entry.transfer.amount;
         }
       }
     }
     return { inflow, outflow };
-  }, [cardActivities, liveAsset]);
+  }, [cardHistory, liveAsset]);
 
   if (!liveAsset) return null;
 
@@ -155,19 +172,82 @@ function CardDetailBody({
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textMuted = isDark ? "#8E8E93" : "#6E6E73";
 
-  const renderActivityRow = (act: WalletActivity, idx: number) => {
-    const isTransfer = act.kind === "transfer";
-    const isInboundTransfer = isTransfer && act.toAssetId === liveAsset.id;
-    const isPositive = act.kind === "income" || isInboundTransfer;
+  const renderHistoryRow = (entry: AssetHistoryEntry, idx: number) => {
+    if (entry.kind === "transfer") {
+      const xfer = entry.transfer;
+      const isInbound = xfer.toAssetId === liveAsset.id;
+      const fromName = xfer.fromAssetId
+        ? (assetNameMap.get(xfer.fromAssetId) ?? "Deleted Account")
+        : "Deleted Account";
+      const toName = xfer.toAssetId
+        ? (assetNameMap.get(xfer.toAssetId) ?? "Deleted Account")
+        : "Deleted Account";
 
-    const subtitle = isTransfer
-      ? isInboundTransfer
-        ? `From ${assetNameMap.get(act.assetId) ?? "Wallet"}`
-        : `To ${assetNameMap.get(act.toAssetId ?? "") ?? "Wallet"}`
-      : act.note || (act.kind === "income" ? "Inflow" : "Expense");
+      return (
+        <React.Fragment key={entry.id}>
+          {idx > 0 && (
+            <View
+              style={{
+                height: StyleSheet.hairlineWidth,
+                backgroundColor: dividerColor,
+              }}
+              className="ml-14"
+            />
+          )}
+          <View className="flex-row items-center justify-between px-4 py-3.5 gap-3">
+            <View className="flex-row items-center gap-3 flex-1">
+              <View
+                style={{ backgroundColor: "rgba(10, 132, 255, 0.14)" }}
+                className="w-9 h-9 rounded-full items-center justify-center"
+              >
+                <ArrowLeftRight size={16} color="#007AFF" />
+              </View>
+
+              <View className="flex-1">
+                <Text
+                  numberOfLines={1}
+                  style={{ color: textPrimary }}
+                  className="text-[14px] font-jakarta-semibold"
+                >
+                  {isInbound ? `From ${fromName}` : `To ${toName}`}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={{ color: textMuted }}
+                  className="text-[12px] font-jakarta mt-0.5"
+                >
+                  {xfer.note ? `${xfer.note} · ` : "Transfer · "}
+                  {formatTransactionDisplayDate(
+                    xfer.occurredAt,
+                    prefs.includeTransactionTime,
+                  )}
+                </Text>
+              </View>
+            </View>
+
+            <Text
+              style={{
+                color: isInbound ? "#34C759" : "#007AFF",
+                fontVariant: ["tabular-nums"],
+              }}
+              className="text-[14px] font-jakarta-bold"
+            >
+              {balancesHidden
+                ? "••••"
+                : `${isInbound ? "+" : "-"}${formatMoney(xfer.amount, liveAsset.currency)}`}
+            </Text>
+          </View>
+        </React.Fragment>
+      );
+    }
+
+    const tx = entry.transaction;
+    const isIncome = tx.type === "income";
+    const category = getCategoryById(tx.categoryId, tx.type, customCategories);
+    const hasAttachments = tx.attachments.length > 0;
 
     return (
-      <React.Fragment key={act.id}>
+      <React.Fragment key={entry.id}>
         {idx > 0 && (
           <View
             style={{
@@ -177,61 +257,59 @@ function CardDetailBody({
             className="ml-14"
           />
         )}
-        <View className="flex-row items-center justify-between px-4 py-3.5 gap-3">
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            setSelectedTx(tx);
+          }}
+          className="flex-row items-center justify-between px-4 py-3.5 gap-3 active:opacity-75"
+        >
           <View className="flex-row items-center gap-3 flex-1">
-            <View
-              style={{
-                backgroundColor: isTransfer
-                  ? "rgba(10, 132, 255, 0.14)"
-                  : isPositive
-                    ? "rgba(48, 209, 88, 0.14)"
-                    : "rgba(255, 69, 58, 0.14)",
-              }}
-              className="w-9 h-9 rounded-full items-center justify-center"
-            >
-              {isTransfer ? (
-                <ArrowLeftRight size={16} color="#007AFF" />
-              ) : isPositive ? (
-                <ArrowDownLeft size={16} color="#34C759" />
-              ) : (
-                <ArrowUpRight size={16} color="#FF3B30" />
-              )}
-            </View>
+            <CategoryBadge category={category} size={36} borderRadius={12} />
 
             <View className="flex-1">
-              <Text
-                numberOfLines={1}
-                style={{ color: textPrimary }}
-                className="text-[14px] font-jakarta-semibold"
-              >
-                {act.title}
-              </Text>
+              <View className="flex-row items-center gap-1.5">
+                <Text
+                  numberOfLines={1}
+                  style={{ color: textPrimary }}
+                  className="text-[14px] font-jakarta-semibold flex-shrink"
+                >
+                  {tx.title}
+                </Text>
+                {hasAttachments && (
+                  <Paperclip size={11} color={textMuted} strokeWidth={2.2} />
+                )}
+              </View>
               <Text
                 numberOfLines={1}
                 style={{ color: textMuted }}
                 className="text-[12px] font-jakarta mt-0.5"
               >
-                {subtitle} · {formatTransactionDate(act.date)}
+                {category.label} ·{" "}
+                {formatTransactionDisplayDate(
+                  tx.occurredAt,
+                  prefs.includeTransactionTime || tx.hasExplicitTime,
+                )}
               </Text>
             </View>
           </View>
 
           <Text
             style={{
-              color: isTransfer
-                ? "#007AFF"
-                : isPositive
-                  ? "#34C759"
-                  : textPrimary,
+              color: isIncome
+                ? "#30D158"
+                : isDark
+                  ? "#FF453A"
+                  : "#FF3B30",
               fontVariant: ["tabular-nums"],
             }}
             className="text-[14px] font-jakarta-bold"
           >
             {balancesHidden
               ? "••••"
-              : `${isPositive ? "+" : "-"}${formatMoney(act.amount, liveAsset.currency)}`}
+              : `${isIncome ? "+" : "-"}${formatMoney(tx.amount, liveAsset.currency)}`}
           </Text>
-        </View>
+        </Pressable>
       </React.Fragment>
     );
   };
@@ -584,8 +662,10 @@ function CardDetailBody({
                 style={{ color: textMuted }}
                 className="text-[12px] font-jakarta leading-[17px]"
               >
-                This deletes the card and its local card activity from this
-                device.
+                This deletes the card and its linked transactions from this
+                device. Transfers with other accounts remain visible on those
+                surviving accounts (shown as “From Deleted Account” or “To
+                Deleted Account”).
               </Text>
               <View className="flex-row gap-2.5">
                 <Pressable
@@ -605,7 +685,7 @@ function CardDetailBody({
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={handleDeleteConfirm}
+                  onPress={() => void handleDeleteConfirm()}
                   disabled={deleting}
                   className="flex-1 h-10 rounded-xl bg-[#FF3B30] items-center justify-center"
                 >
@@ -631,8 +711,8 @@ function CardDetailBody({
               style={{ color: textMuted }}
               className="text-[12px] font-jakarta-medium"
             >
-              {cardActivities.length}{" "}
-              {cardActivities.length === 1 ? "entry" : "entries"}
+              {cardHistory.length}{" "}
+              {cardHistory.length === 1 ? "entry" : "entries"}
             </Text>
           </View>
 
@@ -644,7 +724,7 @@ function CardDetailBody({
             }}
             className="rounded-2xl overflow-hidden"
           >
-            {cardActivities.length === 0 ? (
+            {cardHistory.length === 0 ? (
               <View className="py-8 px-5 items-center justify-center">
                 <Text
                   style={{ color: textPrimary }}
@@ -656,16 +736,32 @@ function CardDetailBody({
                   style={{ color: textMuted }}
                   className="text-[12px] font-jakarta text-center mt-1"
                 >
-                  Internal transfers and expenses linked to this card will
+                  Expenses, income, and transfers linked to this card will
                   appear here.
                 </Text>
               </View>
             ) : (
-              cardActivities.map((act, idx) => renderActivityRow(act, idx))
+              cardHistory.map((entry, idx) => renderHistoryRow(entry, idx))
             )}
           </View>
         </View>
       </ScrollView>
+
+      <TransactionDetailSheet
+        visible={Boolean(selectedTx)}
+        transaction={selectedTx}
+        onClose={() => setSelectedTx(null)}
+        onEdit={(tx) => {
+          setSelectedTx(null);
+          setEditingTx(tx);
+        }}
+      />
+
+      <TransactionFormSheet
+        visible={Boolean(editingTx)}
+        editingTransaction={editingTx}
+        onClose={() => setEditingTx(null)}
+      />
     </View>
   );
 }

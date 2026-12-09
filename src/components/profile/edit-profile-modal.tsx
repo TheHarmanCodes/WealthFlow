@@ -46,20 +46,12 @@ import Animated, {
 import { PillSwitch } from "@/components/ui/pill-switch";
 import { ToastAlert } from "@/components/ui/toast-alert";
 import { getClerkErrorMessage } from "@/lib/clerk-error";
+import { useFinanceStore } from "@/lib/finance-store";
 
 interface EditProfileModalProps {
   visible: boolean;
   onClose: () => void;
   initialSection?: "profile" | "password";
-}
-
-interface WealthFlowUnsafeMetadata {
-  bio?: string;
-  location?: string;
-  monthlyGoal?: string;
-  profileVisibility?: "private" | "shared";
-  showActivityInsights?: boolean;
-  maskBalancesOnLaunch?: boolean;
 }
 
 interface SessionPreview {
@@ -176,8 +168,138 @@ export function EditProfileModal({
   onClose,
   initialSection = "profile",
 }: EditProfileModalProps) {
+  const isDark = useColorScheme() === "dark";
+  const { user, isLoaded } = useUser();
+  const { hydrated, loadError, retryHydration, profileSettings } =
+    useFinanceStore();
+
   if (!visible) return null;
-  return <EditProfileBody onClose={onClose} initialSection={initialSection} />;
+
+  if (loadError && !hydrated) {
+    return (
+      <Modal
+        visible
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={onClose}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: isDark ? "rgba(0,0,0,0.78)" : "rgba(0,0,0,0.45)",
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 24,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 360,
+              backgroundColor: isDark ? "#1C1C1E" : "#FFFFFF",
+              borderColor: isDark
+                ? "rgba(255,255,255,0.10)"
+                : "rgba(0,0,0,0.08)",
+              borderWidth: 1,
+            }}
+            className="rounded-3xl p-5 gap-4"
+          >
+            <View className="flex-row items-center gap-3">
+              <View className="w-10 h-10 rounded-full bg-[#FF3B30]/15 items-center justify-center">
+                <AlertCircle size={20} color="#FF3B30" />
+              </View>
+              <View className="flex-1">
+                <Text
+                  style={{ color: isDark ? "#FFFFFF" : "#000000" }}
+                  className="text-[16px] font-jakarta-bold"
+                >
+                  Couldn&apos;t Load Profile Settings
+                </Text>
+                <Text
+                  style={{ color: isDark ? "#98989D" : "#6B7280" }}
+                  className="text-[13px] font-jakarta mt-0.5 leading-[18px]"
+                >
+                  {loadError}
+                </Text>
+              </View>
+            </View>
+
+            <View className="flex-row gap-2.5 pt-1">
+              <Pressable
+                onPress={onClose}
+                style={{
+                  backgroundColor: isDark
+                    ? "rgba(255,255,255,0.08)"
+                    : "#F2F2F7",
+                }}
+                className="flex-1 h-11 rounded-xl items-center justify-center active:opacity-75"
+              >
+                <Text
+                  style={{ color: isDark ? "#FFFFFF" : "#000000" }}
+                  className="text-[14px] font-jakarta-semibold"
+                >
+                  Close
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={retryHydration}
+                className="flex-1 h-11 rounded-xl bg-[#007AFF] items-center justify-center active:opacity-80"
+              >
+                <Text className="text-[14px] font-jakarta-bold text-white">
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+
+  const isReady =
+    isLoaded &&
+    Boolean(user?.id) &&
+    hydrated &&
+    profileSettings.userId === user?.id;
+
+  if (!isReady) {
+    return (
+      <Modal
+        visible
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={onClose}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: isDark ? "rgba(0,0,0,0.75)" : "rgba(255,255,255,0.85)",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+          }}
+        >
+          <ActivityIndicator size="large" color="#007AFF" />
+          <Text
+            style={{ color: isDark ? "#98989D" : "#6B7280" }}
+            className="text-[14px] font-jakarta-medium"
+          >
+            Loading profile settings...
+          </Text>
+        </View>
+      </Modal>
+    );
+  }
+
+  return (
+    <EditProfileBody
+      key={user!.id}
+      onClose={onClose}
+      initialSection={initialSection}
+    />
+  );
 }
 
 function EditProfileBody({
@@ -188,8 +310,7 @@ function EditProfileBody({
   const isDark = useColorScheme() === "dark";
   const { user } = useUser();
   const { session } = useSession();
-
-  const meta = (user?.unsafeMetadata ?? {}) as WealthFlowUnsafeMetadata;
+  const { profileSettings, updateProfileSettings } = useFinanceStore();
 
   // Slide-up over-screen animation
   const translateY = useSharedValue(760);
@@ -237,17 +358,26 @@ function EditProfileBody({
   const [usernameTakenError, setUsernameTakenError] = useState<string | null>(
     null,
   );
-  const [bio, setBio] = useState(meta.bio ?? "");
-  const [location, setLocation] = useState(meta.location ?? "");
-  const [monthlyGoal, setMonthlyGoal] = useState(meta.monthlyGoal ?? "");
+  const [bio, setBio] = useState(profileSettings.bio);
+  const [location, setLocation] = useState(profileSettings.location);
+  const [monthlyGoal, setMonthlyGoal] = useState(profileSettings.monthlyGoal);
   const [visibility, setVisibility] = useState<"private" | "shared">(
-    meta.profileVisibility === "shared" ? "shared" : "private",
+    profileSettings.profileVisibility,
+  );
+  const [showEmailHandle, setShowEmailHandle] = useState(
+    profileSettings.showEmailHandle,
+  );
+  const [showBioLocation, setShowBioLocation] = useState(
+    profileSettings.showBioLocation,
+  );
+  const [showMemberBadge, setShowMemberBadge] = useState(
+    profileSettings.showMemberBadge,
   );
   const [showActivityInsights, setShowActivityInsights] = useState(
-    meta.showActivityInsights ?? true,
+    profileSettings.showActivityInsights,
   );
   const [maskBalancesOnLaunch, setMaskBalancesOnLaunch] = useState(
-    meta.maskBalancesOnLaunch ?? false,
+    profileSettings.maskBalancesOnLaunch,
   );
 
   // ── Photo Upload State ─────────────────────────────────────────────────────
@@ -464,21 +594,22 @@ function EditProfileBody({
 
       if (Object.keys(updatePayload).length > 0) {
         await user.update(updatePayload);
+        await user.reload();
       }
 
-      await user.updateMetadata({
-        unsafeMetadata: {
-          ...user.unsafeMetadata,
-          bio: bio.trim() || null,
-          location: location.trim() || null,
-          monthlyGoal: monthlyGoal.trim() || null,
-          profileVisibility: visibility,
-          showActivityInsights,
-          maskBalancesOnLaunch,
-        },
+      // Persist device-local profile customization & privacy settings in user-scoped SQLite
+      await updateProfileSettings({
+        profileVisibility: visibility,
+        bio: bio.trim(),
+        location: location.trim(),
+        monthlyGoal: monthlyGoal.trim(),
+        showEmailHandle,
+        showBioLocation,
+        showMemberBadge,
+        showActivityInsights,
+        maskBalancesOnLaunch,
       });
 
-      await user.reload();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {},
       );
@@ -1135,42 +1266,106 @@ function EditProfileBody({
             <Text style={[styles.sectionHeader, { color: textMuted }]}>
               SHOW ON PROFILE
             </Text>
-            <View>
-              <View style={styles.toggleRow}>
-                <Text style={[styles.rowTitle, { color: textPrimary }]}>
-                  Activity & Spending Insights
+            <View className="gap-4">
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Email &amp; Username Handle
+                  </Text>
+                  <PillSwitch
+                    value={showEmailHandle}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowEmailHandle(v);
+                    }}
+                    accessibilityLabel="Toggle email and username handle on profile"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Display your handle or masked email beneath your name on the
+                  Profile screen.
                 </Text>
-                <PillSwitch
-                  value={showActivityInsights}
-                  onValueChange={(v) => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setShowActivityInsights(v);
-                  }}
-                  accessibilityLabel="Toggle activity and spending insights"
-                />
               </View>
-              <Text style={[styles.toggleCaption, { color: textMuted }]}>
-                Display monthly savings streaks and category highlights on your
-                WealthFlow profile summary.
-              </Text>
 
-              <View style={[styles.toggleRow, { marginTop: 14 }]}>
-                <Text style={[styles.rowTitle, { color: textPrimary }]}>
-                  Mask Balances on Launch
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Bio, Location &amp; Goal
+                  </Text>
+                  <PillSwitch
+                    value={showBioLocation}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowBioLocation(v);
+                    }}
+                    accessibilityLabel="Toggle bio and location on profile"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Show your bio, city, and monthly savings goal when Shared
+                  Insights is enabled.
                 </Text>
-                <PillSwitch
-                  value={maskBalancesOnLaunch}
-                  onValueChange={(v) => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setMaskBalancesOnLaunch(v);
-                  }}
-                  accessibilityLabel="Toggle mask balances on launch"
-                />
               </View>
-              <Text style={[styles.toggleCaption, { color: textMuted }]}>
-                Keep net worth hidden until you tap the eye icon on your
-                dashboard.
-              </Text>
+
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Member Badge
+                  </Text>
+                  <PillSwitch
+                    value={showMemberBadge}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowMemberBadge(v);
+                    }}
+                    accessibilityLabel="Toggle member badge on profile"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Display your WealthFlow membership status pill on your profile
+                  header.
+                </Text>
+              </View>
+
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Activity &amp; Spending Insights
+                  </Text>
+                  <PillSwitch
+                    value={showActivityInsights}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowActivityInsights(v);
+                    }}
+                    accessibilityLabel="Toggle activity and spending insights"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Display monthly spending totals and transaction highlights on
+                  your WealthFlow profile.
+                </Text>
+              </View>
+
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Mask Balances on Launch
+                  </Text>
+                  <PillSwitch
+                    value={maskBalancesOnLaunch}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setMaskBalancesOnLaunch(v);
+                    }}
+                    accessibilityLabel="Toggle mask balances on launch"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Keep net worth hidden until you tap the eye icon on your
+                  dashboard.
+                </Text>
+              </View>
             </View>
 
             {/* ── Password & Security (Clerk updatePassword) ────────────── */}

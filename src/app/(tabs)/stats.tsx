@@ -1,16 +1,35 @@
-import React from "react";
-import { StyleSheet, Text, View, useColorScheme } from "react-native";
-import { TabScreenWrapper } from "@/components/navigation/tab-screen-wrapper";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import React, { useMemo, useRef, useState } from "react";
+import { Platform, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ShoppingBag,
-  Utensils,
+  Briefcase,
+  Calendar,
   Car,
-  Home,
+  Download,
   Film,
   HeartPulse,
-  Briefcase,
+  Home,
+  ShoppingBag,
+  Utensils,
   Zap,
 } from "lucide-react-native";
+import {
+  DateRangeDropdown,
+  formatDateRangeLabel,
+  startOfDay,
+  type DateRange,
+} from "@/components/navigation/date-range-dropdown";
+import {
+  HEADER_TOP_MARGIN,
+  type HeaderMenuItem,
+} from "@/components/navigation/dynamic-screen-header";
+import { TabScreenWrapper } from "@/components/navigation/tab-screen-wrapper";
+import { renderHtmlToScopedPdf } from "@/lib/backup-codes-pdf";
+import { getCategoryById } from "@/lib/categories";
+import { useFinanceStore } from "@/lib/finance-store";
+import { formatMoney } from "@/lib/wallet-constants";
 
 const categories = [
   { name: "Housing & Rent", amount: "$1,850.00", percentage: "38%", icon: Home, color: "#007AFF" },
@@ -23,11 +42,158 @@ const categories = [
   { name: "Utilities & Bills", amount: "$210.00", percentage: "4%", icon: Zap, color: "#FFCC00" },
 ];
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 export default function StatsScreen() {
   const isDark = useColorScheme() === "dark";
+  const insets = useSafeAreaInsets();
+  const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
+  const blurTargetRef = useRef<View | null>(null);
+
+  const { transactions, customCategories, displayCurrency } = useFinanceStore();
+
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [dateRange, setDateRange] = useState<DateRange>(() => {
+    const today = startOfDay(new Date());
+    return {
+      start: new Date(today.getFullYear(), today.getMonth(), 1),
+      end: today,
+      isAllTime: false,
+    };
+  });
+
+  const handleExportStatement = async () => {
+    const startMs = startOfDay(dateRange.start).getTime();
+    const endMs = startOfDay(dateRange.end).getTime() + 86_399_999;
+    const scoped = dateRange.isAllTime
+      ? transactions
+      : transactions.filter((tx) => {
+          const ms = new Date(tx.occurredAt).getTime();
+          return ms >= startMs && ms <= endMs;
+        });
+
+    const periodLabel = formatDateRangeLabel(dateRange);
+    const totalSpent = scoped
+      .filter((t) => t.type === "expense")
+      .reduce((s, t) => s + t.amount, 0);
+    const totalIncome = scoped
+      .filter((t) => t.type === "income")
+      .reduce((s, t) => s + t.amount, 0);
+
+    const rowsHtml = scoped
+      .map((tx) => {
+        const cat = getCategoryById(tx.categoryId, tx.type, customCategories);
+        const dateStr = new Date(tx.occurredAt).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+        const sign = tx.type === "income" ? "+" : "-";
+        return `<tr>
+          <td>${escapeHtml(dateStr)}</td>
+          <td>${escapeHtml(tx.title)}</td>
+          <td>${escapeHtml(cat.label)}</td>
+          <td style="text-align:right;font-weight:600;color:${tx.type === "income" ? "#16A34A" : "#DC2626"};">${sign}${escapeHtml(formatMoney(tx.amount, displayCurrency))}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 32px; color: #111827; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    .sub { color: #6E6E73; font-size: 13px; margin-bottom: 20px; }
+    .summary { display: flex; gap: 24px; margin-bottom: 24px; }
+    .card { background: #F2F2F7; padding: 12px 16px; border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #E5E7EB; text-align: left; font-size: 13px; }
+    th { color: #6E6E73; font-size: 11px; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <h1>WealthFlow Statement</h1>
+  <div class="sub">Period: ${escapeHtml(periodLabel)} · ${scoped.length} transactions</div>
+  <div class="summary">
+    <div class="card"><strong>Total Spent:</strong> ${escapeHtml(formatMoney(totalSpent, displayCurrency))}</div>
+    <div class="card"><strong>Total Income:</strong> ${escapeHtml(formatMoney(totalIncome, displayCurrency))}</div>
+  </div>
+  ${
+    rowsHtml
+      ? `<table><thead><tr><th>Date</th><th>Title</th><th>Category</th><th style="text-align:right;">Amount</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
+      : `<p>No transactions recorded in this period.</p>`
+  }
+</body>
+</html>`;
+
+    try {
+      if (Platform.OS === "web") {
+        await Print.printAsync({ html });
+        return;
+      }
+      const pdfUri = await renderHtmlToScopedPdf(
+        html,
+        `wealthflow-statement-${Date.now()}.pdf`,
+      );
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(pdfUri, {
+          mimeType: "application/pdf",
+          UTI: "com.adobe.pdf",
+          dialogTitle: "Export WealthFlow Statement",
+        });
+      } else {
+        await Print.printAsync({ html });
+      }
+    } catch {
+      // Ignore user cancel
+    }
+  };
+
+  const iconColor = isDark ? "#FFFFFF" : "#000000";
+  const statsMenuItems: HeaderMenuItem[] = useMemo(
+    () => [
+      {
+        id: "date-range",
+        label: "Date Range Filter",
+        icon: <Calendar size={15} color={iconColor} strokeWidth={2} />,
+        onPress: () => setCalendarOpen(true),
+      },
+      {
+        id: "export",
+        label: "Export Statement",
+        icon: <Download size={15} color={iconColor} strokeWidth={2} />,
+        onPress: () => void handleExportStatement(),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [iconColor, dateRange, transactions, customCategories, displayCurrency],
+  );
 
   return (
-    <TabScreenWrapper title="Stats">
+    <TabScreenWrapper
+      title="Stats"
+      blurTargetRefOverride={blurTargetRef}
+      menuItems={statsMenuItems}
+      overlay={
+        <DateRangeDropdown
+          visible={calendarOpen}
+          value={dateRange}
+          blurTarget={blurTargetRef}
+          topOffset={headerTop + 62}
+          onApply={setDateRange}
+          onClose={() => setCalendarOpen(false)}
+        />
+      }
+    >
       {/* Monthly Summary Card */}
       <View
         style={[

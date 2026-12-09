@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
   Keyboard,
@@ -28,7 +28,7 @@ import { TypingIndicator } from "@/components/ai/typing-indicator";
 import {
   DynamicScreenHeader,
   HEADER_TOP_MARGIN,
-  type HeaderExtraMenuOption,
+  type HeaderMenuItem,
 } from "@/components/navigation/dynamic-screen-header";
 import { useTabBlurTarget } from "@/components/navigation/tab-blur-target-context";
 import {
@@ -44,6 +44,7 @@ import {
   resetDemoChatMessages,
   saveChatMessages,
 } from "@/lib/ai-chat-storage";
+import { ENABLE_STATIC_AI_DEMO } from "@/lib/ai-demo-messages";
 
 const TYPING_DELAY_MS = 700;
 
@@ -257,13 +258,37 @@ export default function AIScreen() {
     Haptics.selectionAsync().catch(() => {});
   }, []);
 
-  const headerExtraOptions: HeaderExtraMenuOption[] = useMemo(
-    () => [
-      { id: "reset-demo", label: "Restore Demo Chat", Icon: RotateCcw },
-      { id: "clear-chat", label: "Clear Chat", Icon: Trash2 },
-    ],
-    [],
-  );
+  const aiMenuItems: HeaderMenuItem[] = [
+    {
+      id: "clear-chat",
+      label: "Clear Chat",
+      icon: (
+        <Trash2
+          size={15}
+          color={isDark ? "#FF453A" : "#FF3B30"}
+          strokeWidth={2}
+        />
+      ),
+      destructive: true,
+      onPress: () => void handleClearChat(),
+    },
+    ...(ENABLE_STATIC_AI_DEMO
+      ? [
+          {
+            id: "reset-demo",
+            label: "Restore Demo Chat",
+            icon: (
+              <RotateCcw
+                size={15}
+                color={isDark ? "#FFFFFF" : "#000000"}
+                strokeWidth={2}
+              />
+            ),
+            onPress: () => void handleResetDemo(),
+          },
+        ]
+      : []),
+  ];
 
   const composerBottomPadding = keyboardVisible ? 10 : insets.bottom + 84;
 
@@ -392,14 +417,7 @@ export default function AIScreen() {
       <DynamicScreenHeader
         blurTarget={blurTargetRef}
         topOffset={headerTop}
-        extraMenuOptions={headerExtraOptions}
-        onSelectExtraOption={(id) => {
-          if (id === "reset-demo") {
-            void handleResetDemo();
-          } else if (id === "clear-chat") {
-            void handleClearChat();
-          }
-        }}
+        menuItems={aiMenuItems}
       />
 
       {/* Floating Confirmation Toast */}

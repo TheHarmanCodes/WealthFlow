@@ -1,15 +1,24 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useColorScheme,
+} from "react-native";
 import { useUser } from "@clerk/expo";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
+  AlertCircle,
   ArrowLeftRight,
   CreditCard,
   Eye,
   EyeOff,
   Plus,
+  RotateCcw,
   Wallet as WalletIcon,
 } from "lucide-react-native";
 import { TabScreenWrapper } from "@/components/navigation/tab-screen-wrapper";
@@ -29,11 +38,12 @@ import {
 
 export default function WalletScreen() {
   const isDark = useColorScheme() === "dark";
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const { prefs } = usePreferences();
   const {
     assets,
     hydrated,
+    loadError,
     balancesHidden,
     primaryAsset,
     bankTotal,
@@ -43,6 +53,7 @@ export default function WalletScreen() {
     totalCreditDue,
     displayCurrency,
     toggleBalancesHidden,
+    retryHydration,
   } = useWalletStore();
 
   const [activeAssetId, setActiveAssetId] = useState<string | null>(null);
@@ -106,9 +117,68 @@ export default function WalletScreen() {
   const activeBarSegments = breakdownSegments.filter((seg) => seg.amount > 0);
   const canTransfer = assets.length >= 2;
 
+  if (isLoaded && user?.id && loadError) {
+    return (
+      <TabScreenWrapper
+        title="Wallet"
+        lightBackgroundColor="#F2F2F7"
+        menuItems={[]}
+      >
+        <View className="bg-white dark:bg-[#1C1C1E] rounded-3xl p-7 border border-black/[0.04] dark:border-white/[0.08] items-center gap-4 mt-4">
+          <View className="w-16 h-16 rounded-full bg-[#FF3B30]/12 items-center justify-center">
+            <AlertCircle size={28} color="#FF3B30" strokeWidth={1.9} />
+          </View>
+          <View className="items-center gap-1.5">
+            <Text className="text-[19px] font-jakarta-bold tracking-[-0.3px] text-black dark:text-white text-center">
+              Unable to Load Wallet
+            </Text>
+            <Text className="text-[14px] font-jakarta text-[#6E6E73] dark:text-[#8E8E93] text-center leading-[20px] max-w-[280px]">
+              {loadError}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              retryHydration();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading wallet"
+            className="flex-row items-center gap-2 px-5 h-11 rounded-full bg-[#007AFF] active:opacity-85 mt-1"
+          >
+            <RotateCcw size={15} color="#FFFFFF" strokeWidth={2.4} />
+            <Text className="text-[14px] font-jakarta-bold text-white">
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      </TabScreenWrapper>
+    );
+  }
+
+  if (!isLoaded || !user?.id || !hydrated) {
+    return (
+      <TabScreenWrapper
+        title="Wallet"
+        lightBackgroundColor="#F2F2F7"
+        menuItems={[]}
+      >
+        <View className="py-24 items-center justify-center gap-3">
+          <ActivityIndicator size="large" color="#007AFF" />
+          <Text className="text-[14px] font-jakarta-medium text-[#6E6E73] dark:text-[#8E8E93]">
+            Loading your wallet...
+          </Text>
+        </View>
+      </TabScreenWrapper>
+    );
+  }
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <TabScreenWrapper title="Wallet" lightBackgroundColor="#F2F2F7">
+      <TabScreenWrapper
+        title="Wallet"
+        lightBackgroundColor="#F2F2F7"
+        menuItems={[]}
+      >
         <View className="gap-5">
           {/* ── 1. Apple Card–Inspired Net Balance Hero Widget ────────────── */}
           <View className="bg-[#F5F5F7] dark:bg-[#18181A] rounded-[28px] overflow-hidden p-5 border border-black/[0.08] dark:border-white/[0.14] gap-4">
@@ -274,7 +344,7 @@ export default function WalletScreen() {
           </View>
 
           {/* ── 3. Cards & Assets Section ─────────────────────────────────── */}
-          {hydrated && assets.length === 0 ? (
+          {hydrated && !loadError && assets.length === 0 ? (
             <View className="bg-white dark:bg-[#1C1C1E] rounded-3xl p-7 border border-black/[0.04] dark:border-white/[0.08] items-center gap-4">
               <View className="w-16 h-16 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] items-center justify-center">
                 <WalletIcon size={28} color="#007AFF" strokeWidth={1.8} />

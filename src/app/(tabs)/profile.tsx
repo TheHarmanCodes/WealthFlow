@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
@@ -18,12 +18,17 @@ import {
   Fingerprint,
   HelpCircle,
   KeyRound,
+  Lock,
   LogOut,
   Mail,
+  MapPin,
   Palette,
+  Pencil,
   ScanFace,
   ShieldCheck,
   Sparkles,
+  Target,
+  TrendingUp,
   User,
 } from "lucide-react-native";
 import { TabScreenWrapper } from "@/components/navigation/tab-screen-wrapper";
@@ -49,13 +54,18 @@ import {
   clearBiometricGraceWindow,
   usePreferences,
 } from "@/lib/preferences";
+import { useFinanceStore } from "@/lib/finance-store";
+import { formatMoney } from "@/lib/wallet-constants";
 
-interface ProfileUnsafeMetadata {
-  bio?: string;
-  location?: string;
-  monthlyGoal?: string;
-  profileVisibility?: "private" | "shared";
+function maskEmailAddress(email: string): string {
+  const atIndex = email.indexOf("@");
+  if (atIndex <= 0) return "•••@•••";
+  const local = email.slice(0, atIndex);
+  const domain = email.slice(atIndex);
+  const visible = local.slice(0, 1);
+  return `${visible}***${domain}`;
 }
+
 
 export default function ProfileScreen() {
   const isDark = useColorScheme() === "dark";
@@ -63,6 +73,13 @@ export default function ProfileScreen() {
   const { signOut } = useClerk();
   const router = useRouter();
   const { prefs, hydrated, update } = usePreferences();
+  const {
+    profileSettings,
+    transactions,
+    assets,
+    displayCurrency,
+    totalLiquidBalance,
+  } = useFinanceStore();
 
   const [bioCaps, setBioCaps] = useState<BiometricCapabilities>({
     hasHardware: false,
@@ -244,8 +261,34 @@ export default function ProfileScreen() {
   const userName = user?.fullName ?? user?.firstName ?? "WealthFlow Member";
   const usernameHandle = user?.username ? `@${user.username}` : userEmail;
   const avatarUrl = user?.hasImage ? user.imageUrl : null;
-  const meta = (user?.unsafeMetadata ?? {}) as ProfileUnsafeMetadata;
   const connectedCount = user?.verifiedExternalAccounts?.length ?? 0;
+
+  const isPrivateVault = profileSettings.profileVisibility !== "shared";
+  const maskedEmail = maskEmailAddress(userEmail);
+  const displayedSubline = isPrivateVault ? maskedEmail : usernameHandle;
+
+  const monthlyStats = useMemo(() => {
+    const now = new Date();
+    let spent = 0;
+    let income = 0;
+    let count = 0;
+    for (const tx of transactions) {
+      const d = new Date(tx.occurredAt);
+      if (
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth()
+      ) {
+        count += 1;
+        if (tx.type === "expense") spent += tx.amount;
+        else income += tx.amount;
+      }
+    }
+    return {
+      spent: Math.round(spent * 100) / 100,
+      income: Math.round(income * 100) / 100,
+      count,
+    };
+  }, [transactions]);
 
   const activeCurrency = getCurrencyByCode(prefs.currencyCode);
 
@@ -274,7 +317,14 @@ export default function ProfileScreen() {
       title="Profile"
       hideTitle
       onBackPress={() => router.navigate("/(tabs)")}
-      menuOptionIds={["preferences"]}
+      menuItems={[
+        {
+          id: "edit-profile",
+          label: "Edit Profile",
+          icon: <Pencil size={15} color={iconTint} strokeWidth={2} />,
+          onPress: () => openEditProfile("profile"),
+        },
+      ]}
     >
       {/* Clean Cardless Profile Hero matching reference */}
       <View className="items-center pt-9 pb-7">
@@ -304,12 +354,73 @@ export default function ProfileScreen() {
           {userName}
         </Text>
 
-        <Text
-          numberOfLines={1}
-          className="text-[15px] font-jakarta-regular text-[#8E8E93] mt-0.5 text-center"
-        >
-          {usernameHandle}
-        </Text>
+        {profileSettings.showEmailHandle && (
+          <Text
+            numberOfLines={1}
+            className="text-[15px] font-jakarta-regular text-[#8E8E93] mt-0.5 text-center"
+          >
+            {displayedSubline}
+          </Text>
+        )}
+
+        {/* Privacy Lock Indicator & Member Badge */}
+        <View className="flex-row items-center justify-center flex-wrap gap-2 mt-2.5">
+          {isPrivateVault && (
+            <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-black/[0.06] dark:bg-white/[0.10]">
+              <Lock size={11} color="#8E8E93" strokeWidth={2.3} />
+              <Text className="text-[11px] font-jakarta-semibold text-[#6E6E73] dark:text-[#AEAEB2]">
+                Private Vault
+              </Text>
+            </View>
+          )}
+
+          {profileSettings.showMemberBadge && (
+            <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-[#007AFF]/12">
+              <Sparkles size={11} color="#007AFF" strokeWidth={2.2} />
+              <Text className="text-[11px] font-jakarta-semibold text-[#007AFF]">
+                WealthFlow Member
+                {!isPrivateVault && connectedCount > 0
+                  ? ` · ${connectedCount} linked`
+                  : ""}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Bio, Location & Monthly Goal (hidden in Private Vault or when Show Bio & Location is off) */}
+        {!isPrivateVault &&
+          profileSettings.showBioLocation &&
+          (profileSettings.bio ||
+            profileSettings.location ||
+            profileSettings.monthlyGoal) && (
+            <View className="items-center gap-1.5 mt-3 px-4">
+              {profileSettings.bio ? (
+                <Text className="text-[13px] font-jakarta-regular text-[#6E6E73] dark:text-[#AEAEB2] text-center leading-[18px]">
+                  {profileSettings.bio}
+                </Text>
+              ) : null}
+              {(profileSettings.location || profileSettings.monthlyGoal) && (
+                <View className="flex-row items-center justify-center flex-wrap gap-3 mt-0.5">
+                  {profileSettings.location ? (
+                    <View className="flex-row items-center gap-1">
+                      <MapPin size={12} color="#8E8E93" />
+                      <Text className="text-[12px] font-jakarta-medium text-[#8E8E93]">
+                        {profileSettings.location}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {profileSettings.monthlyGoal ? (
+                    <View className="flex-row items-center gap-1">
+                      <Target size={12} color="#30D158" />
+                      <Text className="text-[12px] font-jakarta-semibold text-[#30D158]">
+                        Goal {profileSettings.monthlyGoal}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              )}
+            </View>
+          )}
 
         <Pressable
           onPress={() => openEditProfile("profile")}
@@ -321,6 +432,84 @@ export default function ProfileScreen() {
           <Text className="text-[15px] font-jakarta-bold text-white">Edit</Text>
         </Pressable>
       </View>
+
+      {/* Activity & Spending Insights Card (gated by Show on Profile toggle & Private Vault masking) */}
+      {profileSettings.showActivityInsights && (
+        <View className="mb-5">
+          <Text className="text-[13px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-2 pl-1">
+            Activity &amp; Spending Insights
+          </Text>
+
+          <View className="rounded-[18px] border p-4 bg-white dark:bg-[#1C1C1E] border-[#F1F5F9] dark:border-white/[0.08] gap-3">
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-2">
+                <View className="w-8 h-8 rounded-xl bg-[#007AFF]/12 items-center justify-center">
+                  <TrendingUp size={16} color="#007AFF" />
+                </View>
+                <Text className="text-[15px] font-jakarta-bold text-black dark:text-white">
+                  This Month Overview
+                </Text>
+              </View>
+              {isPrivateVault && (
+                <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-black/[0.05] dark:bg-white/[0.08]">
+                  <Lock size={10} color="#8E8E93" />
+                  <Text className="text-[10px] font-jakarta-semibold text-[#8E8E93]">
+                    Masked
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View className="flex-row gap-3">
+              <View className="flex-1 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3">
+                <Text className="text-[11px] font-jakarta-medium text-[#6E6E73] dark:text-[#8E8E93]">
+                  Spent
+                </Text>
+                <Text
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="text-[16px] font-jakarta-bold text-black dark:text-white mt-0.5"
+                >
+                  {isPrivateVault
+                    ? "••••••"
+                    : formatMoney(monthlyStats.spent, displayCurrency)}
+                </Text>
+              </View>
+
+              <View className="flex-1 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3">
+                <Text className="text-[11px] font-jakarta-medium text-[#6E6E73] dark:text-[#8E8E93]">
+                  Accounts &amp; Logs
+                </Text>
+                <Text
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="text-[16px] font-jakarta-bold text-black dark:text-white mt-0.5"
+                >
+                  {isPrivateVault
+                    ? `${assets.length} cards`
+                    : `${assets.length} cards · ${monthlyStats.count} tx`}
+                </Text>
+              </View>
+
+              <View className="flex-1 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3">
+                <Text className="text-[11px] font-jakarta-medium text-[#6E6E73] dark:text-[#8E8E93]">
+                  Net Balance
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="text-[16px] font-jakarta-bold text-[#30D158] mt-0.5"
+                >
+                  {isPrivateVault
+                    ? "••••••"
+                    : formatMoney(totalLiquidBalance, displayCurrency, {
+                        compact: true,
+                      })}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      )}
 
       {/* Account Details & Connected Providers */}
       <View className="mb-5">
@@ -343,10 +532,13 @@ export default function ProfileScreen() {
                 Emails & Personal Info
               </Text>
               <Text className="text-[11px] font-jakarta-regular text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-                {user?.emailAddresses.length ?? 1} email ·{" "}
-                {connectedCount > 0
-                  ? `${connectedCount} connected account${connectedCount > 1 ? "s" : ""}`
-                  : "Manage name, handle & photo"}
+                {isPrivateVault
+                  ? `${maskedEmail} · ${user?.emailAddresses.length ?? 1} email`
+                  : `${user?.emailAddresses.length ?? 1} email · ${
+                      connectedCount > 0
+                        ? `${connectedCount} connected account${connectedCount > 1 ? "s" : ""}`
+                        : "Manage name, handle & photo"
+                    }`}
               </Text>
             </View>
 
@@ -369,9 +561,7 @@ export default function ProfileScreen() {
             </Text>
 
             <Text className="text-[13px] font-jakarta-medium text-[#6B7280] dark:text-[#9CA3AF] mr-1.5">
-              {meta.profileVisibility === "shared"
-                ? "Shared Insights"
-                : "Private Vault"}
+              {isPrivateVault ? "Private Vault" : "Shared Insights"}
             </Text>
 
             <ChevronRight size={16} color="#8E8E93" />

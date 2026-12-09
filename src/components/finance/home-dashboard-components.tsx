@@ -5,30 +5,47 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { CategoryIconBadge } from "@/components/ui/badge";
+import { Paperclip } from "lucide-react-native";
+import { CategoryBadge } from "@/components/transactions/CategoryBadge";
+import type { TransactionRecord } from "@/db/database";
 import {
-  formatCurrency,
-  formatTransactionDate,
-  type MockTransaction,
-} from "@/constants/mock-transactions";
+  getCategoryById,
+  type CustomCategoryRecord,
+} from "@/lib/categories";
+import { formatSmartTransactionDate } from "@/lib/format-date";
+import { formatMoney } from "@/lib/wallet-constants";
 
 // ── Mini Bar Chart ─────────────────────────────────────────────────────────────
-const BAR_DATA = [42, 65, 50, 78, 55, 90, 68]; // mock weekly heights %
+const EMPTY_BARS = [16, 16, 16, 16, 16, 16, 16];
 
-/** Compact weekly spark-bar chart for the Balance card. */
-export function MiniBarChart({ isDark }: { isDark: boolean }) {
-  const barColor = isDark ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.65)";
+/** Compact 7-day spark-bar chart for the Balance card driven by real transaction activity. */
+export function MiniBarChart({
+  isDark,
+  bars,
+}: {
+  isDark: boolean;
+  bars?: number[];
+}) {
+  const data = bars && bars.length === 7 ? bars : EMPTY_BARS;
+  const hasActivity = data.some((h) => h > 16);
+  const barColor = isDark ? "rgba(255,255,255,0.78)" : "rgba(0,0,0,0.68)";
+  const mutedColor = isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.12)";
+
   return (
     <View style={styles.miniChart}>
-      {BAR_DATA.map((h, i) => (
+      {data.map((h, i) => (
         <View
           key={i}
           style={[
             styles.miniBar,
             {
-              height: `${h}%` as `${number}%`,
-              backgroundColor: barColor,
-              opacity: i === BAR_DATA.length - 1 ? 1 : 0.5 + i * 0.08,
+              height: `${Math.max(10, Math.min(100, h))}%` as `${number}%`,
+              backgroundColor: hasActivity ? barColor : mutedColor,
+              opacity: hasActivity
+                ? i === data.length - 1
+                  ? 1
+                  : 0.45 + i * 0.08
+                : 1,
             },
           ]}
         />
@@ -67,7 +84,7 @@ export function ActionBtn({
       accessibilityLabel={label}
       style={styles.actionBtnOuter}
     >
-      <Animated.View style={animStyle}>
+      <Animated.View style={[styles.actionBtnInner, animStyle]}>
         <View
           style={[
             styles.actionBtnCircle,
@@ -95,43 +112,57 @@ export function ActionBtn({
   );
 }
 
-// ── Cashflow Segmented Tick Strip ─────────────────────────────────────────────
-const TICK_COUNT = 22;
-const TICK_INDICES = Array.from({ length: TICK_COUNT }, (_, i) => i);
-
-/** Segmented vertical tick strip used in the Cashflow breakdown columns. */
-export function CashflowTicks({ color }: { color: string }) {
-  return (
-    <View style={styles.cfTicksRow}>
-      {TICK_INDICES.map((i) => (
-        <View
-          key={i}
-          style={[styles.cfTick, { backgroundColor: color }]}
-        />
-      ))}
-    </View>
-  );
-}
-
 // ── Transaction Row (in Recent list) ──────────────────────────────────────────
 export interface TxRowProps {
-  tx: MockTransaction;
+  tx: TransactionRecord;
+  assetName?: string;
+  currencyCode: string;
+  includeTime: boolean;
+  customCategories?: readonly CustomCategoryRecord[];
+  showInlineDate?: boolean;
+  balancesHidden?: boolean;
   isDark: boolean;
   onPress: () => void;
 }
 
-/** Clickable recent-transaction row for the Home dashboard. */
-export function TxRow({ tx, isDark, onPress }: TxRowProps) {
-  const { dollars, cents, sign } = formatCurrency(tx.amount);
+/** Clickable transaction row backed by real SQLite records. */
+export function TxRow({
+  tx,
+  assetName,
+  currencyCode,
+  includeTime,
+  customCategories = [],
+  showInlineDate = true,
+  balancesHidden = false,
+  isDark,
+  onPress,
+}: TxRowProps) {
   const isIncome = tx.type === "income";
   const amountColor = isIncome ? "#30D158" : isDark ? "#FF453A" : "#FF3B30";
+  const category = getCategoryById(tx.categoryId, tx.type, customCategories);
+  const formattedAmount = formatMoney(tx.amount, currencyCode);
+  const showTime = includeTime || tx.hasExplicitTime;
+  const dateLabel = formatSmartTransactionDate(tx.occurredAt, showTime);
+  const timeOnlyLabel = (() => {
+    const d = new Date(tx.occurredAt);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  })();
+  const hasAttachments = tx.attachments.length > 0;
+
+  const subtitleText = showInlineDate
+    ? `${dateLabel}${assetName ? ` · ${assetName}` : ""}`
+    : `${showTime && timeOnlyLabel ? timeOnlyLabel : category.label}${
+        assetName ? ` · ${assetName}` : ""
+      }`;
 
   const scale = useSharedValue(1);
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.get() }],
   }));
-
-  const Icon = tx.Icon;
 
   return (
     <Pressable
@@ -139,7 +170,7 @@ export function TxRow({ tx, isDark, onPress }: TxRowProps) {
       onPressOut={() => scale.set(withTiming(1, { duration: 150 }))}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${tx.merchant} ${sign}${dollars}${cents}`}
+      accessibilityLabel={`${tx.title} ${isIncome ? "+" : "-"}${formattedAmount}`}
     >
       <Animated.View
         style={[
@@ -153,40 +184,57 @@ export function TxRow({ tx, isDark, onPress }: TxRowProps) {
           animStyle,
         ]}
       >
-        <CategoryIconBadge
-          icon={
-            <Icon
-              size={18}
-              color={isIncome ? "#30D158" : isDark ? "#FFFFFF" : "#1C1C1E"}
-            />
-          }
-          theme={tx.categoryTheme}
-          size={42}
-        />
+        <CategoryBadge category={category} size={42} borderRadius={14} />
+
         <View style={styles.txMeta}>
-          <Text
-            style={[
-              styles.txTitle,
-              { color: isDark ? "#FFFFFF" : "#000000" },
-            ]}
-            numberOfLines={1}
-          >
-            {tx.merchant}
-          </Text>
+          <View style={styles.txTitleRow}>
+            <Text
+              style={[
+                styles.txTitle,
+                { color: isDark ? "#FFFFFF" : "#000000" },
+              ]}
+              numberOfLines={1}
+            >
+              {tx.title}
+            </Text>
+            {hasAttachments && (
+              <Paperclip
+                size={12}
+                color={isDark ? "#8E8E93" : "#6E6E73"}
+                strokeWidth={2.2}
+              />
+            )}
+          </View>
           <Text
             style={[
               styles.txSub,
-              { color: isDark ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)" },
+              {
+                color: isDark ? "rgba(255,255,255,0.48)" : "rgba(0,0,0,0.48)",
+              },
             ]}
+            numberOfLines={1}
           >
-            {formatTransactionDate(tx.date)} · {tx.category}
+            {subtitleText}
           </Text>
         </View>
+
         <View style={styles.txRight}>
-          <Text style={[styles.txAmount, { color: amountColor }]}>
-            {isIncome ? "+" : "-"}
-            {dollars}
-            <Text style={[styles.txCents, { color: amountColor }]}>{cents}</Text>
+          <Text
+            style={[
+              styles.txAmount,
+              {
+                color: balancesHidden
+                  ? isDark
+                    ? "#8E8E93"
+                    : "#6E6E73"
+                  : amountColor,
+                fontVariant: ["tabular-nums"],
+              },
+            ]}
+          >
+            {balancesHidden
+              ? "••••"
+              : `${isIncome ? "+" : "-"}${formattedAmount}`}
           </Text>
         </View>
       </Animated.View>
@@ -194,100 +242,12 @@ export function TxRow({ tx, isDark, onPress }: TxRowProps) {
   );
 }
 
-// ── Transaction Detail Sheet ───────────────────────────────────────────────────
-export interface TxDetailProps {
-  tx: MockTransaction;
-  isDark: boolean;
-}
-
-/** Transaction detail body rendered inside the bottom sheet. */
-export function TxDetail({ tx, isDark }: TxDetailProps) {
-  const { dollars, cents } = formatCurrency(tx.amount);
-  const isIncome = tx.type === "income";
-  const amountColor = isIncome ? "#30D158" : isDark ? "#FF453A" : "#FF3B30";
-  const labelColor = isDark ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)";
-  const valueColor = isDark ? "#FFFFFF" : "#000000";
-  const dividerColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)";
-  const Icon = tx.Icon;
-
-  const rows: { label: string; value: string }[] = [
-    { label: "Date & Time", value: formatTransactionDate(tx.date, true) },
-    { label: "Category", value: tx.category },
-    { label: "Payment Method", value: tx.paymentMethod },
-    {
-      label: "Status",
-      value: tx.status.charAt(0).toUpperCase() + tx.status.slice(1),
-    },
-    ...(tx.notes ? [{ label: "Notes", value: tx.notes }] : []),
-  ];
-
-  return (
-    <View style={styles.detailRoot}>
-      {/* Amount hero */}
-      <View style={styles.detailHero}>
-        <CategoryIconBadge
-          icon={
-            <Icon
-              size={22}
-              color={isIncome ? "#30D158" : isDark ? "#FFFFFF" : "#1C1C1E"}
-            />
-          }
-          theme={tx.categoryTheme}
-          size={52}
-        />
-        <View style={styles.detailHeroText}>
-          <Text style={[styles.detailMerchant, { color: valueColor }]}>
-            {tx.merchant}
-          </Text>
-          <Text style={[styles.detailAmount, { color: amountColor }]}>
-            {isIncome ? "+" : "-"}
-            {dollars}
-            <Text style={[styles.detailCents, { color: amountColor }]}>
-              {cents}
-            </Text>
-          </Text>
-        </View>
-      </View>
-
-      {/* Info rows */}
-      <View
-        style={[
-          styles.detailCard,
-          { backgroundColor: isDark ? "#1C1C1E" : "#F5F5F7" },
-        ]}
-      >
-        {rows.map((row, i) => (
-          <View key={row.label}>
-            {i > 0 && (
-              <View
-                style={[styles.detailDivider, { backgroundColor: dividerColor }]}
-              />
-            )}
-            <View style={styles.detailRow}>
-              <Text style={[styles.detailLabel, { color: labelColor }]}>
-                {row.label}
-              </Text>
-              <Text
-                style={[styles.detailValue, { color: valueColor }]}
-                numberOfLines={2}
-              >
-                {row.value}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  // Mini chart
   miniChart: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 3,
-    height: 52,
+    height: 48,
     paddingBottom: 2,
   },
   miniBar: {
@@ -295,11 +255,12 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     minHeight: 4,
   },
-
-  // Quick actions
   actionBtnOuter: {
     alignItems: "center",
     flex: 1,
+  },
+  actionBtnInner: {
+    alignItems: "center",
   },
   actionBtnCircle: {
     width: 56,
@@ -314,33 +275,25 @@ const styles = StyleSheet.create({
     fontFamily: "PlusJakartaSans-Medium",
     textAlign: "center",
   },
-
-  // Cashflow ticks
-  cfTicksRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    height: 14,
-  },
-  cfTick: {
-    width: 2.5,
-    height: 14,
-    borderRadius: 1.5,
-  },
-
-  // Transaction row
   txRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     padding: 14,
-    borderRadius: 16,
+    borderRadius: 20,
+    borderCurve: "continuous",
     borderWidth: 1,
   },
-  txMeta: { flex: 1, gap: 2 },
+  txMeta: { flex: 1, gap: 3 },
+  txTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
   txTitle: {
     fontSize: 15,
     fontFamily: "PlusJakartaSans-SemiBold",
+    flexShrink: 1,
   },
   txSub: {
     fontSize: 12,
@@ -351,58 +304,4 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: "PlusJakartaSans-Bold",
   },
-  txCents: {
-    fontSize: 12,
-    fontFamily: "PlusJakartaSans-SemiBold",
-  },
-
-  // Transaction detail sheet
-  detailRoot: { paddingBottom: 24 },
-  detailHero: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 20,
-  },
-  detailHeroText: { flex: 1 },
-  detailMerchant: {
-    fontSize: 20,
-    fontFamily: "PlusJakartaSans-Bold",
-    letterSpacing: -0.4,
-    marginBottom: 4,
-  },
-  detailAmount: {
-    fontSize: 28,
-    fontFamily: "PlusJakartaSans-Bold",
-    letterSpacing: -0.8,
-  },
-  detailCents: {
-    fontSize: 18,
-    fontFamily: "PlusJakartaSans-SemiBold",
-  },
-  detailCard: {
-    marginHorizontal: 20,
-    borderRadius: 16,
-    overflow: "hidden",
-  },
-  detailRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  detailLabel: {
-    fontSize: 14,
-    fontFamily: "PlusJakartaSans-Medium",
-  },
-  detailValue: {
-    fontSize: 14,
-    fontFamily: "PlusJakartaSans-SemiBold",
-    textAlign: "right",
-    maxWidth: "55%",
-  },
-  detailDivider: { height: StyleSheet.hairlineWidth, marginHorizontal: 16 },
 });

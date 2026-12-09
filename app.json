@@ -42,7 +42,8 @@
           "faceIDPermission": "Allow WealthFlow to use Face ID to secure your financial data."
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

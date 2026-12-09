@@ -19,10 +19,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowLeft,
   Calendar,
+  Clock,
   CreditCard,
   Download,
   ExternalLink,
   Layers,
+  ListFilter,
   MoreVertical,
   RotateCcw,
   Settings,
@@ -36,12 +38,14 @@ import {
   LiquidGlassSurface,
 } from "@/components/navigation/liquid-glass-circle-button";
 import { BlurRangeSlider } from "@/components/ui/blur-range-slider";
+import { PillSwitch } from "@/components/ui/pill-switch";
 import {
   DEFAULT_GLASS_BLUR_INTENSITY,
   DEFAULT_NAVBAR_BLUR_INTENSITY,
   MAX_GLASS_BLUR_INTENSITY,
   MIN_GLASS_BLUR_INTENSITY,
   usePreferences,
+  type TransactionGroupingMode,
   type WalletLayoutMode,
 } from "@/lib/preferences";
 
@@ -257,6 +261,16 @@ export default function AppPreferencesScreen() {
     void update({ walletLayout: layout });
   };
 
+  const handleToggleIncludeTime = (nextValue: boolean) => {
+    Haptics.selectionAsync().catch(() => {});
+    void update({ includeTransactionTime: nextValue });
+  };
+
+  const handleSelectTransactionGrouping = (mode: TransactionGroupingMode) => {
+    Haptics.selectionAsync().catch(() => {});
+    void update({ transactionGrouping: mode });
+  };
+
   const iconColor = isDark ? "#FFFFFF" : "#000000";
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textMuted = isDark ? "#9CA3AF" : "#6B7280";
@@ -324,6 +338,120 @@ export default function AppPreferencesScreen() {
                     <Pressable
                       key={option.value}
                       onPress={() => handleSelectWalletLayout(option.value)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      style={{
+                        backgroundColor: selected
+                          ? isDark
+                            ? "#2C2C2E"
+                            : "#FFFFFF"
+                          : "transparent",
+                      }}
+                      className="flex-1 py-2.5 rounded-xl items-center justify-center"
+                    >
+                      <Text
+                        style={{
+                          color: selected ? textPrimary : textMuted,
+                        }}
+                        className={`text-[13px] ${
+                          selected ? "font-jakarta-bold" : "font-jakarta-medium"
+                        }`}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+
+          {/* ── Transactions Preferences ────────────────────────────────── */}
+          <View className="mb-5 gap-3">
+            <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6E6E73] dark:text-[#8E8E93] pl-1">
+              Transactions
+            </Text>
+
+            <Pressable
+              onPress={() =>
+                handleToggleIncludeTime(!prefs.includeTransactionTime)
+              }
+              accessibilityRole="switch"
+              accessibilityState={{ checked: prefs.includeTransactionTime }}
+              accessibilityLabel="Record Transaction Time"
+              className="rounded-[22px] border p-5 bg-white dark:bg-[#1C1C1E] border-black/[0.04] dark:border-white/[0.08] flex-row items-center justify-between gap-3 active:opacity-90"
+            >
+              <View className="flex-row items-center gap-3 flex-1">
+                <View className="w-9 h-9 rounded-[11px] bg-[#007AFF]/12 items-center justify-center">
+                  <Clock size={18} color="#007AFF" />
+                </View>
+                <View className="flex-1 pr-2">
+                  <Text
+                    style={{ color: textPrimary }}
+                    className="text-[16px] font-jakarta-bold"
+                  >
+                    Record Transaction Time
+                  </Text>
+                  <Text
+                    style={{ color: textMuted }}
+                    className="text-[12px] font-jakarta-regular mt-0.5 leading-[17px]"
+                  >
+                    Show time picker when logging expenses &amp; income
+                  </Text>
+                </View>
+              </View>
+
+              <PillSwitch
+                value={prefs.includeTransactionTime}
+                onValueChange={handleToggleIncludeTime}
+                accessibilityLabel="Record Transaction Time"
+              />
+            </Pressable>
+
+            <View className="rounded-[22px] border p-5 bg-white dark:bg-[#1C1C1E] border-black/[0.04] dark:border-white/[0.08] gap-4">
+              <View className="flex-row items-center gap-3">
+                <View className="w-9 h-9 rounded-[11px] bg-[#34C759]/12 items-center justify-center">
+                  <ListFilter size={18} color="#34C759" />
+                </View>
+                <View className="flex-1">
+                  <Text
+                    style={{ color: textPrimary }}
+                    className="text-[16px] font-jakarta-bold"
+                  >
+                    Transaction Grouping
+                  </Text>
+                  <Text
+                    style={{ color: textMuted }}
+                    className="text-[12px] font-jakarta-regular mt-0.5"
+                  >
+                    {prefs.transactionGrouping === "grouped"
+                      ? "Grouped under Today, Yesterday & date headers"
+                      : "Flat chronological list with inline date badges"}
+                  </Text>
+                </View>
+              </View>
+
+              <View
+                style={{
+                  backgroundColor: isDark
+                    ? "rgba(255,255,255,0.08)"
+                    : "rgba(118,118,128,0.12)",
+                }}
+                className="flex-row p-1 rounded-2xl"
+              >
+                {(
+                  [
+                    { value: "grouped", label: "Grouped by Date" },
+                    { value: "compact", label: "Compact List" },
+                  ] as const
+                ).map((option) => {
+                  const selected = prefs.transactionGrouping === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() =>
+                        handleSelectTransactionGrouping(option.value)
+                      }
                       accessibilityRole="tab"
                       accessibilityState={{ selected }}
                       style={{
