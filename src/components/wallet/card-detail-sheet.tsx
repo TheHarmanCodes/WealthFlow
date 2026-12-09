@@ -662,8 +662,10 @@ function CardDetailBody({
                 style={{ color: textMuted }}
                 className="text-[12px] font-jakarta leading-[17px]"
               >
-                This deletes the card and its linked transactions and transfers
-                from this device.
+                This deletes the card and its linked transactions from this
+                device. Transfers with other accounts remain visible on those
+                surviving accounts (shown as “From Deleted Account” or “To
+                Deleted Account”).
               </Text>
               <View className="flex-row gap-2.5">
                 <Pressable

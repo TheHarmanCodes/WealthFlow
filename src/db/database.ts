@@ -944,42 +944,51 @@ export async function updateTransaction(
       throw new Error("Transaction not found.");
     }
     const existing = mapTransactionRow(existingRow);
+    const isFinancialCoreUnchanged =
+      existing.assetId === updatedInput.assetId &&
+      existing.type === updatedInput.type &&
+      roundMoney(existing.amount) === cleanAmount;
 
-    const oldAssetRow = db.getFirstSync<WalletAssetRow>(
-      `SELECT * FROM wallet_assets WHERE id = ? AND user_id = ?`,
-      [existing.assetId, uid],
-    );
-    if (oldAssetRow) {
-      const oldAsset = mapAssetRow(oldAssetRow);
-      const oldDelta =
-        existing.appliedDelta ??
-        getAssetBalanceDelta(oldAsset.type, existing.type, existing.amount);
-      const revertedBalance = roundMoney(oldAsset.balance - oldDelta);
+    let nextAppliedDelta: number | null = existing.appliedDelta ?? null;
+
+    if (!isFinancialCoreUnchanged) {
+      const oldAssetRow = db.getFirstSync<WalletAssetRow>(
+        `SELECT * FROM wallet_assets WHERE id = ? AND user_id = ?`,
+        [existing.assetId, uid],
+      );
+      if (oldAssetRow) {
+        const oldAsset = mapAssetRow(oldAssetRow);
+        const oldDelta =
+          existing.appliedDelta ??
+          getAssetBalanceDelta(oldAsset.type, existing.type, existing.amount);
+        const revertedBalance = roundMoney(oldAsset.balance - oldDelta);
+        db.runSync(
+          `UPDATE wallet_assets SET balance = ? WHERE id = ? AND user_id = ?`,
+          [revertedBalance, oldAsset.id, uid],
+        );
+      }
+
+      const newAssetRow = db.getFirstSync<WalletAssetRow>(
+        `SELECT * FROM wallet_assets WHERE id = ? AND user_id = ?`,
+        [updatedInput.assetId, uid],
+      );
+      if (!newAssetRow) {
+        throw new Error("Selected wallet account could not be found.");
+      }
+      const newAsset = mapAssetRow(newAssetRow);
+      const newDelta = getAssetBalanceDelta(
+        newAsset.type,
+        updatedInput.type,
+        cleanAmount,
+      );
+      const nextNewBalance = roundMoney(newAsset.balance + newDelta);
+
       db.runSync(
         `UPDATE wallet_assets SET balance = ? WHERE id = ? AND user_id = ?`,
-        [revertedBalance, oldAsset.id, uid],
+        [nextNewBalance, newAsset.id, uid],
       );
+      nextAppliedDelta = newDelta;
     }
-
-    const newAssetRow = db.getFirstSync<WalletAssetRow>(
-      `SELECT * FROM wallet_assets WHERE id = ? AND user_id = ?`,
-      [updatedInput.assetId, uid],
-    );
-    if (!newAssetRow) {
-      throw new Error("Selected wallet account could not be found.");
-    }
-    const newAsset = mapAssetRow(newAssetRow);
-    const newDelta = getAssetBalanceDelta(
-      newAsset.type,
-      updatedInput.type,
-      cleanAmount,
-    );
-    const nextNewBalance = roundMoney(newAsset.balance + newDelta);
-
-    db.runSync(
-      `UPDATE wallet_assets SET balance = ? WHERE id = ? AND user_id = ?`,
-      [nextNewBalance, newAsset.id, uid],
-    );
 
     db.runSync(
       `UPDATE transactions SET
@@ -1009,7 +1018,7 @@ export async function updateTransaction(
         updatedInput.notes?.trim() || null,
         tags.length > 0 ? JSON.stringify(tags) : null,
         nextAttachments.length > 0 ? JSON.stringify(nextAttachments) : null,
-        newDelta,
+        nextAppliedDelta,
         now,
         id,
         uid,
@@ -1636,12 +1645,54 @@ export async function migrateLegacyAsyncStorageWallet(
       return;
     }
 
+    let parsedActs: unknown[] = [];
+    const referencedAssetIds = new Set<string>();
+    if (rawActivities) {
+      try {
+        const maybeActs = JSON.parse(rawActivities);
+        if (Array.isArray(maybeActs)) {
+          parsedActs = maybeActs;
+          for (const act of parsedActs) {
+            if (!act || typeof act !== "object") continue;
+            const rec = act as Record<string, unknown>;
+            const kind = rec.kind;
+            const amount = Number(rec.amount ?? 0);
+            if (!Number.isFinite(amount) || amount <= 0) continue;
+
+            if (kind === "transfer") {
+              if (typeof rec.assetId === "string" && rec.assetId) {
+                referencedAssetIds.add(rec.assetId);
+              }
+              if (typeof rec.toAssetId === "string" && rec.toAssetId) {
+                referencedAssetIds.add(rec.toAssetId);
+              }
+            } else if (kind === "expense" || kind === "income") {
+              if (typeof rec.assetId === "string" && rec.assetId) {
+                referencedAssetIds.add(rec.assetId);
+              }
+            }
+          }
+        }
+      } catch {
+        // Ignore malformed legacy activities
+      }
+    }
+
     const validLegacyAssets = parsedAssets.filter(
-      (item): item is Record<string, unknown> =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof (item as Record<string, unknown>).id === "string" &&
-        !isUntouchedStarterAsset(item as Record<string, unknown>),
+      (item): item is Record<string, unknown> => {
+        if (
+          typeof item !== "object" ||
+          item === null ||
+          typeof (item as Record<string, unknown>).id !== "string"
+        ) {
+          return false;
+        }
+        const rec = item as Record<string, unknown>;
+        return (
+          referencedAssetIds.has(String(rec.id)) ||
+          !isUntouchedStarterAsset(rec)
+        );
+      },
     );
 
     if (validLegacyAssets.length === 0) {
@@ -1740,82 +1791,71 @@ export async function migrateLegacyAsyncStorageWallet(
         }
       }
 
-      if (rawActivities) {
-        try {
-          const parsedActs = JSON.parse(rawActivities);
-          if (Array.isArray(parsedActs)) {
-            for (const act of parsedActs) {
-              if (!act || typeof act !== "object") continue;
-              const rec = act as Record<string, unknown>;
-              const actId = String(rec.id ?? createId("act"));
-              const kind = rec.kind;
-              const amount = Number(rec.amount ?? 0);
-              const rawAssetId = String(rec.assetId ?? "");
-              const rawToAssetId =
-                typeof rec.toAssetId === "string" ? rec.toAssetId : null;
-              const mappedAssetId = legacyToMigratedAssetId.get(rawAssetId);
-              const mappedToAssetId = rawToAssetId
-                ? legacyToMigratedAssetId.get(rawToAssetId)
-                : undefined;
-              const occurredAt = String(
-                rec.date ?? rec.createdAt ?? new Date().toISOString(),
-              );
+      if (parsedActs.length > 0) {
+        for (const act of parsedActs) {
+          if (!act || typeof act !== "object") continue;
+          const rec = act as Record<string, unknown>;
+          const actId = String(rec.id ?? createId("act"));
+          const kind = rec.kind;
+          const amount = Number(rec.amount ?? 0);
+          const rawAssetId = String(rec.assetId ?? "");
+          const rawToAssetId =
+            typeof rec.toAssetId === "string" ? rec.toAssetId : null;
+          const mappedAssetId = legacyToMigratedAssetId.get(rawAssetId);
+          const mappedToAssetId = rawToAssetId
+            ? legacyToMigratedAssetId.get(rawToAssetId)
+            : undefined;
+          const occurredAt = String(
+            rec.date ?? rec.createdAt ?? new Date().toISOString(),
+          );
 
-              if (!Number.isFinite(amount) || amount <= 0) continue;
+          if (!Number.isFinite(amount) || amount <= 0) continue;
 
-              if (
-                kind === "transfer" &&
-                mappedAssetId &&
-                mappedToAssetId
-              ) {
-                db.runSync(
-                  `INSERT OR IGNORE INTO asset_transfers (
-                    id, user_id, from_asset_id, to_asset_id, amount, note, occurred_at
-                  ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                  [
-                    actId,
-                    uid,
-                    mappedAssetId,
-                    mappedToAssetId,
-                    roundMoney(amount),
-                    typeof rec.note === "string" ? rec.note : null,
-                    occurredAt,
-                  ],
-                );
-              } else if (
-                (kind === "expense" || kind === "income") &&
-                mappedAssetId
-              ) {
-                const now = String(rec.createdAt ?? occurredAt);
-                db.runSync(
-                  `INSERT OR IGNORE INTO transactions (
-                    id, user_id, type, amount, title, category_id, asset_id,
-                    payment_method, occurred_at, has_explicit_time, notes,
-                    tags_json, attachments_json, created_at, updated_at
-                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                  [
-                    actId,
-                    uid,
-                    kind,
-                    roundMoney(amount),
-                    String(rec.title ?? (kind === "income" ? "Income" : "Expense")),
-                    kind === "income" ? "gift_other" : "other_expense",
-                    mappedAssetId,
-                    null,
-                    occurredAt,
-                    0,
-                    typeof rec.note === "string" ? rec.note : null,
-                    null,
-                    null,
-                    now,
-                    now,
-                  ],
-                );
-              }
-            }
+          if (kind === "transfer" && (mappedAssetId || mappedToAssetId)) {
+            db.runSync(
+              `INSERT OR IGNORE INTO asset_transfers (
+                id, user_id, from_asset_id, to_asset_id, amount, note, occurred_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [
+                actId,
+                uid,
+                mappedAssetId ?? null,
+                mappedToAssetId ?? null,
+                roundMoney(amount),
+                typeof rec.note === "string" ? rec.note : null,
+                occurredAt,
+              ],
+            );
+          } else if (
+            (kind === "expense" || kind === "income") &&
+            mappedAssetId
+          ) {
+            const now = String(rec.createdAt ?? occurredAt);
+            db.runSync(
+              `INSERT OR IGNORE INTO transactions (
+                id, user_id, type, amount, title, category_id, asset_id,
+                payment_method, occurred_at, has_explicit_time, notes,
+                tags_json, attachments_json, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                actId,
+                uid,
+                kind,
+                roundMoney(amount),
+                String(rec.title ?? (kind === "income" ? "Income" : "Expense")),
+                kind === "income" ? "gift_other" : "other_expense",
+                mappedAssetId,
+                null,
+                occurredAt,
+                0,
+                typeof rec.note === "string" ? rec.note : null,
+                null,
+                null,
+                now,
+                now,
+              ],
+            );
           }
-        } catch {
-          // Ignore malformed legacy activities
         }
       }
     });
@@ -1824,6 +1864,7 @@ export async function migrateLegacyAsyncStorageWallet(
       await AsyncStorage.setItem(migratedKey, "1");
     }
   } catch (err) {
-    console.warn("[Database] Legacy migration skipped due to error:", err);
+    console.warn("[Database] Legacy migration failed:", err);
+    throw err;
   }
 }

@@ -170,9 +170,92 @@ export function EditProfileModal({
 }: EditProfileModalProps) {
   const isDark = useColorScheme() === "dark";
   const { user, isLoaded } = useUser();
-  const { hydrated, profileSettings } = useFinanceStore();
+  const { hydrated, loadError, retryHydration, profileSettings } =
+    useFinanceStore();
 
   if (!visible) return null;
+
+  if (loadError && !hydrated) {
+    return (
+      <Modal
+        visible
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={onClose}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: isDark ? "rgba(0,0,0,0.78)" : "rgba(0,0,0,0.45)",
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 24,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 360,
+              backgroundColor: isDark ? "#1C1C1E" : "#FFFFFF",
+              borderColor: isDark
+                ? "rgba(255,255,255,0.10)"
+                : "rgba(0,0,0,0.08)",
+              borderWidth: 1,
+            }}
+            className="rounded-3xl p-5 gap-4"
+          >
+            <View className="flex-row items-center gap-3">
+              <View className="w-10 h-10 rounded-full bg-[#FF3B30]/15 items-center justify-center">
+                <AlertCircle size={20} color="#FF3B30" />
+              </View>
+              <View className="flex-1">
+                <Text
+                  style={{ color: isDark ? "#FFFFFF" : "#000000" }}
+                  className="text-[16px] font-jakarta-bold"
+                >
+                  Couldn&apos;t Load Profile Settings
+                </Text>
+                <Text
+                  style={{ color: isDark ? "#98989D" : "#6B7280" }}
+                  className="text-[13px] font-jakarta mt-0.5 leading-[18px]"
+                >
+                  {loadError}
+                </Text>
+              </View>
+            </View>
+
+            <View className="flex-row gap-2.5 pt-1">
+              <Pressable
+                onPress={onClose}
+                style={{
+                  backgroundColor: isDark
+                    ? "rgba(255,255,255,0.08)"
+                    : "#F2F2F7",
+                }}
+                className="flex-1 h-11 rounded-xl items-center justify-center active:opacity-75"
+              >
+                <Text
+                  style={{ color: isDark ? "#FFFFFF" : "#000000" }}
+                  className="text-[14px] font-jakarta-semibold"
+                >
+                  Close
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={retryHydration}
+                className="flex-1 h-11 rounded-xl bg-[#007AFF] items-center justify-center active:opacity-80"
+              >
+                <Text className="text-[14px] font-jakarta-bold text-white">
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    );
+  }
 
   const isReady =
     isLoaded &&
