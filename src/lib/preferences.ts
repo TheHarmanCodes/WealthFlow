@@ -6,9 +6,16 @@ import { detectDeviceCurrency } from "@/constants/currencies";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type WalletLayoutMode = "list" | "stack";
+export type TransactionGroupingMode = "grouped" | "compact";
 
 export function normalizeWalletLayout(value: unknown): WalletLayoutMode {
   return value === "stack" ? "stack" : "list";
+}
+
+export function normalizeTransactionGrouping(
+  value: unknown,
+): TransactionGroupingMode {
+  return value === "compact" ? "compact" : "grouped";
 }
 
 export interface NotificationChannels {
@@ -42,6 +49,8 @@ export interface UserPreferences {
   glassBlurIntensity: number;
   navbarBlurIntensity: number;
   walletLayout: WalletLayoutMode;
+  includeTransactionTime: boolean;
+  transactionGrouping: TransactionGroupingMode;
 }
 
 /**
@@ -72,6 +81,8 @@ function createDefaultPreferences(): UserPreferences {
     glassBlurIntensity: DEFAULT_GLASS_BLUR_INTENSITY,
     navbarBlurIntensity: DEFAULT_NAVBAR_BLUR_INTENSITY,
     walletLayout: "list",
+    includeTransactionTime: false,
+    transactionGrouping: "grouped",
   };
 }
 
@@ -188,6 +199,10 @@ export async function hydratePreferences(): Promise<UserPreferences> {
             parsed.navbarBlurIntensity,
           ),
           walletLayout: normalizeWalletLayout(parsed.walletLayout),
+          includeTransactionTime: Boolean(parsed.includeTransactionTime),
+          transactionGrouping: normalizeTransactionGrouping(
+            parsed.transactionGrouping,
+          ),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -215,6 +230,10 @@ export async function hydratePreferences(): Promise<UserPreferences> {
             parsed.navbarBlurIntensity,
           ),
           walletLayout: normalizeWalletLayout(parsed.walletLayout),
+          includeTransactionTime: Boolean(parsed.includeTransactionTime),
+          transactionGrouping: normalizeTransactionGrouping(
+            parsed.transactionGrouping,
+          ),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -271,6 +290,10 @@ export async function updatePreferences(
       patch.walletLayout !== undefined
         ? normalizeWalletLayout(patch.walletLayout)
         : currentPrefs.walletLayout,
+    transactionGrouping:
+      patch.transactionGrouping !== undefined
+        ? normalizeTransactionGrouping(patch.transactionGrouping)
+        : currentPrefs.transactionGrouping,
     notificationChannels: {
       ...currentPrefs.notificationChannels,
       ...(patch.notificationChannels ?? {}),
@@ -311,6 +334,8 @@ export async function updatePreferences(
       glassBlurIntensity: next.glassBlurIntensity,
       navbarBlurIntensity: next.navbarBlurIntensity,
       walletLayout: next.walletLayout,
+      includeTransactionTime: next.includeTransactionTime,
+      transactionGrouping: next.transactionGrouping,
     };
     await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(serializable));
   } catch (e) {

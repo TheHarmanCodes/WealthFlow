@@ -1,5 +1,12 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useColorScheme,
+} from "react-native";
 import { useUser } from "@clerk/expo";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
@@ -29,7 +36,7 @@ import {
 
 export default function WalletScreen() {
   const isDark = useColorScheme() === "dark";
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const { prefs } = usePreferences();
   const {
     assets,
@@ -106,9 +113,30 @@ export default function WalletScreen() {
   const activeBarSegments = breakdownSegments.filter((seg) => seg.amount > 0);
   const canTransfer = assets.length >= 2;
 
+  if (!isLoaded || !user?.id || !hydrated) {
+    return (
+      <TabScreenWrapper
+        title="Wallet"
+        lightBackgroundColor="#F2F2F7"
+        menuItems={[]}
+      >
+        <View className="py-24 items-center justify-center gap-3">
+          <ActivityIndicator size="large" color="#007AFF" />
+          <Text className="text-[14px] font-jakarta-medium text-[#6E6E73] dark:text-[#8E8E93]">
+            Loading your wallet...
+          </Text>
+        </View>
+      </TabScreenWrapper>
+    );
+  }
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <TabScreenWrapper title="Wallet" lightBackgroundColor="#F2F2F7">
+      <TabScreenWrapper
+        title="Wallet"
+        lightBackgroundColor="#F2F2F7"
+        menuItems={[]}
+      >
         <View className="gap-5">
           {/* ── 1. Apple Card–Inspired Net Balance Hero Widget ────────────── */}
           <View className="bg-[#F5F5F7] dark:bg-[#18181A] rounded-[28px] overflow-hidden p-5 border border-black/[0.08] dark:border-white/[0.14] gap-4">

@@ -16,7 +16,7 @@ import {
   setSessionBiometricUnlocked,
   useBiometricSessionLock,
 } from "@/lib/preferences";
-import { WalletProvider } from "@/lib/wallet-store";
+import { FinanceProvider } from "@/lib/finance-store";
 import "../../global.css";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -123,7 +123,7 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <ClerkLoaded>
-        <WalletProvider>
+        <FinanceProvider>
           <AuthBiometricGate>
             <Stack
               screenOptions={{
@@ -140,11 +140,13 @@ export default function RootLayout() {
               <Stack.Screen name="legal" />
               <Stack.Screen name="help" />
               <Stack.Screen name="app-preferences" />
+              <Stack.Screen name="customization" />
+              <Stack.Screen name="transactions" />
               <Stack.Screen name="design" />
               <Stack.Screen name="sso-callback" />
             </Stack>
           </AuthBiometricGate>
-        </WalletProvider>
+        </FinanceProvider>
       </ClerkLoaded>
     </ClerkProvider>
   );

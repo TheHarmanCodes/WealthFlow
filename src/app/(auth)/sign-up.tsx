@@ -427,7 +427,7 @@ export default function SignUpScreen() {
                 <View className="flex-1">
                   <AuthInput
                     label="First Name"
-                    placeholder="Avneet"
+                    placeholder="First Name"
                     value={formData.firstName}
                     onChangeText={(val) => updateField("firstName", val)}
                     error={
@@ -438,7 +438,7 @@ export default function SignUpScreen() {
                 <View className="flex-1">
                   <AuthInput
                     label="Last Name"
-                    placeholder="Kaur"
+                    placeholder="Last Name"
                     value={formData.lastName}
                     onChangeText={(val) => updateField("lastName", val)}
                     error={

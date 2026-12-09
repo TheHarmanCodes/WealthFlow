@@ -26,6 +26,7 @@ import Animated, {
 export interface DateRange {
   start: Date;
   end: Date;
+  isAllTime?: boolean;
 }
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"] as const;
@@ -79,6 +80,9 @@ function formatShortDate(d: Date): string {
 }
 
 export function formatDateRangeLabel(range: DateRange): string {
+  if (range.isAllTime) {
+    return "All Time";
+  }
   const s = startOfDay(range.start);
   const e = startOfDay(range.end);
   const firstOfMonth = new Date(s.getFullYear(), s.getMonth(), 1);
@@ -176,6 +180,9 @@ function DateRangeDropdownBody({
     startOfDay(value.start),
   );
   const [draftEnd, setDraftEnd] = useState<Date | null>(startOfDay(value.end));
+  const [draftAllTime, setDraftAllTime] = useState<boolean>(
+    Boolean(value.isAllTime),
+  );
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const isClosing = useRef(false);
@@ -266,6 +273,7 @@ function DateRangeDropdownBody({
 
   function handleDayPress(day: Date) {
     const picked = startOfDay(day);
+    setDraftAllTime(false);
 
     // Reject future dates immediately with validation feedback
     if (picked.getTime() > today.getTime()) {
@@ -298,17 +306,29 @@ function DateRangeDropdownBody({
     setValidationError(null);
   }
 
-  function applyPreset(preset: "month" | "7d" | "30d") {
-    let start: Date;
+  function applyPreset(preset: "week" | "month" | "30d" | "all") {
     const end = today;
-    if (preset === "month") {
-      start = new Date(today.getFullYear(), today.getMonth(), 1);
-    } else if (preset === "7d") {
+    if (preset === "all") {
+      setDraftAllTime(true);
+      setDraftStart(new Date(2000, 0, 1));
+      setDraftEnd(end);
+      setViewYear(end.getFullYear());
+      setViewMonth(end.getMonth());
+      setValidationError(null);
+      return;
+    }
+
+    setDraftAllTime(false);
+    let start: Date;
+    if (preset === "week") {
+      const dayOfWeek = today.getDay(); // 0 (Sun) .. 6 (Sat)
       start = new Date(
         today.getFullYear(),
         today.getMonth(),
-        today.getDate() - 6,
+        today.getDate() - dayOfWeek,
       );
+    } else if (preset === "month") {
+      start = new Date(today.getFullYear(), today.getMonth(), 1);
     } else {
       start = new Date(
         today.getFullYear(),
@@ -324,13 +344,22 @@ function DateRangeDropdownBody({
   }
 
   function handleApply() {
+    if (draftAllTime) {
+      onApply({
+        start: new Date(2000, 0, 1),
+        end: today,
+        isAllTime: true,
+      });
+      closeDropdown();
+      return;
+    }
     const err = validateDateRange(draftStart, draftEnd);
     if (err) {
       setValidationError(err);
       return;
     }
     if (draftStart && draftEnd) {
-      onApply({ start: draftStart, end: draftEnd });
+      onApply({ start: draftStart, end: draftEnd, isAllTime: false });
       closeDropdown();
     }
   }
@@ -339,7 +368,8 @@ function DateRangeDropdownBody({
   const textMuted = isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.45)";
   const chipBg = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
   const borderCol = isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.08)";
-  const isRangeReady = validateDateRange(draftStart, draftEnd) === null;
+  const isRangeReady =
+    draftAllTime || validateDateRange(draftStart, draftEnd) === null;
 
   return (
     <View
@@ -367,22 +397,38 @@ function DateRangeDropdownBody({
               <View style={styles.presetRow}>
                 {(
                   [
+                    { key: "week", label: "This Week" },
                     { key: "month", label: "This Month" },
-                    { key: "7d", label: "Last 7 Days" },
-                    { key: "30d", label: "Last 30 Days" },
+                    { key: "30d", label: "Last 30D" },
+                    { key: "all", label: "All Time" },
                   ] as const
-                ).map((p) => (
-                  <Pressable
-                    key={p.key}
-                    onPress={() => applyPreset(p.key)}
-                    style={[styles.presetChip, { backgroundColor: chipBg }]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={[styles.presetText, { color: textPrimary }]}>
-                      {p.label}
-                    </Text>
-                  </Pressable>
-                ))}
+                ).map((p) => {
+                  const isActivePreset = p.key === "all" && draftAllTime;
+                  return (
+                    <Pressable
+                      key={p.key}
+                      onPress={() => applyPreset(p.key)}
+                      style={[
+                        styles.presetChip,
+                        {
+                          backgroundColor: isActivePreset
+                            ? "#007AFF"
+                            : chipBg,
+                        },
+                      ]}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        style={[
+                          styles.presetText,
+                          { color: isActivePreset ? "#FFFFFF" : textPrimary },
+                        ]}
+                      >
+                        {p.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
 
               {/* Selected Start / End Summary */}
@@ -392,7 +438,11 @@ function DateRangeDropdownBody({
                     Start
                   </Text>
                   <Text style={[styles.summaryVal, { color: textPrimary }]}>
-                    {draftStart ? formatShortDate(draftStart) : "Pick date"}
+                    {draftAllTime
+                      ? "Beginning"
+                      : draftStart
+                        ? formatShortDate(draftStart)
+                        : "Pick date"}
                   </Text>
                 </View>
                 <View style={[styles.summaryBox, { backgroundColor: chipBg }]}>
@@ -400,7 +450,11 @@ function DateRangeDropdownBody({
                     End
                   </Text>
                   <Text style={[styles.summaryVal, { color: textPrimary }]}>
-                    {draftEnd ? formatShortDate(draftEnd) : "Pick date"}
+                    {draftAllTime
+                      ? "Today"
+                      : draftEnd
+                        ? formatShortDate(draftEnd)
+                        : "Pick date"}
                   </Text>
                 </View>
               </View>
@@ -458,8 +512,9 @@ function DateRangeDropdownBody({
                   const isFuture = cell.getTime() > today.getTime();
                   const isStart = isSameDay(cell, draftStart);
                   const isEnd = isSameDay(cell, draftEnd);
-                  const isSelected = isStart || isEnd;
+                  const isSelected = !draftAllTime && (isStart || isEnd);
                   const inRange =
+                    !draftAllTime &&
                     draftStart !== null &&
                     draftEnd !== null &&
                     cell.getTime() > draftStart.getTime() &&
@@ -525,7 +580,7 @@ function DateRangeDropdownBody({
               {/* Footer Actions */}
               <View style={styles.footer}>
                 <Pressable
-                  onPress={() => applyPreset("month")}
+                  onPress={() => applyPreset("30d")}
                   style={[styles.footerBtn, { backgroundColor: chipBg }]}
                   accessibilityRole="button"
                 >

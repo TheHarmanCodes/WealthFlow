@@ -12,13 +12,7 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  ArrowLeft,
-  Calendar,
-  Download,
-  MoreVertical,
-  Settings,
-} from "lucide-react-native";
+import { ArrowLeft, MoreVertical, Settings } from "lucide-react-native";
 import Animated, {
   Easing,
   runOnJS,
@@ -51,22 +45,12 @@ const TOP_SCRIM_COLORS_LIGHT = [
   "rgba(248, 250, 252, 0)",
 ] as const;
 
-const MENU_OPTIONS = [
-  { id: "date-range", label: "Date Range Filter", Icon: Calendar },
-  { id: "export", label: "Export Statement", Icon: Download },
-  { id: "preferences", label: "App Preferences", Icon: Settings },
-] as const;
-
-export type HeaderMenuOptionId = (typeof MENU_OPTIONS)[number]["id"];
-
-export interface HeaderExtraMenuOption {
+export interface HeaderMenuItem {
   id: string;
   label: string;
-  Icon: React.ComponentType<{
-    size?: number;
-    color?: string;
-    strokeWidth?: number;
-  }>;
+  icon: React.ReactNode;
+  onPress: () => void;
+  destructive?: boolean;
 }
 
 export interface DynamicScreenHeaderProps {
@@ -75,26 +59,32 @@ export interface DynamicScreenHeaderProps {
   topOffset?: number;
   onBackPress?: () => void;
   onMenuPress?: () => void;
-  menuOptionIds?: readonly HeaderMenuOptionId[];
-  onSelectOption?: (optionId: HeaderMenuOptionId) => void;
-  extraMenuOptions?: HeaderExtraMenuOption[];
-  onSelectExtraOption?: (optionId: string) => void;
+  menuItems?: HeaderMenuItem[];
 }
 
 interface MenuOptionRowProps {
   label: string;
-  Icon: React.ComponentType<{
-    size?: number;
-    color?: string;
-    strokeWidth?: number;
-  }>;
+  icon: React.ReactNode;
   isDark: boolean;
+  destructive?: boolean;
   onPress: () => void;
 }
 
-function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
+function MenuOptionRow({
+  label,
+  icon,
+  isDark,
+  destructive = false,
+  onPress,
+}: MenuOptionRowProps) {
   const { handlePressIn, handlePressOut, rippleStyle } = useGlassRipple(isDark);
-  const contentColor = isDark ? "#FFFFFF" : "#000000";
+  const contentColor = destructive
+    ? isDark
+      ? "#FF453A"
+      : "#FF3B30"
+    : isDark
+      ? "#FFFFFF"
+      : "#000000";
 
   return (
     <Pressable
@@ -102,16 +92,18 @@ function MenuOptionRow({ label, Icon, isDark, onPress }: MenuOptionRowProps) {
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       accessibilityRole="button"
-      className="relative flex-row items-center gap-2 px-4 py-3 overflow-hidden"
+      accessibilityLabel={label}
+      className="relative flex-row items-center gap-2.5 px-4 py-3 overflow-hidden"
     >
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, rippleStyle]}
       />
-      <Icon size={15} color={contentColor} strokeWidth={2} />
+      <View className="w-4 items-center justify-center">{icon}</View>
       <Text
+        numberOfLines={1}
         style={{ color: contentColor }}
-        className="text-[14px] leading-[20px] font-jakarta-medium"
+        className="text-[14px] leading-[20px] font-jakarta-medium flex-1"
       >
         {label}
       </Text>
@@ -125,14 +117,8 @@ export function DynamicScreenHeader({
   topOffset,
   onBackPress,
   onMenuPress,
-  menuOptionIds,
-  onSelectOption,
-  extraMenuOptions,
-  onSelectExtraOption,
+  menuItems = [],
 }: DynamicScreenHeaderProps) {
-  const visibleMenuOptions = menuOptionIds
-    ? MENU_OPTIONS.filter((opt) => menuOptionIds.includes(opt.id))
-    : MENU_OPTIONS;
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const useNativeIosGlass = Platform.OS === "ios" && isLiquidGlassAvailable();
@@ -148,8 +134,8 @@ export function DynamicScreenHeader({
   // Origin-anchored popover animation state (expands from / collapses to the 40×40 ring)
   const menuScale = useSharedValue(0.15);
   const menuOpacity = useSharedValue(0);
-  const menuWidth = useSharedValue(200);
-  const menuHeight = useSharedValue(148);
+  const menuWidth = useSharedValue(206);
+  const menuHeight = useSharedValue(64);
 
   useEffect(() => {
     if (!menuVisible) return;
@@ -235,19 +221,8 @@ export function DynamicScreenHeader({
     setMenuVisible(true);
   };
 
-  const handleOptionSelect = (id: (typeof MENU_OPTIONS)[number]["id"]) => {
-    closeMenu(() => {
-      if (id === "preferences") {
-        router.push("/app-preferences");
-      }
-      onSelectOption?.(id);
-    });
-  };
-
-  const handleExtraOptionSelect = (id: string) => {
-    closeMenu(() => {
-      onSelectExtraOption?.(id);
-    });
+  const handleItemPress = (action: () => void) => {
+    closeMenu(action);
   };
 
   const topScrimColors = isDark
@@ -324,7 +299,7 @@ export function DynamicScreenHeader({
               if (width > 0) menuWidth.set(width);
               if (height > 0) menuHeight.set(height);
             }}
-            className="absolute right-5 w-[206px] rounded-[24px]"
+            className="absolute right-5 w-[212px] rounded-[24px]"
             style={[{ top: menuTop }, menuAnimatedStyle]}
           >
             <Pressable
@@ -332,47 +307,47 @@ export function DynamicScreenHeader({
               className="rounded-[24px]"
             >
               {/* Full-bleed clipping container (borderless so Android clips flush) */}
-              <View className="rounded-[24px] overflow-hidden py-1.5">
+              <View className="rounded-[24px] overflow-hidden py-1">
                 <LiquidGlassSurface
                   blurTarget={blurTarget}
                   tintAlphaLight={0.48}
                   tintAlphaDark={0.5}
                 />
 
-                {/* Layer 3 — extra + default menu options */}
-                {extraMenuOptions && extraMenuOptions.length > 0 && (
+                {/* Screen-specific menu items */}
+                {menuItems.length > 0 && (
                   <>
-                    {extraMenuOptions.map(({ id, label, Icon }) => (
+                    {menuItems.map((item) => (
                       <MenuOptionRow
-                        key={id}
-                        label={label}
-                        Icon={Icon}
+                        key={item.id}
+                        label={item.label}
+                        icon={item.icon}
+                        destructive={item.destructive}
                         isDark={isDark}
-                        onPress={() => handleExtraOptionSelect(id)}
+                        onPress={() => handleItemPress(item.onPress)}
                       />
                     ))}
-                    {visibleMenuOptions.length > 0 && (
-                      <View
-                        style={{
-                          backgroundColor: isDark
-                            ? "rgba(255, 255, 255, 0.10)"
-                            : "rgba(0, 0, 0, 0.08)",
-                        }}
-                        className="h-px mx-3 my-1"
-                      />
-                    )}
+                    <View
+                      style={{
+                        height: StyleSheet.hairlineWidth,
+                        backgroundColor: isDark
+                          ? "rgba(255, 255, 255, 0.14)"
+                          : "rgba(0, 0, 0, 0.10)",
+                      }}
+                      className="mx-3.5 my-1"
+                    />
                   </>
                 )}
 
-                {visibleMenuOptions.map(({ id, label, Icon }) => (
-                  <MenuOptionRow
-                    key={id}
-                    label={label}
-                    Icon={Icon}
-                    isDark={isDark}
-                    onPress={() => handleOptionSelect(id)}
-                  />
-                ))}
+                {/* Universal App Preferences item */}
+                <MenuOptionRow
+                  label="App Preferences"
+                  icon={<Settings size={15} color={iconColor} strokeWidth={2} />}
+                  isDark={isDark}
+                  onPress={() =>
+                    handleItemPress(() => router.push("/app-preferences"))
+                  }
+                />
               </View>
 
               {/* Hairline Liquid Glass border overlaid */}

@@ -46,6 +46,7 @@ import Animated, {
 import { PillSwitch } from "@/components/ui/pill-switch";
 import { ToastAlert } from "@/components/ui/toast-alert";
 import { getClerkErrorMessage } from "@/lib/clerk-error";
+import { useFinanceStore } from "@/lib/finance-store";
 
 interface EditProfileModalProps {
   visible: boolean;
@@ -58,6 +59,9 @@ interface WealthFlowUnsafeMetadata {
   location?: string;
   monthlyGoal?: string;
   profileVisibility?: "private" | "shared";
+  showEmailHandle?: boolean;
+  showBioLocation?: boolean;
+  showMemberBadge?: boolean;
   showActivityInsights?: boolean;
   maskBalancesOnLaunch?: boolean;
 }
@@ -188,6 +192,7 @@ function EditProfileBody({
   const isDark = useColorScheme() === "dark";
   const { user } = useUser();
   const { session } = useSession();
+  const { profileSettings, updateProfileSettings } = useFinanceStore();
 
   const meta = (user?.unsafeMetadata ?? {}) as WealthFlowUnsafeMetadata;
 
@@ -237,17 +242,31 @@ function EditProfileBody({
   const [usernameTakenError, setUsernameTakenError] = useState<string | null>(
     null,
   );
-  const [bio, setBio] = useState(meta.bio ?? "");
-  const [location, setLocation] = useState(meta.location ?? "");
-  const [monthlyGoal, setMonthlyGoal] = useState(meta.monthlyGoal ?? "");
+  const [bio, setBio] = useState(profileSettings.bio || meta.bio || "");
+  const [location, setLocation] = useState(
+    profileSettings.location || meta.location || "",
+  );
+  const [monthlyGoal, setMonthlyGoal] = useState(
+    profileSettings.monthlyGoal || meta.monthlyGoal || "",
+  );
   const [visibility, setVisibility] = useState<"private" | "shared">(
-    meta.profileVisibility === "shared" ? "shared" : "private",
+    profileSettings.profileVisibility ??
+      (meta.profileVisibility === "shared" ? "shared" : "private"),
+  );
+  const [showEmailHandle, setShowEmailHandle] = useState(
+    profileSettings.showEmailHandle,
+  );
+  const [showBioLocation, setShowBioLocation] = useState(
+    profileSettings.showBioLocation,
+  );
+  const [showMemberBadge, setShowMemberBadge] = useState(
+    profileSettings.showMemberBadge,
   );
   const [showActivityInsights, setShowActivityInsights] = useState(
-    meta.showActivityInsights ?? true,
+    profileSettings.showActivityInsights,
   );
   const [maskBalancesOnLaunch, setMaskBalancesOnLaunch] = useState(
-    meta.maskBalancesOnLaunch ?? false,
+    profileSettings.maskBalancesOnLaunch,
   );
 
   // ── Photo Upload State ─────────────────────────────────────────────────────
@@ -466,19 +485,39 @@ function EditProfileBody({
         await user.update(updatePayload);
       }
 
-      await user.updateMetadata({
-        unsafeMetadata: {
-          ...user.unsafeMetadata,
-          bio: bio.trim() || null,
-          location: location.trim() || null,
-          monthlyGoal: monthlyGoal.trim() || null,
-          profileVisibility: visibility,
-          showActivityInsights,
-          maskBalancesOnLaunch,
-        },
+      // Persist immediately in user-scoped SQLite so toggles & privacy survive restarts and offline use
+      await updateProfileSettings({
+        profileVisibility: visibility,
+        bio: bio.trim(),
+        location: location.trim(),
+        monthlyGoal: monthlyGoal.trim(),
+        showEmailHandle,
+        showBioLocation,
+        showMemberBadge,
+        showActivityInsights,
+        maskBalancesOnLaunch,
       });
 
-      await user.reload();
+      try {
+        await user.updateMetadata({
+          unsafeMetadata: {
+            ...user.unsafeMetadata,
+            bio: bio.trim() || null,
+            location: location.trim() || null,
+            monthlyGoal: monthlyGoal.trim() || null,
+            profileVisibility: visibility,
+            showEmailHandle,
+            showBioLocation,
+            showMemberBadge,
+            showActivityInsights,
+            maskBalancesOnLaunch,
+          },
+        });
+        await user.reload();
+      } catch {
+        // Local SQLite persistence already succeeded; non-fatal if offline
+      }
+
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {},
       );
@@ -1135,42 +1174,106 @@ function EditProfileBody({
             <Text style={[styles.sectionHeader, { color: textMuted }]}>
               SHOW ON PROFILE
             </Text>
-            <View>
-              <View style={styles.toggleRow}>
-                <Text style={[styles.rowTitle, { color: textPrimary }]}>
-                  Activity & Spending Insights
+            <View className="gap-4">
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Email &amp; Username Handle
+                  </Text>
+                  <PillSwitch
+                    value={showEmailHandle}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowEmailHandle(v);
+                    }}
+                    accessibilityLabel="Toggle email and username handle on profile"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Display your handle or masked email beneath your name on the
+                  Profile screen.
                 </Text>
-                <PillSwitch
-                  value={showActivityInsights}
-                  onValueChange={(v) => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setShowActivityInsights(v);
-                  }}
-                  accessibilityLabel="Toggle activity and spending insights"
-                />
               </View>
-              <Text style={[styles.toggleCaption, { color: textMuted }]}>
-                Display monthly savings streaks and category highlights on your
-                WealthFlow profile summary.
-              </Text>
 
-              <View style={[styles.toggleRow, { marginTop: 14 }]}>
-                <Text style={[styles.rowTitle, { color: textPrimary }]}>
-                  Mask Balances on Launch
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Bio, Location &amp; Goal
+                  </Text>
+                  <PillSwitch
+                    value={showBioLocation}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowBioLocation(v);
+                    }}
+                    accessibilityLabel="Toggle bio and location on profile"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Show your bio, city, and monthly savings goal when Shared
+                  Insights is enabled.
                 </Text>
-                <PillSwitch
-                  value={maskBalancesOnLaunch}
-                  onValueChange={(v) => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setMaskBalancesOnLaunch(v);
-                  }}
-                  accessibilityLabel="Toggle mask balances on launch"
-                />
               </View>
-              <Text style={[styles.toggleCaption, { color: textMuted }]}>
-                Keep net worth hidden until you tap the eye icon on your
-                dashboard.
-              </Text>
+
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Member Badge
+                  </Text>
+                  <PillSwitch
+                    value={showMemberBadge}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowMemberBadge(v);
+                    }}
+                    accessibilityLabel="Toggle member badge on profile"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Display your WealthFlow membership status pill on your profile
+                  header.
+                </Text>
+              </View>
+
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Activity &amp; Spending Insights
+                  </Text>
+                  <PillSwitch
+                    value={showActivityInsights}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setShowActivityInsights(v);
+                    }}
+                    accessibilityLabel="Toggle activity and spending insights"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Display monthly spending totals and transaction highlights on
+                  your WealthFlow profile.
+                </Text>
+              </View>
+
+              <View>
+                <View style={styles.toggleRow}>
+                  <Text style={[styles.rowTitle, { color: textPrimary }]}>
+                    Mask Balances on Launch
+                  </Text>
+                  <PillSwitch
+                    value={maskBalancesOnLaunch}
+                    onValueChange={(v) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setMaskBalancesOnLaunch(v);
+                    }}
+                    accessibilityLabel="Toggle mask balances on launch"
+                  />
+                </View>
+                <Text style={[styles.toggleCaption, { color: textMuted }]}>
+                  Keep net worth hidden until you tap the eye icon on your
+                  dashboard.
+                </Text>
+              </View>
             </View>
 
             {/* ── Password & Security (Clerk updatePassword) ────────────── */}

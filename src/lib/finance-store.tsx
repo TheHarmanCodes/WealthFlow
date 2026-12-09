@@ -1,0 +1,560 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useUser } from "@clerk/expo";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  createAssetTransfer,
+  createCustomCategory as dbCreateCustomCategory,
+  createDefaultProfileSettings,
+  createTransaction as dbCreateTransaction,
+  createWalletAsset,
+  deleteCustomCategory as dbDeleteCustomCategory,
+  deleteTransaction as dbDeleteTransaction,
+  deleteWalletAsset,
+  getAssetHistory as dbGetAssetHistory,
+  getAssetTransfers,
+  getCustomCategories,
+  getTransactions,
+  getUserProfileSettings,
+  getWalletAssets,
+  migrateLegacyAsyncStorageWallet,
+  setPrimaryWalletAsset,
+  updateCustomCategory as dbUpdateCustomCategory,
+  updateTransaction as dbUpdateTransaction,
+  updateWalletAsset,
+  upsertUserProfileSettings,
+  type AssetHistoryEntry,
+  type CreateTransactionInput,
+  type TransactionRecord,
+  type UpdateTransactionInput,
+  type UpsertCustomCategoryInput,
+  type UserProfileSettings,
+} from "@/db/database";
+import type { CustomCategoryRecord } from "@/lib/categories";
+import { usePreferences } from "@/lib/preferences";
+import {
+  type AssetTransfer,
+  type NewWalletAssetInput,
+  type TransferBetweenAssetsInput,
+  type WalletAsset,
+} from "@/lib/wallet-constants";
+
+const PRIVACY_KEY_PREFIX = "wealthflow_wallet_privacy_v1";
+
+function getPrivacyKey(userId: string): string {
+  return `${PRIVACY_KEY_PREFIX}_${encodeURIComponent(userId)}`;
+}
+
+interface FinanceSnapshot {
+  userId: string | null;
+  assets: WalletAsset[];
+  transactions: TransactionRecord[];
+  transfers: AssetTransfer[];
+  customCategories: CustomCategoryRecord[];
+  profileSettings: UserProfileSettings;
+  hydrated: boolean;
+  balancesHidden: boolean;
+}
+
+const EMPTY_SNAPSHOT: FinanceSnapshot = {
+  userId: null,
+  assets: [],
+  transactions: [],
+  transfers: [],
+  customCategories: [],
+  profileSettings: createDefaultProfileSettings(""),
+  hydrated: false,
+  balancesHidden: false,
+};
+
+export interface FinanceStoreValue {
+  userId: string | null;
+  userLoaded: boolean;
+  assets: WalletAsset[];
+  transactions: TransactionRecord[];
+  transfers: AssetTransfer[];
+  customCategories: CustomCategoryRecord[];
+  profileSettings: UserProfileSettings;
+  hydrated: boolean;
+  balancesHidden: boolean;
+  primaryAsset: WalletAsset | null;
+  bankTotal: number;
+  cashTotal: number;
+  walletTotal: number;
+  totalLiquidBalance: number;
+  totalCreditDue: number;
+  hasCreditCards: boolean;
+  displayCurrency: string;
+  toggleBalancesHidden: () => Promise<void>;
+  refresh: () => void;
+  addAsset: (input: NewWalletAssetInput) => Promise<WalletAsset>;
+  updateAsset: (
+    id: string,
+    patch: Partial<Omit<WalletAsset, "id" | "userId" | "createdAt">>,
+  ) => Promise<void>;
+  deleteAsset: (id: string) => Promise<void>;
+  setPrimaryAsset: (id: string) => Promise<void>;
+  quickCreateCashWallet: (holderName?: string) => Promise<WalletAsset>;
+  createTransaction: (
+    input: CreateTransactionInput,
+  ) => Promise<TransactionRecord>;
+  updateTransaction: (
+    id: string,
+    updatedInput: UpdateTransactionInput,
+  ) => Promise<TransactionRecord>;
+  deleteTransaction: (id: string) => Promise<boolean>;
+  transferBetweenAssets: (
+    input: TransferBetweenAssetsInput,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  getAssetHistory: (assetId: string) => AssetHistoryEntry[];
+  createCustomCategory: (
+    input: UpsertCustomCategoryInput,
+  ) => Promise<CustomCategoryRecord>;
+  updateCustomCategory: (
+    id: string,
+    input: UpsertCustomCategoryInput,
+  ) => Promise<CustomCategoryRecord>;
+  deleteCustomCategory: (id: string) => Promise<boolean>;
+  updateProfileSettings: (
+    patch: Partial<Omit<UserProfileSettings, "userId" | "updatedAt">>,
+  ) => Promise<UserProfileSettings>;
+}
+
+const FinanceContext = createContext<FinanceStoreValue | null>(null);
+
+export function FinanceProvider({ children }: { children: React.ReactNode }) {
+  const { user, isLoaded } = useUser();
+  const { prefs, hydrated: prefsHydrated } = usePreferences();
+  const activeUserId = user?.id ?? null;
+
+  const [snapshot, setSnapshot] = useState<FinanceSnapshot>(EMPTY_SNAPSHOT);
+  const activeUserIdRef = useRef<string | null>(activeUserId);
+
+  useEffect(() => {
+    activeUserIdRef.current = activeUserId;
+  }, [activeUserId]);
+
+  const reloadFromDb = useCallback((uid: string) => {
+    const assets = getWalletAssets(uid);
+    const transactions = getTransactions(uid);
+    const transfers = getAssetTransfers(uid);
+    const customCategories = getCustomCategories(uid);
+    const profileSettings =
+      getUserProfileSettings(uid) ?? createDefaultProfileSettings(uid);
+    setSnapshot((prev) => ({
+      ...prev,
+      userId: uid,
+      assets,
+      transactions,
+      transfers,
+      customCategories,
+      profileSettings,
+      hydrated: true,
+    }));
+  }, []);
+
+  const unsafeMetaRef = useRef<Record<string, unknown>>(
+    (user?.unsafeMetadata ?? {}) as Record<string, unknown>,
+  );
+  useEffect(() => {
+    unsafeMetaRef.current = (user?.unsafeMetadata ?? {}) as Record<
+      string,
+      unknown
+    >;
+  }, [user?.unsafeMetadata]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!isLoaded || !activeUserId || !prefsHydrated) {
+      return;
+    }
+
+    void (async () => {
+      try {
+        await migrateLegacyAsyncStorageWallet(activeUserId);
+        const privacyRaw = await AsyncStorage.getItem(
+          getPrivacyKey(activeUserId),
+        ).catch(() => null);
+
+        if (cancelled || activeUserIdRef.current !== activeUserId) return;
+
+        const assets = getWalletAssets(activeUserId);
+        const transactions = getTransactions(activeUserId);
+        const transfers = getAssetTransfers(activeUserId);
+        const customCategories = getCustomCategories(activeUserId);
+
+        let profileSettings = getUserProfileSettings(activeUserId);
+        if (!profileSettings) {
+          const meta = unsafeMetaRef.current;
+          profileSettings = upsertUserProfileSettings(activeUserId, {
+            profileVisibility:
+              meta.profileVisibility === "shared" ? "shared" : "private",
+            bio: typeof meta.bio === "string" ? meta.bio : "",
+            location: typeof meta.location === "string" ? meta.location : "",
+            monthlyGoal:
+              typeof meta.monthlyGoal === "string" ? meta.monthlyGoal : "",
+            showEmailHandle:
+              typeof meta.showEmailHandle === "boolean"
+                ? meta.showEmailHandle
+                : true,
+            showBioLocation:
+              typeof meta.showBioLocation === "boolean"
+                ? meta.showBioLocation
+                : true,
+            showMemberBadge:
+              typeof meta.showMemberBadge === "boolean"
+                ? meta.showMemberBadge
+                : true,
+            showActivityInsights:
+              typeof meta.showActivityInsights === "boolean"
+                ? meta.showActivityInsights
+                : true,
+            maskBalancesOnLaunch:
+              typeof meta.maskBalancesOnLaunch === "boolean"
+                ? meta.maskBalancesOnLaunch
+                : false,
+          });
+        }
+
+        const initialHidden =
+          profileSettings.maskBalancesOnLaunch || privacyRaw === "1";
+
+        setSnapshot({
+          userId: activeUserId,
+          assets,
+          transactions,
+          transfers,
+          customCategories,
+          profileSettings,
+          hydrated: true,
+          balancesHidden: initialHidden,
+        });
+      } catch (e) {
+        console.warn("[FinanceStore] Failed to hydrate SQLite store:", e);
+        if (!cancelled && activeUserIdRef.current === activeUserId) {
+          setSnapshot({
+            ...EMPTY_SNAPSHOT,
+            userId: activeUserId,
+            profileSettings: createDefaultProfileSettings(activeUserId),
+            hydrated: true,
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, activeUserId, prefsHydrated]);
+
+  const requireUserId = useCallback((): string => {
+    const uid = activeUserId ?? activeUserIdRef.current;
+    if (!uid) {
+      throw new Error("No authenticated user loaded.");
+    }
+    return uid;
+  }, [activeUserId]);
+
+  const refresh = useCallback(() => {
+    const uid = activeUserId ?? activeUserIdRef.current;
+    if (!uid) return;
+    reloadFromDb(uid);
+  }, [activeUserId, reloadFromDb]);
+
+  const toggleBalancesHidden = useCallback(async () => {
+    const uid = activeUserId ?? activeUserIdRef.current;
+    if (!uid) return;
+    let nextHidden = false;
+    setSnapshot((prev) => {
+      nextHidden = !prev.balancesHidden;
+      return { ...prev, balancesHidden: nextHidden };
+    });
+    try {
+      await AsyncStorage.setItem(getPrivacyKey(uid), nextHidden ? "1" : "0");
+    } catch (e) {
+      console.warn("[FinanceStore] Failed to persist privacy flag:", e);
+    }
+  }, [activeUserId]);
+
+  const addAsset = useCallback(
+    async (input: NewWalletAssetInput): Promise<WalletAsset> => {
+      const uid = requireUserId();
+      const created = createWalletAsset(uid, input);
+      reloadFromDb(uid);
+      return created;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const updateAsset = useCallback(
+    async (
+      id: string,
+      patch: Partial<Omit<WalletAsset, "id" | "userId" | "createdAt">>,
+    ): Promise<void> => {
+      const uid = requireUserId();
+      updateWalletAsset(uid, id, patch);
+      reloadFromDb(uid);
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const deleteAsset = useCallback(
+    async (id: string): Promise<void> => {
+      const uid = requireUserId();
+      await deleteWalletAsset(uid, id);
+      reloadFromDb(uid);
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const setPrimaryAsset = useCallback(
+    async (id: string): Promise<void> => {
+      const uid = requireUserId();
+      setPrimaryWalletAsset(uid, id);
+      reloadFromDb(uid);
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const quickCreateCashWallet = useCallback(
+    async (holderName?: string): Promise<WalletAsset> => {
+      const uid = requireUserId();
+      const created = createWalletAsset(uid, {
+        name: "Cash",
+        type: "cash",
+        balance: 0,
+        holderName: holderName?.trim() || "Physical Wallet",
+        brandId: "cash",
+        themeId: "mint",
+        isUpiLinked: false,
+        isPrimary: true,
+        currency: prefs.currencyCode || "INR",
+      });
+      reloadFromDb(uid);
+      return created;
+    },
+    [prefs.currencyCode, requireUserId, reloadFromDb],
+  );
+
+  const createTransaction = useCallback(
+    async (input: CreateTransactionInput): Promise<TransactionRecord> => {
+      const uid = requireUserId();
+      const created = dbCreateTransaction(uid, input);
+      reloadFromDb(uid);
+      return created;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const updateTransaction = useCallback(
+    async (
+      id: string,
+      updatedInput: UpdateTransactionInput,
+    ): Promise<TransactionRecord> => {
+      const uid = requireUserId();
+      const updated = await dbUpdateTransaction(uid, id, updatedInput);
+      reloadFromDb(uid);
+      return updated;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const deleteTransaction = useCallback(
+    async (id: string): Promise<boolean> => {
+      const uid = requireUserId();
+      const deleted = await dbDeleteTransaction(uid, id);
+      reloadFromDb(uid);
+      return deleted;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const transferBetweenAssets = useCallback(
+    async (
+      input: TransferBetweenAssetsInput,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const uid = requireUserId();
+      const result = createAssetTransfer(uid, input);
+      if (result.ok) {
+        reloadFromDb(uid);
+        return { ok: true };
+      }
+      return { ok: false, error: result.error };
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const activeSnapshot =
+    activeUserId && snapshot.userId === activeUserId
+      ? snapshot
+      : EMPTY_SNAPSHOT;
+
+  const getAssetHistory = useCallback(
+    (assetId: string): AssetHistoryEntry[] => {
+      if (!activeUserId) return [];
+      return dbGetAssetHistory(activeUserId, assetId);
+    },
+    // Re-run consumers when transactions or transfers change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeUserId, activeSnapshot.transactions, activeSnapshot.transfers],
+  );
+
+  const createCustomCategory = useCallback(
+    async (
+      input: UpsertCustomCategoryInput,
+    ): Promise<CustomCategoryRecord> => {
+      const uid = requireUserId();
+      const created = dbCreateCustomCategory(uid, input);
+      reloadFromDb(uid);
+      return created;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const updateCustomCategory = useCallback(
+    async (
+      id: string,
+      input: UpsertCustomCategoryInput,
+    ): Promise<CustomCategoryRecord> => {
+      const uid = requireUserId();
+      const updated = await dbUpdateCustomCategory(uid, id, input);
+      reloadFromDb(uid);
+      return updated;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const deleteCustomCategory = useCallback(
+    async (id: string): Promise<boolean> => {
+      const uid = requireUserId();
+      const deleted = await dbDeleteCustomCategory(uid, id);
+      reloadFromDb(uid);
+      return deleted;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const updateProfileSettings = useCallback(
+    async (
+      patch: Partial<Omit<UserProfileSettings, "userId" | "updatedAt">>,
+    ): Promise<UserProfileSettings> => {
+      const uid = requireUserId();
+      const updated = upsertUserProfileSettings(uid, patch);
+      reloadFromDb(uid);
+      return updated;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const value = useMemo<FinanceStoreValue>(() => {
+    const {
+      assets,
+      transactions,
+      transfers,
+      customCategories,
+      profileSettings,
+      hydrated,
+      balancesHidden,
+    } = activeSnapshot;
+    const primaryAsset = assets.find((a) => a.isPrimary) ?? assets[0] ?? null;
+    const safeLiquidAmount = (v: number) => (Number.isFinite(v) ? v : 0);
+    const safePositive = (v: number) =>
+      Number.isFinite(v) ? Math.max(0, v) : 0;
+
+    const bankTotal = assets
+      .filter((a) => a.type === "bank")
+      .reduce((sum, a) => sum + safeLiquidAmount(a.balance), 0);
+    const cashTotal = assets
+      .filter((a) => a.type === "cash")
+      .reduce((sum, a) => sum + safeLiquidAmount(a.balance), 0);
+    const walletTotal = assets
+      .filter((a) => a.type === "wallet")
+      .reduce((sum, a) => sum + safeLiquidAmount(a.balance), 0);
+    const totalLiquidBalance =
+      Math.round((bankTotal + cashTotal + walletTotal) * 100) / 100;
+
+    const creditCards = assets.filter((a) => a.type === "credit");
+    const totalCreditDue = creditCards.reduce(
+      (sum, a) => sum + safePositive(a.balance),
+      0,
+    );
+    const displayCurrency =
+      primaryAsset?.currency ?? prefs.currencyCode ?? "INR";
+
+    return {
+      userId: activeSnapshot.userId,
+      userLoaded: isLoaded,
+      assets,
+      transactions,
+      transfers,
+      customCategories,
+      profileSettings,
+      hydrated,
+      balancesHidden,
+      primaryAsset,
+      bankTotal,
+      cashTotal,
+      walletTotal,
+      totalLiquidBalance,
+      totalCreditDue,
+      hasCreditCards: creditCards.length > 0,
+      displayCurrency,
+      toggleBalancesHidden,
+      refresh,
+      addAsset,
+      updateAsset,
+      deleteAsset,
+      setPrimaryAsset,
+      quickCreateCashWallet,
+      createTransaction,
+      updateTransaction,
+      deleteTransaction,
+      transferBetweenAssets,
+      getAssetHistory,
+      createCustomCategory,
+      updateCustomCategory,
+      deleteCustomCategory,
+      updateProfileSettings,
+    };
+  }, [
+    activeSnapshot,
+    isLoaded,
+    prefs.currencyCode,
+    toggleBalancesHidden,
+    refresh,
+    addAsset,
+    updateAsset,
+    deleteAsset,
+    setPrimaryAsset,
+    quickCreateCashWallet,
+    createTransaction,
+    updateTransaction,
+    deleteTransaction,
+    transferBetweenAssets,
+    getAssetHistory,
+    createCustomCategory,
+    updateCustomCategory,
+    deleteCustomCategory,
+    updateProfileSettings,
+  ]);
+
+  return (
+    <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>
+  );
+}
+
+export function useFinanceStore(): FinanceStoreValue {
+  const ctx = useContext(FinanceContext);
+  if (!ctx) {
+    throw new Error("useFinanceStore must be used inside FinanceProvider");
+  }
+  return ctx;
+}
