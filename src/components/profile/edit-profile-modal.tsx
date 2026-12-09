@@ -54,18 +54,6 @@ interface EditProfileModalProps {
   initialSection?: "profile" | "password";
 }
 
-interface WealthFlowUnsafeMetadata {
-  bio?: string;
-  location?: string;
-  monthlyGoal?: string;
-  profileVisibility?: "private" | "shared";
-  showEmailHandle?: boolean;
-  showBioLocation?: boolean;
-  showMemberBadge?: boolean;
-  showActivityInsights?: boolean;
-  maskBalancesOnLaunch?: boolean;
-}
-
 interface SessionPreview {
   id: string;
   lastActiveAt: Date;
@@ -180,8 +168,55 @@ export function EditProfileModal({
   onClose,
   initialSection = "profile",
 }: EditProfileModalProps) {
+  const isDark = useColorScheme() === "dark";
+  const { user, isLoaded } = useUser();
+  const { hydrated, profileSettings } = useFinanceStore();
+
   if (!visible) return null;
-  return <EditProfileBody onClose={onClose} initialSection={initialSection} />;
+
+  const isReady =
+    isLoaded &&
+    Boolean(user?.id) &&
+    hydrated &&
+    profileSettings.userId === user?.id;
+
+  if (!isReady) {
+    return (
+      <Modal
+        visible
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={onClose}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: isDark ? "rgba(0,0,0,0.75)" : "rgba(255,255,255,0.85)",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+          }}
+        >
+          <ActivityIndicator size="large" color="#007AFF" />
+          <Text
+            style={{ color: isDark ? "#98989D" : "#6B7280" }}
+            className="text-[14px] font-jakarta-medium"
+          >
+            Loading profile settings...
+          </Text>
+        </View>
+      </Modal>
+    );
+  }
+
+  return (
+    <EditProfileBody
+      key={user!.id}
+      onClose={onClose}
+      initialSection={initialSection}
+    />
+  );
 }
 
 function EditProfileBody({
@@ -193,8 +228,6 @@ function EditProfileBody({
   const { user } = useUser();
   const { session } = useSession();
   const { profileSettings, updateProfileSettings } = useFinanceStore();
-
-  const meta = (user?.unsafeMetadata ?? {}) as WealthFlowUnsafeMetadata;
 
   // Slide-up over-screen animation
   const translateY = useSharedValue(760);
@@ -242,16 +275,11 @@ function EditProfileBody({
   const [usernameTakenError, setUsernameTakenError] = useState<string | null>(
     null,
   );
-  const [bio, setBio] = useState(profileSettings.bio || meta.bio || "");
-  const [location, setLocation] = useState(
-    profileSettings.location || meta.location || "",
-  );
-  const [monthlyGoal, setMonthlyGoal] = useState(
-    profileSettings.monthlyGoal || meta.monthlyGoal || "",
-  );
+  const [bio, setBio] = useState(profileSettings.bio);
+  const [location, setLocation] = useState(profileSettings.location);
+  const [monthlyGoal, setMonthlyGoal] = useState(profileSettings.monthlyGoal);
   const [visibility, setVisibility] = useState<"private" | "shared">(
-    profileSettings.profileVisibility ??
-      (meta.profileVisibility === "shared" ? "shared" : "private"),
+    profileSettings.profileVisibility,
   );
   const [showEmailHandle, setShowEmailHandle] = useState(
     profileSettings.showEmailHandle,
@@ -483,9 +511,10 @@ function EditProfileBody({
 
       if (Object.keys(updatePayload).length > 0) {
         await user.update(updatePayload);
+        await user.reload();
       }
 
-      // Persist immediately in user-scoped SQLite so toggles & privacy survive restarts and offline use
+      // Persist device-local profile customization & privacy settings in user-scoped SQLite
       await updateProfileSettings({
         profileVisibility: visibility,
         bio: bio.trim(),
@@ -497,26 +526,6 @@ function EditProfileBody({
         showActivityInsights,
         maskBalancesOnLaunch,
       });
-
-      try {
-        await user.updateMetadata({
-          unsafeMetadata: {
-            ...user.unsafeMetadata,
-            bio: bio.trim() || null,
-            location: location.trim() || null,
-            monthlyGoal: monthlyGoal.trim() || null,
-            profileVisibility: visibility,
-            showEmailHandle,
-            showBioLocation,
-            showMemberBadge,
-            showActivityInsights,
-            maskBalancesOnLaunch,
-          },
-        });
-        await user.reload();
-      } catch {
-        // Local SQLite persistence already succeeded; non-fatal if offline
-      }
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {},

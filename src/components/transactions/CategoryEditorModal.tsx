@@ -44,6 +44,7 @@ import { useFinanceStore } from "@/lib/finance-store";
 export interface CategoryEditorModalProps {
   visible: boolean;
   initialType?: TransactionType;
+  lockType?: boolean;
   editingCategory?: CustomCategoryRecord | null;
   onClose: () => void;
   onSaved?: (saved: CustomCategoryRecord) => void;
@@ -53,6 +54,7 @@ export interface CategoryEditorModalProps {
 export function CategoryEditorModal({
   visible,
   initialType = "expense",
+  lockType = false,
   editingCategory = null,
   onClose,
   onSaved,
@@ -69,6 +71,7 @@ export function CategoryEditorModal({
         <CategoryEditorBody
           key={editingCategory?.id ?? `new_${initialType}`}
           initialType={initialType}
+          lockType={lockType}
           editingCategory={editingCategory}
           onClose={onClose}
           onSaved={onSaved}
@@ -81,6 +84,7 @@ export function CategoryEditorModal({
 
 function CategoryEditorBody({
   initialType,
+  lockType = false,
   editingCategory,
   onClose,
   onSaved,
@@ -364,50 +368,52 @@ function CategoryEditorBody({
           </View>
         </View>
 
-        {/* Expense | Income Segmented Switcher */}
-        <View
-          style={{
-            backgroundColor: isDark
-              ? "rgba(255,255,255,0.08)"
-              : "rgba(118,118,128,0.12)",
-          }}
-          className="flex-row p-1 rounded-2xl"
-        >
-          {(
-            [
-              { value: "expense", label: "Expense" },
-              { value: "income", label: "Income" },
-            ] as const
-          ).map((opt) => {
-            const selected = type === opt.value;
-            return (
-              <Pressable
-                key={opt.value}
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setType(opt.value);
-                }}
-                style={{
-                  backgroundColor: selected
-                    ? isDark
-                      ? "#2C2C2E"
-                      : "#FFFFFF"
-                    : "transparent",
-                }}
-                className="flex-1 py-2.5 rounded-xl items-center"
-              >
-                <Text
-                  style={{ color: selected ? textPrimary : textMuted }}
-                  className={`text-[14px] ${
-                    selected ? "font-jakarta-bold" : "font-jakarta-medium"
-                  }`}
+        {/* Expense | Income Segmented Switcher (hidden when locked to transaction direction) */}
+        {!lockType && (
+          <View
+            style={{
+              backgroundColor: isDark
+                ? "rgba(255,255,255,0.08)"
+                : "rgba(118,118,128,0.12)",
+            }}
+            className="flex-row p-1 rounded-2xl"
+          >
+            {(
+              [
+                { value: "expense", label: "Expense" },
+                { value: "income", label: "Income" },
+              ] as const
+            ).map((opt) => {
+              const selected = type === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setType(opt.value);
+                  }}
+                  style={{
+                    backgroundColor: selected
+                      ? isDark
+                        ? "#2C2C2E"
+                        : "#FFFFFF"
+                      : "transparent",
+                  }}
+                  className="flex-1 py-2.5 rounded-xl items-center"
                 >
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                  <Text
+                    style={{ color: selected ? textPrimary : textMuted }}
+                    className={`text-[14px] ${
+                      selected ? "font-jakarta-bold" : "font-jakarta-medium"
+                    }`}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
 
         {/* Name Card */}
         <View

@@ -244,14 +244,16 @@ export async function copyAttachmentToDocuments(
     const targetDir = new Directory(Paths.document, "tx_attachments", safeUser);
     targetDir.create({ intermediates: true, idempotent: true });
     const destFile = new File(targetDir, destFileName);
-    if (attachment.uri === destFile.uri) {
+    if (attachment.uri === destFile.uri || attachment.uri.startsWith(targetDir.uri)) {
       return attachment;
     }
     const sourceFile = new File(attachment.uri);
     sourceFile.copy(destFile);
     return { ...attachment, uri: destFile.uri };
-  } catch {
-    return attachment;
+  } catch (err) {
+    throw err instanceof Error
+      ? err
+      : new Error("Failed to save attachment to app storage.");
   }
 }
 

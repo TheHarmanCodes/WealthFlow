@@ -108,8 +108,8 @@ export interface TransferBetweenAssetsInput {
 export interface AssetTransfer {
   id: string;
   userId: string;
-  fromAssetId: string;
-  toAssetId: string;
+  fromAssetId: string | null;
+  toAssetId: string | null;
   amount: number;
   note?: string;
   occurredAt: string;

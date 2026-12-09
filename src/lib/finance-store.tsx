@@ -60,6 +60,7 @@ interface FinanceSnapshot {
   customCategories: CustomCategoryRecord[];
   profileSettings: UserProfileSettings;
   hydrated: boolean;
+  loadError: string | null;
   balancesHidden: boolean;
 }
 
@@ -71,6 +72,7 @@ const EMPTY_SNAPSHOT: FinanceSnapshot = {
   customCategories: [],
   profileSettings: createDefaultProfileSettings(""),
   hydrated: false,
+  loadError: null,
   balancesHidden: false,
 };
 
@@ -83,6 +85,7 @@ export interface FinanceStoreValue {
   customCategories: CustomCategoryRecord[];
   profileSettings: UserProfileSettings;
   hydrated: boolean;
+  loadError: string | null;
   balancesHidden: boolean;
   primaryAsset: WalletAsset | null;
   bankTotal: number;
@@ -94,6 +97,7 @@ export interface FinanceStoreValue {
   displayCurrency: string;
   toggleBalancesHidden: () => Promise<void>;
   refresh: () => void;
+  retryHydration: () => void;
   addAsset: (input: NewWalletAssetInput) => Promise<WalletAsset>;
   updateAsset: (
     id: string,
@@ -135,6 +139,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const activeUserId = user?.id ?? null;
 
   const [snapshot, setSnapshot] = useState<FinanceSnapshot>(EMPTY_SNAPSHOT);
+  const [hydrationNonce, setHydrationNonce] = useState(0);
   const activeUserIdRef = useRef<string | null>(activeUserId);
 
   useEffect(() => {
@@ -142,22 +147,40 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, [activeUserId]);
 
   const reloadFromDb = useCallback((uid: string) => {
+    if (activeUserIdRef.current !== uid) {
+      return;
+    }
     const assets = getWalletAssets(uid);
     const transactions = getTransactions(uid);
     const transfers = getAssetTransfers(uid);
     const customCategories = getCustomCategories(uid);
     const profileSettings =
       getUserProfileSettings(uid) ?? createDefaultProfileSettings(uid);
+    setSnapshot((prev) => {
+      if (activeUserIdRef.current !== uid) {
+        return prev;
+      }
+      return {
+        ...prev,
+        userId: uid,
+        assets,
+        transactions,
+        transfers,
+        customCategories,
+        profileSettings,
+        hydrated: true,
+        loadError: null,
+      };
+    });
+  }, []);
+
+  const retryHydration = useCallback(() => {
     setSnapshot((prev) => ({
       ...prev,
-      userId: uid,
-      assets,
-      transactions,
-      transfers,
-      customCategories,
-      profileSettings,
-      hydrated: true,
+      hydrated: false,
+      loadError: null,
     }));
+    setHydrationNonce((n) => n + 1);
   }, []);
 
   const unsafeMetaRef = useRef<Record<string, unknown>>(
@@ -235,16 +258,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           customCategories,
           profileSettings,
           hydrated: true,
+          loadError: null,
           balancesHidden: initialHidden,
         });
       } catch (e) {
         console.warn("[FinanceStore] Failed to hydrate SQLite store:", e);
         if (!cancelled && activeUserIdRef.current === activeUserId) {
+          const message =
+            e instanceof Error && e.message.trim()
+              ? e.message
+              : "Unable to read local database. Please try again.";
           setSnapshot({
             ...EMPTY_SNAPSHOT,
             userId: activeUserId,
             profileSettings: createDefaultProfileSettings(activeUserId),
-            hydrated: true,
+            hydrated: false,
+            loadError: message,
           });
         }
       }
@@ -253,7 +282,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, activeUserId, prefsHydrated]);
+  }, [isLoaded, activeUserId, prefsHydrated, hydrationNonce]);
 
   const requireUserId = useCallback((): string => {
     const uid = activeUserId ?? activeUserIdRef.current;
@@ -462,6 +491,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       customCategories,
       profileSettings,
       hydrated,
+      loadError,
       balancesHidden,
     } = activeSnapshot;
     const primaryAsset = assets.find((a) => a.isPrimary) ?? assets[0] ?? null;
@@ -498,6 +528,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       customCategories,
       profileSettings,
       hydrated,
+      loadError,
       balancesHidden,
       primaryAsset,
       bankTotal,
@@ -509,6 +540,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       displayCurrency,
       toggleBalancesHidden,
       refresh,
+      retryHydration,
       addAsset,
       updateAsset,
       deleteAsset,
@@ -530,6 +562,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     prefs.currencyCode,
     toggleBalancesHidden,
     refresh,
+    retryHydration,
     addAsset,
     updateAsset,
     deleteAsset,

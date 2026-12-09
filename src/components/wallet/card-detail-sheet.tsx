@@ -176,8 +176,12 @@ function CardDetailBody({
     if (entry.kind === "transfer") {
       const xfer = entry.transfer;
       const isInbound = xfer.toAssetId === liveAsset.id;
-      const fromName = assetNameMap.get(xfer.fromAssetId) ?? "Account";
-      const toName = assetNameMap.get(xfer.toAssetId) ?? "Account";
+      const fromName = xfer.fromAssetId
+        ? (assetNameMap.get(xfer.fromAssetId) ?? "Deleted Account")
+        : "Deleted Account";
+      const toName = xfer.toAssetId
+        ? (assetNameMap.get(xfer.toAssetId) ?? "Deleted Account")
+        : "Deleted Account";
 
       return (
         <React.Fragment key={entry.id}>

@@ -15,6 +15,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "@clerk/expo";
 import {
+  AlertCircle,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -28,6 +29,7 @@ import {
   Minus,
   Palette,
   Plus,
+  RotateCcw,
   ScanLine,
   Wallet,
 } from "lucide-react-native";
@@ -90,11 +92,13 @@ export default function HomeScreen() {
     transactions,
     customCategories,
     hydrated,
+    loadError,
     balancesHidden,
     totalLiquidBalance,
     totalCreditDue,
     displayCurrency,
     toggleBalancesHidden,
+    retryHydration,
   } = useFinanceStore();
 
   const blurTargetRef = useRef<View | null>(null);
@@ -316,6 +320,51 @@ export default function HomeScreen() {
     ],
     [router, textPrimary],
   );
+
+  if (isLoaded && user?.id && loadError) {
+    return (
+      <View
+        style={[
+          styles.loadingRoot,
+          { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
+        ]}
+      >
+        <View className="w-full max-w-[340px] bg-white dark:bg-[#1C1C1E] rounded-3xl p-7 border border-black/[0.04] dark:border-white/[0.08] items-center gap-4">
+          <View className="w-14 h-14 rounded-full bg-[#FF3B30]/12 items-center justify-center">
+            <AlertCircle size={26} color="#FF3B30" strokeWidth={1.9} />
+          </View>
+          <View className="items-center gap-1.5">
+            <Text
+              style={{ color: textPrimary }}
+              className="text-[18px] font-jakarta-bold text-center"
+            >
+              Unable to Load Accounts
+            </Text>
+            <Text
+              style={{ color: textSecondary }}
+              className="text-[13px] font-jakarta text-center leading-[19px]"
+            >
+              {loadError}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              retryHydration();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading accounts"
+            className="flex-row items-center gap-2 px-5 h-11 rounded-full bg-[#007AFF] active:opacity-85"
+          >
+            <RotateCcw size={15} color="#FFFFFF" strokeWidth={2.4} />
+            <Text className="text-[14px] font-jakarta-bold text-white">
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   // Clean loading state until Clerk user & SQLite store hydrate
   if (!isLoaded || !user?.id || !hydrated) {

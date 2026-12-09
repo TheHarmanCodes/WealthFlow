@@ -39,6 +39,7 @@ export interface TransactionRecord {
   notes?: string;
   tags: string[];
   attachments: TransactionAttachment[];
+  appliedDelta?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -110,6 +111,7 @@ interface TransactionRow {
   notes: string | null;
   tags_json: string | null;
   attachments_json: string | null;
+  applied_delta: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -117,8 +119,8 @@ interface TransactionRow {
 interface AssetTransferRow {
   id: string;
   user_id: string;
-  from_asset_id: string;
-  to_asset_id: string;
+  from_asset_id: string | null;
+  to_asset_id: string | null;
   amount: number;
   note: string | null;
   occurred_at: string;
@@ -263,6 +265,7 @@ export function getDatabase(): SQLite.SQLiteDatabase {
         notes TEXT,
         tags_json TEXT,
         attachments_json TEXT,
+        applied_delta REAL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -279,8 +282,8 @@ export function getDatabase(): SQLite.SQLiteDatabase {
       CREATE TABLE IF NOT EXISTS asset_transfers (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
-        from_asset_id TEXT NOT NULL REFERENCES wallet_assets(id) ON DELETE CASCADE,
-        to_asset_id TEXT NOT NULL REFERENCES wallet_assets(id) ON DELETE CASCADE,
+        from_asset_id TEXT REFERENCES wallet_assets(id) ON DELETE SET NULL,
+        to_asset_id TEXT REFERENCES wallet_assets(id) ON DELETE SET NULL,
         amount REAL NOT NULL,
         note TEXT,
         occurred_at TEXT NOT NULL
@@ -321,6 +324,51 @@ export function getDatabase(): SQLite.SQLiteDatabase {
         updated_at TEXT NOT NULL
       );
     `);
+
+    const txColumns = dbInstance.getAllSync<{ name: string }>(
+      `PRAGMA table_info(transactions)`,
+    );
+    if (!txColumns.some((col) => col.name === "applied_delta")) {
+      dbInstance.execSync(
+        `ALTER TABLE transactions ADD COLUMN applied_delta REAL;`,
+      );
+    }
+
+    const transferSchema = dbInstance.getFirstSync<{ sql: string | null }>(
+      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'asset_transfers'`,
+    );
+    if (transferSchema?.sql?.toUpperCase().includes("ON DELETE CASCADE")) {
+      dbInstance.execSync(`PRAGMA foreign_keys = OFF;`);
+      try {
+        dbInstance.withTransactionSync(() => {
+          dbInstance!.execSync(`
+            CREATE TABLE asset_transfers_new (
+              id TEXT PRIMARY KEY,
+              user_id TEXT NOT NULL,
+              from_asset_id TEXT REFERENCES wallet_assets(id) ON DELETE SET NULL,
+              to_asset_id TEXT REFERENCES wallet_assets(id) ON DELETE SET NULL,
+              amount REAL NOT NULL,
+              note TEXT,
+              occurred_at TEXT NOT NULL
+            );
+            INSERT INTO asset_transfers_new (
+              id, user_id, from_asset_id, to_asset_id, amount, note, occurred_at
+            )
+            SELECT id, user_id, from_asset_id, to_asset_id, amount, note, occurred_at
+            FROM asset_transfers;
+            DROP TABLE asset_transfers;
+            ALTER TABLE asset_transfers_new RENAME TO asset_transfers;
+            CREATE INDEX IF NOT EXISTS idx_asset_transfers_user_id
+              ON asset_transfers(user_id);
+            CREATE INDEX IF NOT EXISTS idx_asset_transfers_assets
+              ON asset_transfers(from_asset_id, to_asset_id);
+          `);
+        });
+      } finally {
+        dbInstance.execSync(`PRAGMA foreign_keys = ON;`);
+      }
+    }
+
     schemaInitialized = true;
   }
   return dbInstance;
@@ -397,6 +445,10 @@ function mapTransactionRow(row: TransactionRow): TransactionRecord {
     notes: row.notes ?? undefined,
     tags: parseJsonArray<string>(row.tags_json),
     attachments: parseJsonArray<TransactionAttachment>(row.attachments_json),
+    appliedDelta:
+      row.applied_delta !== null && Number.isFinite(row.applied_delta)
+        ? row.applied_delta
+        : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -576,6 +628,22 @@ export function updateWalletAsset(
     const current = mapAssetRow(existingRow);
 
     const nextType = patch.type ?? current.type;
+    const isCurrentCredit = current.type === "credit";
+    const isNextCredit = nextType === "credit";
+    if (isCurrentCredit !== isNextCredit) {
+      const legacyRows = db.getAllSync<TransactionRow>(
+        `SELECT * FROM transactions WHERE user_id = ? AND asset_id = ? AND applied_delta IS NULL`,
+        [uid, id],
+      );
+      for (const row of legacyRows) {
+        const tx = mapTransactionRow(row);
+        const delta = getAssetBalanceDelta(current.type, tx.type, tx.amount);
+        db.runSync(
+          `UPDATE transactions SET applied_delta = ? WHERE id = ? AND user_id = ?`,
+          [delta, tx.id, uid],
+        );
+      }
+    }
     const nextIsPrimary =
       patch.isPrimary !== undefined ? patch.isPrimary : current.isPrimary;
 
@@ -713,8 +781,14 @@ export async function deleteWalletAsset(
     }
 
     db.runSync(
-      `DELETE FROM asset_transfers WHERE user_id = ? AND (from_asset_id = ? OR to_asset_id = ?)`,
-      [uid, id, id],
+      `DELETE FROM asset_transfers
+       WHERE user_id = ?
+         AND (
+           (from_asset_id = ? AND (to_asset_id IS NULL OR to_asset_id = ?))
+           OR
+           (to_asset_id = ? AND (from_asset_id IS NULL OR from_asset_id = ?))
+         )`,
+      [uid, id, id, id, id],
     );
     db.runSync(
       `DELETE FROM transactions WHERE user_id = ? AND asset_id = ?`,
@@ -806,8 +880,8 @@ export function createTransaction(
       `INSERT INTO transactions (
         id, user_id, type, amount, title, category_id, asset_id,
         payment_method, occurred_at, has_explicit_time, notes,
-        tags_json, attachments_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        tags_json, attachments_json, applied_delta, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         uid,
@@ -822,6 +896,7 @@ export function createTransaction(
         input.notes?.trim() || null,
         tags.length > 0 ? JSON.stringify(tags) : null,
         attachments.length > 0 ? JSON.stringify(attachments) : null,
+        delta,
         now,
         now,
       ],
@@ -876,11 +951,9 @@ export async function updateTransaction(
     );
     if (oldAssetRow) {
       const oldAsset = mapAssetRow(oldAssetRow);
-      const oldDelta = getAssetBalanceDelta(
-        oldAsset.type,
-        existing.type,
-        existing.amount,
-      );
+      const oldDelta =
+        existing.appliedDelta ??
+        getAssetBalanceDelta(oldAsset.type, existing.type, existing.amount);
       const revertedBalance = roundMoney(oldAsset.balance - oldDelta);
       db.runSync(
         `UPDATE wallet_assets SET balance = ? WHERE id = ? AND user_id = ?`,
@@ -921,6 +994,7 @@ export async function updateTransaction(
         notes = ?,
         tags_json = ?,
         attachments_json = ?,
+        applied_delta = ?,
         updated_at = ?
       WHERE id = ? AND user_id = ?`,
       [
@@ -935,6 +1009,7 @@ export async function updateTransaction(
         updatedInput.notes?.trim() || null,
         tags.length > 0 ? JSON.stringify(tags) : null,
         nextAttachments.length > 0 ? JSON.stringify(nextAttachments) : null,
+        newDelta,
         now,
         id,
         uid,
@@ -984,11 +1059,9 @@ export async function deleteTransaction(
     );
     if (assetRow) {
       const asset = mapAssetRow(assetRow);
-      const originalDelta = getAssetBalanceDelta(
-        asset.type,
-        existing.type,
-        existing.amount,
-      );
+      const originalDelta =
+        existing.appliedDelta ??
+        getAssetBalanceDelta(asset.type, existing.type, existing.amount);
       const restoredBalance = roundMoney(asset.balance - originalDelta);
       db.runSync(
         `UPDATE wallet_assets SET balance = ? WHERE id = ? AND user_id = ?`,
@@ -1243,56 +1316,82 @@ export async function updateCustomCategory(
   const uid = assertUserId(userId);
   const db = getDatabase();
   const now = new Date().toISOString();
-
-  const existing = db.getFirstSync<CustomCategoryRow>(
-    `SELECT * FROM custom_categories WHERE id = ? AND user_id = ?`,
-    [id, uid],
-  );
-  if (!existing) {
-    throw new Error("Custom category not found.");
-  }
-
   const nextImageUri =
     input.iconSource === "image" ? (input.customImageUri ?? null) : null;
 
-  db.runSync(
-    `UPDATE custom_categories SET
-      type = ?,
-      name = ?,
-      color = ?,
-      icon_source = ?,
-      icon_name = ?,
-      custom_image_uri = ?,
-      updated_at = ?
-    WHERE id = ? AND user_id = ?`,
-    [
-      input.type,
-      input.name.trim(),
-      input.color,
-      input.iconSource,
-      input.iconSource === "lucide" ? (input.iconName ?? "Tag") : null,
-      nextImageUri,
-      now,
-      id,
-      uid,
-    ],
-  );
+  let oldImageToDelete: string | null = null;
+  let updatedRow: CustomCategoryRow | null = null;
 
-  if (
-    existing.custom_image_uri &&
-    existing.custom_image_uri !== nextImageUri
-  ) {
-    await deleteCategoryIconFile(existing.custom_image_uri);
+  db.withTransactionSync(() => {
+    const existing = db.getFirstSync<CustomCategoryRow>(
+      `SELECT * FROM custom_categories WHERE id = ? AND user_id = ?`,
+      [id, uid],
+    );
+    if (!existing) {
+      throw new Error("Custom category not found.");
+    }
+
+    if (existing.type !== input.type) {
+      const prevType: TransactionType =
+        existing.type === "income" ? "income" : "expense";
+      const altType: TransactionType =
+        prevType === "income" ? "expense" : "income";
+      db.runSync(
+        `UPDATE transactions SET category_id = ?, updated_at = ?
+         WHERE user_id = ? AND category_id = ? AND type = ?`,
+        [getOtherCategoryId(prevType), now, uid, id, prevType],
+      );
+      db.runSync(
+        `UPDATE transactions SET category_id = ?, updated_at = ?
+         WHERE user_id = ? AND category_id = ? AND type = ?`,
+        [getOtherCategoryId(altType), now, uid, id, altType],
+      );
+    }
+
+    db.runSync(
+      `UPDATE custom_categories SET
+        type = ?,
+        name = ?,
+        color = ?,
+        icon_source = ?,
+        icon_name = ?,
+        custom_image_uri = ?,
+        updated_at = ?
+      WHERE id = ? AND user_id = ?`,
+      [
+        input.type,
+        input.name.trim(),
+        input.color,
+        input.iconSource,
+        input.iconSource === "lucide" ? (input.iconName ?? "Tag") : null,
+        nextImageUri,
+        now,
+        id,
+        uid,
+      ],
+    );
+
+    if (
+      existing.custom_image_uri &&
+      existing.custom_image_uri !== nextImageUri
+    ) {
+      oldImageToDelete = existing.custom_image_uri;
+    }
+
+    updatedRow = db.getFirstSync<CustomCategoryRow>(
+      `SELECT * FROM custom_categories WHERE id = ? AND user_id = ?`,
+      [id, uid],
+    );
+  });
+
+  if (oldImageToDelete) {
+    await deleteCategoryIconFile(oldImageToDelete);
   }
 
-  const updated = db.getFirstSync<CustomCategoryRow>(
-    `SELECT * FROM custom_categories WHERE id = ? AND user_id = ?`,
-    [id, uid],
-  );
-  if (!updated) {
+  if (!updatedRow) {
     throw new Error("Failed to load updated custom category.");
   }
-  return mapCustomCategoryRow(updated);
+  return mapCustomCategoryRow(updatedRow);
 }
 
 export async function deleteCustomCategory(
@@ -1434,7 +1533,63 @@ export function upsertUserProfileSettings(
 const LEGACY_ASSETS_KEY = "wealthflow_wallet_assets_v1";
 const LEGACY_ACTIVITIES_KEY = "wealthflow_wallet_activities_v1";
 const MIGRATED_FLAG_PREFIX = "wealthflow_sqlite_wallet_migrated_v1_";
-const STARTER_IDS = new Set(["starter_bank_account", "starter_everyday_cash"]);
+const STARTER_DEFAULTS: Record<
+  string,
+  {
+    name: string;
+    type: WalletAssetType;
+    holderName: string;
+    brandId: string;
+    themeId: string;
+    patternId: string;
+    isUpiLinked: boolean;
+    isPrimary: boolean;
+  }
+> = {
+  starter_bank_account: {
+    name: "Bank Account",
+    type: "bank",
+    holderName: "Account Holder",
+    brandId: "hdfc",
+    themeId: "midnight",
+    patternId: "none",
+    isUpiLinked: true,
+    isPrimary: true,
+  },
+  starter_everyday_cash: {
+    name: "Everyday Cash",
+    type: "cash",
+    holderName: "Physical Wallet",
+    brandId: "cash",
+    themeId: "mint",
+    patternId: "none",
+    isUpiLinked: false,
+    isPrimary: false,
+  },
+};
+
+function isUntouchedStarterAsset(raw: Record<string, unknown>): boolean {
+  const id = String(raw.id);
+  const defaults = STARTER_DEFAULTS[id];
+  if (!defaults) return false;
+
+  const balance = Number(raw.balance ?? 0);
+  if (balance !== 0) return false;
+  if (String(raw.name ?? "") !== defaults.name) return false;
+  if (String(raw.type ?? "") !== defaults.type) return false;
+  if (String(raw.holderName ?? defaults.holderName) !== defaults.holderName) {
+    return false;
+  }
+  if (String(raw.brandId ?? defaults.brandId) !== defaults.brandId) return false;
+  if (String(raw.themeId ?? defaults.themeId) !== defaults.themeId) return false;
+  if (String(raw.patternId ?? "none") !== defaults.patternId) return false;
+  if (Boolean(raw.isUpiLinked) !== defaults.isUpiLinked) return false;
+  if (Boolean(raw.isPrimary) !== defaults.isPrimary) return false;
+  if (raw.cardNumberLast4 || raw.expiry || raw.customLogoUri) return false;
+  if (raw.creditLimit !== undefined && raw.creditLimit !== null) return false;
+  if (raw.billingDay !== undefined && raw.billingDay !== null) return false;
+  return true;
+}
 
 /**
  * One-time safe migration of user-created Wallet cards from legacy AsyncStorage
@@ -1486,10 +1641,7 @@ export async function migrateLegacyAsyncStorageWallet(
         typeof item === "object" &&
         item !== null &&
         typeof (item as Record<string, unknown>).id === "string" &&
-        !(
-          STARTER_IDS.has(String((item as Record<string, unknown>).id)) &&
-          Number((item as Record<string, unknown>).balance ?? 0) === 0
-        ),
+        !isUntouchedStarterAsset(item as Record<string, unknown>),
     );
 
     if (validLegacyAssets.length === 0) {
@@ -1498,11 +1650,19 @@ export async function migrateLegacyAsyncStorageWallet(
     }
 
     const db = getDatabase();
-    const migratedAssetIds = new Set<string>();
+    const legacyToMigratedAssetId = new Map<string, string>();
 
     db.withTransactionSync(() => {
       for (const raw of validLegacyAssets) {
-        const assetId = String(raw.id);
+        const rawAssetId = String(raw.id);
+        const existingOwner = db.getFirstSync<{ user_id: string }>(
+          `SELECT user_id FROM wallet_assets WHERE id = ?`,
+          [rawAssetId],
+        );
+        const needsScopedId =
+          rawAssetId in STARTER_DEFAULTS ||
+          (existingOwner !== null && existingOwner.user_id !== uid);
+        const assetId = needsScopedId ? `${rawAssetId}_${safeScope}` : rawAssetId;
         const type: WalletAssetType =
           raw.type === "credit" ||
           raw.type === "cash" ||
@@ -1518,7 +1678,7 @@ export async function migrateLegacyAsyncStorageWallet(
           typeof raw.cardNumberLast4 === "string" ? raw.cardNumberLast4 : null,
         );
 
-        db.runSync(
+        const insertResult = db.runSync(
           `INSERT OR IGNORE INTO wallet_assets (
             id, user_id, name, type, balance, credit_limit, billing_day,
             holder_name, card_number_last4, expiry, brand_id, custom_logo_uri,
@@ -1567,7 +1727,17 @@ export async function migrateLegacyAsyncStorageWallet(
               : new Date().toISOString(),
           ],
         );
-        migratedAssetIds.add(assetId);
+
+        const importedRow =
+          insertResult.changes > 0
+            ? { id: assetId }
+            : db.getFirstSync<{ id: string }>(
+                `SELECT id FROM wallet_assets WHERE id = ? AND user_id = ?`,
+                [assetId, uid],
+              );
+        if (importedRow) {
+          legacyToMigratedAssetId.set(rawAssetId, importedRow.id);
+        }
       }
 
       if (rawActivities) {
@@ -1580,9 +1750,13 @@ export async function migrateLegacyAsyncStorageWallet(
               const actId = String(rec.id ?? createId("act"));
               const kind = rec.kind;
               const amount = Number(rec.amount ?? 0);
-              const assetId = String(rec.assetId ?? "");
-              const toAssetId =
+              const rawAssetId = String(rec.assetId ?? "");
+              const rawToAssetId =
                 typeof rec.toAssetId === "string" ? rec.toAssetId : null;
+              const mappedAssetId = legacyToMigratedAssetId.get(rawAssetId);
+              const mappedToAssetId = rawToAssetId
+                ? legacyToMigratedAssetId.get(rawToAssetId)
+                : undefined;
               const occurredAt = String(
                 rec.date ?? rec.createdAt ?? new Date().toISOString(),
               );
@@ -1591,9 +1765,8 @@ export async function migrateLegacyAsyncStorageWallet(
 
               if (
                 kind === "transfer" &&
-                toAssetId &&
-                migratedAssetIds.has(assetId) &&
-                migratedAssetIds.has(toAssetId)
+                mappedAssetId &&
+                mappedToAssetId
               ) {
                 db.runSync(
                   `INSERT OR IGNORE INTO asset_transfers (
@@ -1602,8 +1775,8 @@ export async function migrateLegacyAsyncStorageWallet(
                   [
                     actId,
                     uid,
-                    assetId,
-                    toAssetId,
+                    mappedAssetId,
+                    mappedToAssetId,
                     roundMoney(amount),
                     typeof rec.note === "string" ? rec.note : null,
                     occurredAt,
@@ -1611,7 +1784,7 @@ export async function migrateLegacyAsyncStorageWallet(
                 );
               } else if (
                 (kind === "expense" || kind === "income") &&
-                migratedAssetIds.has(assetId)
+                mappedAssetId
               ) {
                 const now = String(rec.createdAt ?? occurredAt);
                 db.runSync(
@@ -1627,7 +1800,7 @@ export async function migrateLegacyAsyncStorageWallet(
                     roundMoney(amount),
                     String(rec.title ?? (kind === "income" ? "Income" : "Expense")),
                     kind === "income" ? "gift_other" : "other_expense",
-                    assetId,
+                    mappedAssetId,
                     null,
                     occurredAt,
                     0,
@@ -1647,7 +1820,9 @@ export async function migrateLegacyAsyncStorageWallet(
       }
     });
 
-    await AsyncStorage.setItem(migratedKey, "1");
+    if (legacyToMigratedAssetId.size > 0) {
+      await AsyncStorage.setItem(migratedKey, "1");
+    }
   } catch (err) {
     console.warn("[Database] Legacy migration skipped due to error:", err);
   }

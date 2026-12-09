@@ -143,12 +143,22 @@ export function TransactionFormSheet({
   onClose,
   onSaved,
 }: TransactionFormSheetProps) {
+  const [saving, setSaving] = useState(false);
+  const cancelRef = useRef<(() => void) | null>(null);
+
   return (
     <Modal
       visible={visible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (saving) return;
+        if (cancelRef.current) {
+          cancelRef.current();
+        } else {
+          onClose();
+        }
+      }}
     >
       {visible ? (
         <TransactionFormBody
@@ -159,6 +169,9 @@ export function TransactionFormSheet({
           initialType={initialType}
           editingTransaction={editingTransaction}
           autoTriggerScanReceipt={autoTriggerScanReceipt}
+          saving={saving}
+          setSaving={setSaving}
+          cancelRef={cancelRef}
           onClose={onClose}
           onSaved={onSaved}
         />
@@ -171,9 +184,16 @@ function TransactionFormBody({
   initialType,
   editingTransaction,
   autoTriggerScanReceipt,
+  saving,
+  setSaving,
+  cancelRef,
   onClose,
   onSaved,
-}: Omit<TransactionFormSheetProps, "visible">) {
+}: Omit<TransactionFormSheetProps, "visible"> & {
+  saving: boolean;
+  setSaving: (value: boolean) => void;
+  cancelRef: React.MutableRefObject<(() => void) | null>;
+}) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const { prefs } = usePreferences();
@@ -250,7 +270,6 @@ function TransactionFormBody({
   const [previewAttachment, setPreviewAttachment] =
     useState<TransactionAttachment | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [saving, setSaving] = useState<boolean>(false);
 
   useEffect(() => {
     if (autoTriggerScanReceipt) return;
@@ -514,6 +533,7 @@ function TransactionFormBody({
   }, [autoTriggerScanReceipt, handlePickImage]);
 
   const handleRemoveAttachment = (att: TransactionAttachment) => {
+    if (saving) return;
     Haptics.selectionAsync().catch(() => {});
     setAttachments((prev) => prev.filter((item) => item.id !== att.id));
     if (sessionCopiedUrisRef.current.has(att.uri)) {
@@ -522,7 +542,8 @@ function TransactionFormBody({
     }
   };
 
-  const handleCancel = () => {
+  const handleCancel = useCallback(() => {
+    if (saving) return;
     const unsavedUris = Array.from(sessionCopiedUrisRef.current).map((uri) => ({
       uri,
     }));
@@ -531,7 +552,14 @@ function TransactionFormBody({
       sessionCopiedUrisRef.current.clear();
     }
     onClose();
-  };
+  }, [onClose, saving]);
+
+  useEffect(() => {
+    cancelRef.current = handleCancel;
+    return () => {
+      cancelRef.current = null;
+    };
+  }, [cancelRef, handleCancel]);
 
   const handleQuickCreateCash = async () => {
     if (creatingCashWallet) return;
@@ -668,9 +696,11 @@ function TransactionFormBody({
       >
         <Pressable
           onPress={handleCancel}
+          disabled={saving}
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Cancel"
+          style={{ opacity: saving ? 0.45 : 1 }}
           className="py-1 pr-2 active:opacity-65"
         >
           <Text className="text-[16px] font-jakarta-medium text-[#007AFF]">
@@ -1692,6 +1722,7 @@ function TransactionFormBody({
                           </View>
 
                           <Pressable
+                            disabled={saving}
                             onPress={(e) => {
                               e.stopPropagation();
                               handleRemoveAttachment(att);
@@ -1699,6 +1730,7 @@ function TransactionFormBody({
                             hitSlop={8}
                             accessibilityRole="button"
                             accessibilityLabel={`Remove ${att.name}`}
+                            style={{ opacity: saving ? 0.4 : 1 }}
                             className="w-6 h-6 rounded-full bg-black/15 dark:bg-white/20 items-center justify-center"
                           >
                             <X size={12} color="#FFFFFF" strokeWidth={2.5} />
@@ -1729,12 +1761,12 @@ function TransactionFormBody({
       <CategoryEditorModal
         visible={customCategoryModalOpen}
         initialType={type}
+        lockType
         onClose={() => setCustomCategoryModalOpen(false)}
         onSaved={(saved) => {
-          if (saved.type !== type) {
-            setType(saved.type);
+          if (saved.type === type) {
+            setCategoryId(saved.id);
           }
-          setCategoryId(saved.id);
         }}
       />
 
