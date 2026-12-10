@@ -2,59 +2,24 @@ import React from "react";
 import { Pressable, ScrollView, Text, useColorScheme } from "react-native";
 import * as Haptics from "expo-haptics";
 import {
-  CreditCard,
   FileSpreadsheet,
+  ListFilter,
   PieChart,
   Receipt,
-  Sparkles,
+  TrendingUp,
 } from "lucide-react-native";
+import { AI_QUICK_PROMPTS, type AiQuickPrompt } from "@/lib/ai-greetings";
 
-export interface FinancialSuggestion {
-  id: string;
-  label: string;
-  prompt: string;
-  Icon: React.ComponentType<{
-    size?: number;
-    color?: string;
-    strokeWidth?: number;
-  }>;
-}
-
-const SUGGESTIONS: FinancialSuggestion[] = [
-  {
-    id: "scan-receipt",
-    label: "Scan Receipt",
-    prompt: "How do I scan and categorize a receipt?",
-    Icon: Receipt,
-  },
-  {
-    id: "monthly-breakdown",
-    label: "Monthly Breakdown",
-    prompt: "Show my monthly spending breakdown",
-    Icon: PieChart,
-  },
-  {
-    id: "card-utilization",
-    label: "Card Utilization",
-    prompt: "What is my current credit card utilization?",
-    Icon: CreditCard,
-  },
-  {
-    id: "export-pdf",
-    label: "Export PDF Report",
-    prompt: "Export a PDF financial summary report",
-    Icon: FileSpreadsheet,
-  },
-  {
-    id: "savings-tips",
-    label: "Savings Tips",
-    prompt: "Give me personalized savings tips based on my spending",
-    Icon: Sparkles,
-  },
-];
+const ICON_MAP = {
+  Receipt,
+  FileSpreadsheet,
+  TrendingUp,
+  PieChart,
+  ListFilter,
+} as const;
 
 interface SuggestionChipsProps {
-  onSelect: (suggestion: FinancialSuggestion) => void;
+  onSelect: (suggestion: AiQuickPrompt) => void;
   disabled?: boolean;
 }
 
@@ -73,8 +38,8 @@ export function SuggestionChips({
       contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingVertical: 4 }}
       className="mb-2"
     >
-      {SUGGESTIONS.map((item) => {
-        const Icon = item.Icon;
+      {AI_QUICK_PROMPTS.map((item) => {
+        const Icon = ICON_MAP[item.iconName];
         return (
           <Pressable
             key={item.id}
@@ -85,7 +50,7 @@ export function SuggestionChips({
             }}
             accessibilityRole="button"
             accessibilityLabel={item.label}
-            style={{ borderCurve: "continuous" }}
+            style={{ borderCurve: "continuous", opacity: disabled ? 0.55 : 1 }}
             className="rounded-full bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-2 flex-row items-center gap-2 active:opacity-75"
           >
             <Icon size={15} color={iconColor} strokeWidth={2.1} />

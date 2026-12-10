@@ -1,12 +1,35 @@
-import React, { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useColorScheme,
+} from "react-native";
+import { BlurView } from "expo-blur";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, FileText, Image as ImageIcon } from "lucide-react-native";
-import { AnimatedBottomSheet } from "@/components/profile/animated-bottom-sheet";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  Camera,
+  ChevronRight,
+  FileText,
+  Image as ImageIcon,
+} from "lucide-react-native";
 import {
   chatAttachmentSchema,
+  copyAiAttachmentToUploads,
   normalizeMimeType,
   resolvePickerAssetSize,
   type ChatAttachment,
@@ -18,9 +41,12 @@ export type AttachmentPickResult =
 
 interface AttachmentActionSheetProps {
   visible: boolean;
+  userId: string | null;
   onClose: () => void;
   onPicked: (result: AttachmentPickResult) => void;
 }
+
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 function buildAttachmentId(): string {
   return `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -31,12 +57,66 @@ function extractNameFromUri(uri: string, fallback: string): string {
   return segment && segment.trim().length > 0 ? segment : fallback;
 }
 
-export function AttachmentActionSheet({
-  visible,
+export function AttachmentActionSheet(props: AttachmentActionSheetProps) {
+  if (!props.visible) return null;
+  return <AttachmentActionSheetBody {...props} />;
+}
+
+function AttachmentActionSheetBody({
+  userId,
   onClose,
   onPicked,
 }: AttachmentActionSheetProps) {
+  const isDark = useColorScheme() === "dark";
+  const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
+
+  const translateY = useSharedValue(340);
+  const backdropOpacity = useSharedValue(0);
+  const isClosing = useSharedValue(0);
+
+  useEffect(() => {
+    isClosing.set(0);
+    translateY.set(340);
+    backdropOpacity.set(0);
+    backdropOpacity.set(withTiming(1, { duration: 190, easing: EASE_OUT }));
+    translateY.set(
+      withSpring(0, {
+        duration: 280,
+        dampingRatio: 0.9,
+        overshootClamping: true,
+      }),
+    );
+  }, [backdropOpacity, isClosing, translateY]);
+
+  const requestClose = useCallback(
+    (afterClose?: () => void) => {
+      if (isClosing.get() === 1) return;
+      isClosing.set(1);
+      backdropOpacity.set(withTiming(0, { duration: 160, easing: EASE_OUT }));
+      translateY.set(
+        withTiming(
+          340,
+          { duration: 190, easing: EASE_OUT },
+          (finished) => {
+            if (finished) scheduleOnRN(onClose);
+          },
+        ),
+      );
+      if (afterClose) {
+        setTimeout(afterClose, 200);
+      }
+    },
+    [backdropOpacity, isClosing, onClose, translateY],
+  );
+
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.get() }],
+  }));
+
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.get(),
+  }));
 
   const validateAndEmit = async (params: {
     kind: "image" | "file";
@@ -77,24 +157,36 @@ export function AttachmentActionSheet({
       return;
     }
 
-    onPicked({ ok: true, attachment: parsed.data });
+    try {
+      const persisted = userId
+        ? await copyAiAttachmentToUploads(parsed.data, userId)
+        : parsed.data;
+      onPicked({ ok: true, attachment: persisted });
+    } catch (err) {
+      onPicked({
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Could not save attached file into workspace.",
+      });
+    }
   };
 
-  const handlePickImage = async (
-    source: "library" | "camera",
-    requestClose: () => void,
-  ) => {
+  const handlePickImage = async (source: "library" | "camera") => {
     if (busy) return;
     setBusy(true);
     try {
       if (source === "camera") {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          requestClose();
-          onPicked({
-            ok: false,
-            error: "Camera permission is required to capture a receipt photo.",
-          });
+          requestClose(() =>
+            onPicked({
+              ok: false,
+              error:
+                "Camera permission is required to capture a receipt photo.",
+            }),
+          );
           return;
         }
         const res = await ImagePicker.launchCameraAsync({
@@ -109,18 +201,21 @@ export function AttachmentActionSheet({
         await validateAndEmit({
           kind: "image",
           uri: asset.uri,
-          name: asset.fileName ?? extractNameFromUri(asset.uri, "camera-receipt.jpg"),
+          name:
+            asset.fileName ?? extractNameFromUri(asset.uri, "camera-receipt.jpg"),
           mimeType: asset.mimeType,
           reportedSize: asset.fileSize,
         });
       } else {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!perm.granted) {
-          requestClose();
-          onPicked({
-            ok: false,
-            error: "Photo library permission is required to select an image.",
-          });
+          requestClose(() =>
+            onPicked({
+              ok: false,
+              error:
+                "Photo library permission is required to select an image.",
+            }),
+          );
           return;
         }
         const res = await ImagePicker.launchImageLibraryAsync({
@@ -141,17 +236,18 @@ export function AttachmentActionSheet({
         });
       }
     } catch {
-      requestClose();
-      onPicked({
-        ok: false,
-        error: "Could not open photo picker. Please try again.",
-      });
+      requestClose(() =>
+        onPicked({
+          ok: false,
+          error: "Could not open photo picker. Please try again.",
+        }),
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  const handlePickDocument = async (requestClose: () => void) => {
+  const handlePickDocument = async () => {
     if (busy) return;
     setBusy(true);
     try {
@@ -173,118 +269,253 @@ export function AttachmentActionSheet({
         reportedSize: asset.size,
       });
     } catch {
-      requestClose();
-      onPicked({
-        ok: false,
-        error: "Could not open document picker. Please try again.",
-      });
+      requestClose(() =>
+        onPicked({
+          ok: false,
+          error: "Could not open document picker. Please try again.",
+        }),
+      );
     } finally {
       setBusy(false);
     }
   };
 
+  const dividerColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
+  const textPrimary = isDark ? "#FFFFFF" : "#111827";
+  const textMuted = isDark ? "#8E8E93" : "#6E6E73";
+  const sheetShadow = isDark
+    ? "0 12px 32px rgba(0, 0, 0, 0.55)"
+    : "0 12px 32px rgba(15, 23, 42, 0.16)";
+
   return (
-    <AnimatedBottomSheet visible={visible} onClose={onClose}>
-      {(requestClose) => (
-        <View className="px-5 pb-3">
-          <View className="flex-row items-center justify-between mb-3 px-1">
-            <View>
-              <Text className="text-[18px] font-jakarta-bold text-[#111827] dark:text-white">
-                Add Attachment
-              </Text>
-              <Text className="text-[12px] font-jakarta-regular text-[#6E6E73] dark:text-[#8E8E93] mt-0.5">
-                Images, PDFs, or CSV statements up to 5 MB
+    <Modal
+      visible
+      transparent
+      statusBarTranslucent
+      animationType="none"
+      onRequestClose={() => requestClose()}
+    >
+      <View className="flex-1 justify-end">
+        {/* Dimmed Backdrop */}
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: "rgba(0,0,0,0.42)" },
+            backdropAnimatedStyle,
+          ]}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => requestClose()}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss attachment sheet"
+          />
+        </Animated.View>
+
+        {/* iOS Floating Action Sheet (2 detached Liquid Glass cards) */}
+        <Animated.View
+          style={[
+            {
+              paddingBottom: Math.max(insets.bottom, 12),
+            },
+            sheetAnimatedStyle,
+          ]}
+          className="mx-3 mb-2"
+        >
+          {/* Card 1: Main Attachment Card */}
+          <View
+            style={{
+              borderCurve: "continuous",
+              boxShadow: sheetShadow,
+            }}
+            className="rounded-[26px] overflow-hidden border border-black/[0.08] dark:border-white/[0.12]"
+          >
+            <BlurView
+              intensity={85}
+              tint={isDark ? "dark" : "light"}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              className="bg-white/[0.92] dark:bg-[#1C1C1E]/[0.92]"
+            />
+
+            {/* Compact Centered Header */}
+            <View
+              style={{
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: dividerColor,
+              }}
+              className="items-center justify-center px-4 py-3.5"
+            >
+              <View className="flex-row items-center gap-2">
+                <Text
+                  style={{ color: textPrimary }}
+                  className="text-[15px] font-jakarta-bold"
+                >
+                  Add Attachment
+                </Text>
+                {busy && <ActivityIndicator size="small" color="#007AFF" />}
+              </View>
+              <Text
+                style={{ color: textMuted }}
+                className="text-[12px] font-jakarta mt-0.5"
+              >
+                Up to 3 files · 5 MB max each
               </Text>
             </View>
-            {busy && <ActivityIndicator size="small" color="#007AFF" />}
-          </View>
 
-          <View
-            style={{ borderCurve: "continuous" }}
-            className="rounded-2xl bg-white dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden"
-          >
-            {/* Option 1: Photo Library / Camera */}
+            {/* Row 1: Take Photo */}
             <Pressable
               disabled={busy}
               onPress={() => {
                 Haptics.selectionAsync().catch(() => {});
-                void handlePickImage("library", requestClose);
+                void handlePickImage("camera");
               }}
               accessibilityRole="button"
-              accessibilityLabel="Photo Library or Camera"
-              className="flex-row items-center justify-between px-4 py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] active:bg-black/[0.03] dark:active:bg-white/[0.05]"
+              accessibilityLabel="Take Photo"
+              style={{
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: dividerColor,
+              }}
+              className="flex-row items-center gap-3.5 px-4 py-3.5 active:bg-black/[0.04] dark:active:bg-white/[0.06]"
             >
-              <View className="flex-row items-center gap-3 flex-1 pr-2">
-                <View className="w-10 h-10 rounded-xl bg-[#007AFF]/12 items-center justify-center">
-                  <ImageIcon size={20} color="#007AFF" strokeWidth={2} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-[15px] font-jakarta-semibold text-[#111827] dark:text-white">
-                    Photo Library / Camera
-                  </Text>
-                  <Text className="text-[12px] font-jakarta-regular text-[#6E6E73] dark:text-[#8E8E93] mt-0.5">
-                    JPG, PNG, WebP or HEIC receipt
-                  </Text>
-                </View>
-              </View>
-
-              <Pressable
-                disabled={busy}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  Haptics.selectionAsync().catch(() => {});
-                  void handlePickImage("camera", requestClose);
+              <View
+                style={{
+                  backgroundColor: "rgba(0, 122, 255, 0.14)",
+                  borderCurve: "continuous",
                 }}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel="Open Camera"
-                className="flex-row items-center gap-1.5 rounded-full bg-[#007AFF]/12 px-3 py-1.5 active:opacity-75"
+                className="w-10 h-10 rounded-[12px] items-center justify-center"
               >
-                <Camera size={14} color="#007AFF" strokeWidth={2.2} />
-                <Text className="text-[12px] font-jakarta-semibold text-[#007AFF]">
-                  Camera
+                <Camera size={20} color="#007AFF" strokeWidth={2.1} />
+              </View>
+              <View className="flex-1">
+                <Text
+                  style={{ color: textPrimary }}
+                  className="text-[15px] font-jakarta-semibold"
+                >
+                  Take Photo
                 </Text>
-              </Pressable>
+                <Text
+                  style={{ color: textMuted }}
+                  className="text-[12px] font-jakarta mt-0.5"
+                >
+                  Capture a shopping bill or paper receipt
+                </Text>
+              </View>
+              <ChevronRight size={17} color={textMuted} />
             </Pressable>
 
-            {/* Option 2: Choose Document (PDF / CSV) */}
+            {/* Row 2: Photo Library */}
             <Pressable
               disabled={busy}
               onPress={() => {
                 Haptics.selectionAsync().catch(() => {});
-                void handlePickDocument(requestClose);
+                void handlePickImage("library");
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Photo Library"
+              style={{
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: dividerColor,
+              }}
+              className="flex-row items-center gap-3.5 px-4 py-3.5 active:bg-black/[0.04] dark:active:bg-white/[0.06]"
+            >
+              <View
+                style={{
+                  backgroundColor: "rgba(52, 199, 89, 0.15)",
+                  borderCurve: "continuous",
+                }}
+                className="w-10 h-10 rounded-[12px] items-center justify-center"
+              >
+                <ImageIcon size={20} color="#34C759" strokeWidth={2.1} />
+              </View>
+              <View className="flex-1">
+                <Text
+                  style={{ color: textPrimary }}
+                  className="text-[15px] font-jakarta-semibold"
+                >
+                  Photo Library
+                </Text>
+                <Text
+                  style={{ color: textMuted }}
+                  className="text-[12px] font-jakarta mt-0.5"
+                >
+                  JPG, PNG, WebP, or HEIC receipt screenshot
+                </Text>
+              </View>
+              <ChevronRight size={17} color={textMuted} />
+            </Pressable>
+
+            {/* Row 3: Choose Document (PDF / CSV) */}
+            <Pressable
+              disabled={busy}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                void handlePickDocument();
               }}
               accessibilityRole="button"
               accessibilityLabel="Choose Document PDF or CSV"
-              className="flex-row items-center gap-3 px-4 py-3.5 active:bg-black/[0.03] dark:active:bg-white/[0.05]"
+              className="flex-row items-center gap-3.5 px-4 py-3.5 active:bg-black/[0.04] dark:active:bg-white/[0.06]"
             >
-              <View className="w-10 h-10 rounded-xl bg-[#30D158]/15 items-center justify-center">
-                <FileText size={20} color="#30D158" strokeWidth={2} />
+              <View
+                style={{
+                  backgroundColor: "rgba(175, 82, 222, 0.15)",
+                  borderCurve: "continuous",
+                }}
+                className="w-10 h-10 rounded-[12px] items-center justify-center"
+              >
+                <FileText size={20} color="#AF52DE" strokeWidth={2.1} />
               </View>
               <View className="flex-1">
-                <Text className="text-[15px] font-jakarta-semibold text-[#111827] dark:text-white">
+                <Text
+                  style={{ color: textPrimary }}
+                  className="text-[15px] font-jakarta-semibold"
+                >
                   Choose Document (PDF / CSV)
                 </Text>
-                <Text className="text-[12px] font-jakarta-regular text-[#6E6E73] dark:text-[#8E8E93] mt-0.5">
-                  Bank statements or expense exports
+                <Text
+                  style={{ color: textMuted }}
+                  className="text-[12px] font-jakarta mt-0.5"
+                >
+                  Multi-page bank statements &amp; CSV exports
                 </Text>
               </View>
+              <ChevronRight size={17} color={textMuted} />
             </Pressable>
           </View>
 
+          {/* Card 2: Detached Cancel Card */}
           <Pressable
-            onPress={() => requestClose()}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              requestClose();
+            }}
             accessibilityRole="button"
             accessibilityLabel="Cancel"
-            style={{ borderCurve: "continuous" }}
-            className="mt-3 h-12 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] items-center justify-center active:opacity-80"
+            style={{
+              borderCurve: "continuous",
+              boxShadow: sheetShadow,
+            }}
+            className="mt-2.5 rounded-[20px] h-14 overflow-hidden border border-black/[0.08] dark:border-white/[0.12] items-center justify-center active:scale-[0.98]"
           >
-            <Text className="text-[15px] font-jakarta-semibold text-[#007AFF]">
+            <BlurView
+              intensity={85}
+              tint={isDark ? "dark" : "light"}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              className="bg-white/[0.92] dark:bg-[#1C1C1E]/[0.92]"
+            />
+            <Text className="text-[16px] font-jakarta-bold text-[#007AFF]">
               Cancel
             </Text>
           </Pressable>
-        </View>
-      )}
-    </AnimatedBottomSheet>
+        </Animated.View>
+      </View>
+    </Modal>
   );
 }

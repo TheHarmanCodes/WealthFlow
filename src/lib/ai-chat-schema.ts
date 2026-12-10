@@ -1,7 +1,17 @@
-import { File } from "expo-file-system";
-import { getInfoAsync } from "expo-file-system/legacy";
+import { Directory, File, Paths } from "expo-file-system";
+import {
+  copyAsync,
+  deleteAsync,
+  documentDirectory,
+  getInfoAsync,
+  makeDirectoryAsync,
+  readAsStringAsync,
+} from "expo-file-system/legacy";
 import { z } from "zod";
+import type { PaymentMethodId, TransactionType } from "./categories";
+import type { TransactionAttachment } from "./transaction-schema";
 
+export const MAX_AI_ATTACHMENTS = 3;
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_MESSAGE_LENGTH = 2000;
 
@@ -105,6 +115,154 @@ export function formatFileSize(bytes: number): string {
   return `${kb} KB`;
 }
 
+function sanitizeScope(userId: string): string {
+  return userId.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function sanitizeFileName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9._-]/g, "_");
+}
+
+export function isManagedAiUploadUri(uri: string): boolean {
+  return uri.includes("/ai-uploads/") || uri.includes("ai-uploads");
+}
+
+/**
+ * Copies a picked image/PDF/CSV into persistent `${FileSystem.documentDirectory}wealthflow/${userId}/ai-uploads/`.
+ */
+export async function copyAiAttachmentToUploads(
+  attachment: ChatAttachment,
+  userId: string,
+): Promise<ChatAttachment> {
+  if (process.env.EXPO_OS === "web") {
+    return attachment;
+  }
+
+  const safeUser = sanitizeScope(userId);
+  const safeName = sanitizeFileName(attachment.name);
+  const destFileName = `${attachment.id}_${safeName}`;
+
+  if (documentDirectory) {
+    const dirUri = `${documentDirectory}wealthflow/${safeUser}/ai-uploads/`;
+    const destUri = `${dirUri}${destFileName}`;
+
+    if (attachment.uri.startsWith(dirUri)) {
+      return attachment;
+    }
+
+    try {
+      await makeDirectoryAsync(dirUri, { intermediates: true });
+      await copyAsync({ from: attachment.uri, to: destUri });
+      return { ...attachment, uri: destUri };
+    } catch {
+      // Fall through to modern Directory/File API
+    }
+  }
+
+  try {
+    const targetDir = new Directory(
+      Paths.document,
+      "wealthflow",
+      safeUser,
+      "ai-uploads",
+    );
+    targetDir.create({ intermediates: true, idempotent: true });
+    const destFile = new File(targetDir, destFileName);
+    if (
+      attachment.uri === destFile.uri ||
+      attachment.uri.startsWith(targetDir.uri)
+    ) {
+      return attachment;
+    }
+    const sourceFile = new File(attachment.uri);
+    sourceFile.copy(destFile);
+    return { ...attachment, uri: destFile.uri };
+  } catch (err) {
+    throw err instanceof Error
+      ? err
+      : new Error("Failed to store uploaded file in app directory.");
+  }
+}
+
+export async function deleteAiUploadFiles(
+  attachments: readonly Pick<ChatAttachment, "uri">[],
+): Promise<void> {
+  if (process.env.EXPO_OS === "web" || attachments.length === 0) return;
+
+  await Promise.all(
+    attachments.map(async (att) => {
+      if (!isManagedAiUploadUri(att.uri)) return;
+      try {
+        await deleteAsync(att.uri, { idempotent: true });
+      } catch {
+        // Ignore missing or already-removed upload
+      }
+    }),
+  );
+}
+
+export type GeminiAttachmentPayload =
+  | {
+      kind: "inlineData";
+      name: string;
+      mimeType: string;
+      base64Data: string;
+    }
+  | {
+      kind: "text";
+      name: string;
+      mimeType: string;
+      textContent: string;
+    };
+
+export async function readAiAttachmentPayload(
+  attachment: ChatAttachment,
+): Promise<GeminiAttachmentPayload> {
+  if (attachment.mimeType === "text/csv") {
+    try {
+      const textContent = await readAsStringAsync(attachment.uri, {
+        encoding: "utf8",
+      });
+      return {
+        kind: "text",
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        textContent,
+      };
+    } catch {
+      const file = new File(attachment.uri);
+      const textContent = await file.text();
+      return {
+        kind: "text",
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        textContent,
+      };
+    }
+  }
+
+  try {
+    const base64Data = await readAsStringAsync(attachment.uri, {
+      encoding: "base64",
+    });
+    return {
+      kind: "inlineData",
+      name: attachment.name,
+      mimeType: attachment.mimeType,
+      base64Data,
+    };
+  } catch {
+    const file = new File(attachment.uri);
+    const base64Data = await file.base64();
+    return {
+      kind: "inlineData",
+      name: attachment.name,
+      mimeType: attachment.mimeType,
+      base64Data,
+    };
+  }
+}
+
 export const chatAttachmentSchema = z
   .object({
     id: z.string().min(1),
@@ -146,38 +304,203 @@ export const chatAttachmentSchema = z
 
 export const sendMessageSchema = z
   .object({
-    text: z.string().trim().max(MAX_MESSAGE_LENGTH, "Message is too long").default(""),
-    attachments: z.array(chatAttachmentSchema).max(4, "Attach up to 4 files per message").default([]),
+    text: z
+      .string()
+      .trim()
+      .max(MAX_MESSAGE_LENGTH, "Message is too long")
+      .default(""),
+    attachments: z
+      .array(chatAttachmentSchema)
+      .max(
+        MAX_AI_ATTACHMENTS,
+        `Attach up to ${MAX_AI_ATTACHMENTS} files per message`,
+      )
+      .default([]),
   })
   .refine((data) => data.text.length > 0 || data.attachments.length > 0, {
     message: "Enter a message or attach a file",
   });
 
-export const reportSummaryItemSchema = z.object({
-  category: z.string(),
-  percentage: z.string(),
-  amount: z.string(),
-  color: z.string(),
+export interface TransactionLineItem {
+  name: string;
+  qty: number;
+  unitPrice: number;
+  totalPrice: number;
+}
+
+export const transactionLineItemSchema = z.object({
+  name: z.string().min(1),
+  qty: z.number().finite().positive().default(1),
+  unitPrice: z.number().finite().nonnegative().default(0),
+  totalPrice: z.number().finite().nonnegative().default(0),
 });
 
-export const reportPreviewSchema = z.object({
-  title: z.string(),
-  period: z.string(),
-  totalAmount: z.string(),
-  items: z.array(reportSummaryItemSchema),
-  note: z.string().optional(),
-});
+export type AiChartType = "bar" | "grouped_bar" | "line" | "donut" | "table";
 
-export const chatMessageSchema = z.object({
-  id: z.string().min(1),
-  role: z.enum(["user", "assistant"]),
-  text: z.string(),
-  createdAt: z.number(),
-  attachments: z.array(chatAttachmentSchema).default([]),
-  reportPreview: reportPreviewSchema.optional(),
-});
+export interface AiChartSeries {
+  name: string;
+  color: string;
+  data: number[];
+}
+
+export interface AiChartTableRow {
+  label: string;
+  primary: string;
+  secondary?: string;
+  delta?: string;
+  color?: string;
+}
+
+export interface AiChartWidget {
+  id: string;
+  chartType: AiChartType;
+  title: string;
+  subtitle?: string;
+  currency?: string;
+  labels: string[];
+  series: AiChartSeries[];
+  sliceColors?: string[];
+  tableRows?: AiChartTableRow[];
+}
+
+export interface SingleTransactionDraft {
+  type: TransactionType;
+  amount: number;
+  title: string;
+  merchantName?: string;
+  categoryId: string;
+  assetId?: string;
+  paymentMethod?: PaymentMethodId | null;
+  occurredAt: string;
+  hasExplicitTime?: boolean;
+  notes?: string;
+  tags?: string[];
+  subTotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  lineItems?: TransactionLineItem[];
+  sourceType: "ai_receipt" | "ai_statement" | "manual";
+  referenceId?: string;
+  attachments?: TransactionAttachment[];
+}
+
+export interface SingleTransactionActionCard {
+  kind: "single_transaction";
+  id: string;
+  status: "pending" | "saved" | "dismissed";
+  savedTransactionId?: string;
+  draft: SingleTransactionDraft;
+}
+
+export interface StatementQueueItem {
+  id: string;
+  type: TransactionType;
+  amount: number;
+  title: string;
+  merchantName?: string;
+  categoryId: string;
+  paymentMethod?: PaymentMethodId | null;
+  occurredAt: string;
+  notes?: string;
+  referenceId?: string;
+  rawNarration?: string;
+  needsReview: boolean;
+  reviewReason?: string;
+  isDuplicate: boolean;
+  duplicateReason?: string;
+  confidence?: "high" | "medium" | "low";
+  status: "pending" | "added" | "skipped";
+  savedTransactionId?: string;
+}
+
+export interface StatementSummaryMeta {
+  debitCount: number;
+  creditCount: number;
+  totalDebits: number;
+  totalCredits: number;
+  periodLabel?: string;
+}
+
+export interface StatementReviewQueueActionCard {
+  kind: "statement_review_queue";
+  id: string;
+  targetAssetId?: string;
+  matchedBankHint?: string;
+  statementSummary?: StatementSummaryMeta;
+  activeIndex: number;
+  items: StatementQueueItem[];
+}
+
+export interface UpdateTransactionFieldSnapshot {
+  type: TransactionType;
+  amount: number;
+  title: string;
+  categoryId: string;
+  assetId: string;
+  occurredAt: string;
+  notes?: string;
+}
+
+export interface UpdateTransactionActionCard {
+  kind: "update_transaction";
+  id: string;
+  transactionId: string;
+  status: "pending" | "applied" | "cancelled";
+  summaryLabel: string;
+  before: UpdateTransactionFieldSnapshot;
+  after: UpdateTransactionFieldSnapshot;
+}
+
+export interface DeleteTransactionCandidate {
+  transactionId: string;
+  title: string;
+  merchantName?: string;
+  categoryId: string;
+  type: TransactionType;
+  amount: number;
+  occurredAt: string;
+  assetId: string;
+  assetName: string;
+  currency: string;
+  selected: boolean;
+}
+
+export interface DeleteTransactionsActionCard {
+  kind: "delete_transactions";
+  id: string;
+  status: "pending" | "deleted" | "cancelled";
+  reason?: string;
+  items: DeleteTransactionCandidate[];
+}
+
+export type AiActionCard =
+  | SingleTransactionActionCard
+  | StatementReviewQueueActionCard
+  | UpdateTransactionActionCard
+  | DeleteTransactionsActionCard;
+
+export interface AiChatSessionRecord {
+  id: string;
+  userId: string;
+  sessionDate: string; // YYYY-MM-DD local date
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount?: number;
+  lastMessagePreview?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  sessionId: string;
+  userId: string;
+  role: "user" | "assistant";
+  text: string;
+  attachments: ChatAttachment[];
+  actionCard?: AiActionCard | null;
+  widgets: AiChartWidget[];
+  createdAt: string;
+}
 
 export type ChatAttachment = z.infer<typeof chatAttachmentSchema>;
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
-export type ReportPreviewData = z.infer<typeof reportPreviewSchema>;
-export type ChatMessage = z.infer<typeof chatMessageSchema>;

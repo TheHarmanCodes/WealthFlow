@@ -39,7 +39,10 @@ import {
 } from "lucide-react-native";
 import { AddEditCardSheet } from "@/components/wallet/add-edit-card-sheet";
 import { getCurrencyByCode } from "@/constants/currencies";
-import type { TransactionRecord } from "@/db/database";
+import type {
+  CreateTransactionInput,
+  TransactionRecord,
+} from "@/db/database";
 import {
   PAYMENT_METHODS,
   PRESET_TRANSACTION_TAGS,
@@ -77,6 +80,7 @@ export interface TransactionFormSheetProps {
   visible: boolean;
   initialType?: TransactionType;
   editingTransaction?: TransactionRecord | null;
+  initialDraft?: Partial<CreateTransactionInput> | null;
   autoTriggerScanReceipt?: boolean;
   onClose: () => void;
   onSaved?: (tx: TransactionRecord) => void;
@@ -139,6 +143,7 @@ export function TransactionFormSheet({
   visible,
   initialType = "expense",
   editingTransaction = null,
+  initialDraft = null,
   autoTriggerScanReceipt = false,
   onClose,
   onSaved,
@@ -164,10 +169,13 @@ export function TransactionFormSheet({
         <TransactionFormBody
           key={
             editingTransaction?.id ??
-            `new_${initialType}_${autoTriggerScanReceipt ? "scan" : "std"}`
+            (initialDraft
+              ? `draft_${initialDraft.type ?? initialType}_${initialDraft.title ?? ""}_${initialDraft.amount ?? 0}`
+              : `new_${initialType}_${autoTriggerScanReceipt ? "scan" : "std"}`)
           }
           initialType={initialType}
           editingTransaction={editingTransaction}
+          initialDraft={initialDraft}
           autoTriggerScanReceipt={autoTriggerScanReceipt}
           saving={saving}
           setSaving={setSaving}
@@ -183,6 +191,7 @@ export function TransactionFormSheet({
 function TransactionFormBody({
   initialType,
   editingTransaction,
+  initialDraft,
   autoTriggerScanReceipt,
   saving,
   setSaving,
@@ -209,39 +218,40 @@ function TransactionFormBody({
   } = useFinanceStore();
 
   const isEditing = Boolean(editingTransaction);
+  const seed = editingTransaction ?? initialDraft;
   const resolvedInitialType: TransactionType =
-    editingTransaction?.type ?? initialType ?? "expense";
+    seed?.type ?? initialType ?? "expense";
 
   const initialCurrency = useMemo(() => {
     const targetAsset =
-      assets.find((a) => a.id === editingTransaction?.assetId) ?? primaryAsset;
+      assets.find((a) => a.id === seed?.assetId) ?? primaryAsset;
     return targetAsset?.currency ?? displayCurrency;
-  }, [assets, displayCurrency, editingTransaction?.assetId, primaryAsset]);
+  }, [assets, displayCurrency, seed?.assetId, primaryAsset]);
 
   const [type, setType] = useState<TransactionType>(resolvedInitialType);
   const [amountDisplay, setAmountDisplay] = useState<string>(() =>
-    editingTransaction
-      ? formatLiveAmountInput(String(editingTransaction.amount), initialCurrency)
+    seed?.amount && seed.amount > 0
+      ? formatLiveAmountInput(String(seed.amount), initialCurrency)
       : "",
   );
   const [categoryId, setCategoryId] = useState<string>(
-    editingTransaction?.categoryId ?? getDefaultCategoryId(resolvedInitialType),
+    seed?.categoryId ?? getDefaultCategoryId(resolvedInitialType),
   );
-  const [title, setTitle] = useState<string>(editingTransaction?.title ?? "");
+  const [title, setTitle] = useState<string>(seed?.title ?? "");
   const [assetId, setAssetId] = useState<string>(
-    editingTransaction?.assetId ?? primaryAsset?.id ?? assets[0]?.id ?? "",
+    seed?.assetId ?? primaryAsset?.id ?? assets[0]?.id ?? "",
   );
   const [occurredDate, setOccurredDate] = useState<Date>(() =>
-    editingTransaction ? new Date(editingTransaction.occurredAt) : new Date(),
+    seed?.occurredAt ? new Date(seed.occurredAt) : new Date(),
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId | null>(
-    editingTransaction?.paymentMethod ?? null,
+    seed?.paymentMethod ?? null,
   );
-  const [notes, setNotes] = useState<string>(editingTransaction?.notes ?? "");
-  const [tags, setTags] = useState<string[]>(editingTransaction?.tags ?? []);
+  const [notes, setNotes] = useState<string>(seed?.notes ?? "");
+  const [tags, setTags] = useState<string[]>(seed?.tags ?? []);
   const [customTagInput, setCustomTagInput] = useState<string>("");
   const [attachments, setAttachments] = useState<TransactionAttachment[]>(
-    editingTransaction?.attachments ?? [],
+    seed?.attachments ?? [],
   );
 
   const sessionCopiedUrisRef = useRef<Set<string>>(new Set());
@@ -256,10 +266,10 @@ function TransactionFormBody({
   const [moreDetailsOpen, setMoreDetailsOpen] = useState<boolean>(() =>
     Boolean(
       autoTriggerScanReceipt ||
-        editingTransaction?.paymentMethod ||
-        editingTransaction?.notes ||
-        (editingTransaction?.tags.length ?? 0) > 0 ||
-        (editingTransaction?.attachments.length ?? 0) > 0,
+        seed?.paymentMethod ||
+        seed?.notes ||
+        (seed?.tags?.length ?? 0) > 0 ||
+        (seed?.attachments?.length ?? 0) > 0,
     ),
   );
   const [addCardSheetOpen, setAddCardSheetOpen] = useState<boolean>(false);
@@ -639,7 +649,16 @@ function TransactionFormBody({
     try {
       const savedTx = editingTransaction
         ? await updateTransaction(editingTransaction.id, parsed.data)
-        : await createTransaction(parsed.data);
+        : await createTransaction({
+            ...parsed.data,
+            merchantName: initialDraft?.merchantName,
+            subTotal: initialDraft?.subTotal,
+            taxAmount: initialDraft?.taxAmount,
+            discountAmount: initialDraft?.discountAmount,
+            lineItems: initialDraft?.lineItems,
+            sourceType: initialDraft?.sourceType,
+            referenceId: initialDraft?.referenceId,
+          });
 
       sessionCopiedUrisRef.current.clear();
       Haptics.notificationAsync(

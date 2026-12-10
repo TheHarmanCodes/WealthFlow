@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
-import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import {
   CheckCircle2,
@@ -12,82 +11,18 @@ import {
   X,
 } from "lucide-react-native";
 import { AnimatedBottomSheet } from "@/components/profile/animated-bottom-sheet";
-import {
-  formatFileSize,
-  type ChatAttachment,
-  type ReportPreviewData,
-} from "@/lib/ai-chat-schema";
-import { renderHtmlToScopedPdf } from "@/lib/backup-codes-pdf";
-
-const DEMO_RECEIPT_IMAGE = require("@/assets/images/demo-receipt.jpg");
+import { formatFileSize, type ChatAttachment } from "@/lib/ai-chat-schema";
 
 interface FilePreviewModalProps {
   visible: boolean;
   attachment: ChatAttachment | null;
-  reportPreview?: ReportPreviewData;
   onClose: () => void;
   onSavedToast?: (message: string) => void;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function buildReportHtml(
-  fileName: string,
-  report?: ReportPreviewData,
-): string {
-  const title = escapeHtml(report?.title ?? fileName);
-  const period = escapeHtml(report?.period ?? "WealthFlow AI Summary");
-  const total = escapeHtml(report?.totalAmount ?? "—");
-  const note = report?.note ? `<p class="note">${escapeHtml(report.note)}</p>` : "";
-  const rows = (report?.items ?? [])
-    .map(
-      (item) => `
-        <tr>
-          <td>${escapeHtml(item.category)}</td>
-          <td>${escapeHtml(item.percentage)}</td>
-          <td style="text-align:right;font-weight:600;">${escapeHtml(item.amount)}</td>
-        </tr>`,
-    )
-    .join("");
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 36px; color: #111827; }
-    h1 { font-size: 22px; margin-bottom: 4px; }
-    .sub { color: #6E6E73; font-size: 13px; margin-bottom: 24px; }
-    .total { font-size: 28px; font-weight: 700; color: #007AFF; margin-bottom: 20px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-    th, td { padding: 10px 8px; border-bottom: 1px solid #E5E7EB; text-align: left; font-size: 14px; }
-    th { color: #6E6E73; font-size: 12px; text-transform: uppercase; }
-    .note { color: #4B5563; font-size: 13px; background: #F2F2F7; padding: 12px; border-radius: 10px; }
-  </style>
-</head>
-<body>
-  <h1>${title}</h1>
-  <div class="sub">${period}</div>
-  <div class="total">${total}</div>
-  ${
-    rows
-      ? `<table><thead><tr><th>Category</th><th>Share</th><th style="text-align:right;">Amount</th></tr></thead><tbody>${rows}</tbody></table>`
-      : ""
-  }
-  ${note}
-</body>
-</html>`;
 }
 
 export function FilePreviewModal({
   visible,
   attachment,
-  reportPreview,
   onClose,
   onSavedToast,
 }: FilePreviewModalProps) {
@@ -98,9 +33,6 @@ export function FilePreviewModal({
 
   const isImage = attachment.kind === "image";
   const isCsv = attachment.mimeType === "text/csv";
-  const isRealLocalFile =
-    !attachment.uri.startsWith("demo://") &&
-    !attachment.uri.startsWith("generated://");
 
   const handleSaveOrShare = async () => {
     if (saving) return;
@@ -109,39 +41,17 @@ export function FilePreviewModal({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {},
       );
-
-      if (isRealLocalFile) {
-        const canShare = await Sharing.isAvailableAsync();
-        if (canShare) {
-          await Sharing.shareAsync(attachment.uri, {
-            mimeType: attachment.mimeType,
-            dialogTitle: attachment.name,
-          });
-        }
-      } else if (!isImage) {
-        const html = buildReportHtml(attachment.name, reportPreview);
-        const shareUri = await renderHtmlToScopedPdf(html, attachment.name);
-        const canShare = await Sharing.isAvailableAsync();
-        if (canShare) {
-          try {
-            await Sharing.shareAsync(shareUri, {
-              mimeType: "application/pdf",
-              UTI: "com.adobe.pdf",
-              dialogTitle: attachment.name,
-            });
-          } catch {
-            await Print.printAsync({ html });
-          }
-        } else {
-          await Print.printAsync({ html });
-        }
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(attachment.uri, {
+          mimeType: attachment.mimeType,
+          dialogTitle: attachment.name,
+        });
       }
-
-      setSavedLocally(true);
-      onSavedToast?.(`Saved ${attachment.name}`);
-    } catch {
       setSavedLocally(true);
       onSavedToast?.(`Ready: ${attachment.name}`);
+    } catch {
+      onSavedToast?.(`Could not share ${attachment.name}`);
     } finally {
       setSaving(false);
     }
@@ -193,63 +103,10 @@ export function FilePreviewModal({
               className="h-72 rounded-2xl overflow-hidden bg-white dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] p-2 mb-4"
             >
               <Image
-                source={
-                  attachment.uri === "demo://weekly-receipt"
-                    ? DEMO_RECEIPT_IMAGE
-                    : { uri: attachment.uri }
-                }
+                source={{ uri: attachment.uri }}
                 style={{ width: "100%", height: "100%", borderRadius: 12 }}
                 contentFit="contain"
               />
-            </View>
-          ) : reportPreview ? (
-            <View
-              style={{ borderCurve: "continuous" }}
-              className="rounded-2xl bg-white dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] p-4 mb-4"
-            >
-              <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.5px] text-[#6E6E73] dark:text-[#8E8E93]">
-                {reportPreview.period}
-              </Text>
-              <View className="flex-row items-baseline justify-between mt-1 mb-4">
-                <Text className="text-[17px] font-jakarta-bold text-[#111827] dark:text-white">
-                  {reportPreview.title}
-                </Text>
-                <Text className="text-[22px] font-jakarta-bold text-[#007AFF]">
-                  {reportPreview.totalAmount}
-                </Text>
-              </View>
-
-              <View className="gap-3">
-                {reportPreview.items.map((item) => (
-                  <View key={item.category}>
-                    <View className="flex-row items-center justify-between mb-1">
-                      <View className="flex-row items-center gap-2">
-                        <View
-                          style={{ backgroundColor: item.color }}
-                          className="w-2.5 h-2.5 rounded-full"
-                        />
-                        <Text className="text-[14px] font-jakarta-medium text-[#111827] dark:text-white">
-                          {item.category}
-                        </Text>
-                      </View>
-                      <Text className="text-[14px] font-jakarta-semibold text-[#111827] dark:text-white">
-                        {item.amount}{" "}
-                        <Text className="text-[#6E6E73] dark:text-[#8E8E93] font-jakarta-regular">
-                          ({item.percentage})
-                        </Text>
-                      </Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-
-              {reportPreview.note && (
-                <View className="mt-4 pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
-                  <Text className="text-[12px] leading-[18px] font-jakarta-regular text-[#6E6E73] dark:text-[#9CA3AF]">
-                    {reportPreview.note}
-                  </Text>
-                </View>
-              )}
             </View>
           ) : (
             <View
@@ -257,10 +114,11 @@ export function FilePreviewModal({
               className="rounded-2xl bg-white dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] p-4 mb-4"
             >
               <Text className="text-[14px] font-jakarta-semibold text-[#111827] dark:text-white">
-                Document Ready
+                Document Attached
               </Text>
               <Text className="text-[13px] font-jakarta-regular text-[#6E6E73] dark:text-[#9CA3AF] mt-1">
-                {attachment.name} ({formatFileSize(attachment.size)}) is attached and ready to view or export.
+                {attachment.name} ({formatFileSize(attachment.size)}) is saved in
+                your app workspace and ready to share or export.
               </Text>
             </View>
           )}
@@ -271,7 +129,7 @@ export function FilePreviewModal({
             onPress={() => void handleSaveOrShare()}
             accessibilityRole="button"
             accessibilityLabel={
-              isImage ? "Share Image" : "Save or Share Document"
+              isImage ? "Share Image" : "Share or Export Document"
             }
             style={{
               borderCurve: "continuous",
@@ -288,10 +146,12 @@ export function FilePreviewModal({
             )}
             <Text className="text-[15px] font-jakarta-bold text-white">
               {savedLocally
-                ? "Saved & Ready"
+                ? "Ready"
                 : isImage
                   ? "Share Image"
-                  : "Save / Share PDF"}
+                  : isCsv
+                    ? "Share / Export CSV"
+                    : "Share / Export PDF"}
             </Text>
           </Pressable>
         </View>

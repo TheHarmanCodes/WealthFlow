@@ -8,6 +8,7 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -53,11 +54,19 @@ export interface HeaderMenuItem {
   destructive?: boolean;
 }
 
+export interface HeaderLeftAction {
+  icon: React.ReactNode;
+  onPress: () => void;
+  accessibilityLabel: string;
+}
+
 export interface DynamicScreenHeaderProps {
   title?: string;
   blurTarget?: React.RefObject<View | null>;
   topOffset?: number;
   onBackPress?: () => void;
+  leftAction?: HeaderLeftAction;
+  centerPill?: React.ReactNode;
   onMenuPress?: () => void;
   menuItems?: HeaderMenuItem[];
 }
@@ -116,6 +125,8 @@ export function DynamicScreenHeader({
   blurTarget,
   topOffset,
   onBackPress,
+  leftAction,
+  centerPill,
   onMenuPress,
   menuItems = [],
 }: DynamicScreenHeaderProps) {
@@ -217,7 +228,7 @@ export function DynamicScreenHeader({
       return;
     }
 
-    setMenuTop(resolvedTopOffset + 60);
+    setMenuTop(centerPill ? insets.top + 56 : resolvedTopOffset + 60);
     setMenuVisible(true);
   };
 
@@ -225,17 +236,24 @@ export function DynamicScreenHeader({
     closeMenu(action);
   };
 
-  const topScrimColors = isDark
-    ? TOP_SCRIM_COLORS_DARK
-    : TOP_SCRIM_COLORS_LIGHT;
+  const topScrimColors = centerPill
+    ? isDark
+      ? (["rgba(0,0,0,0.96)", "rgba(0,0,0,0.72)", "rgba(0,0,0,0.22)", "rgba(0,0,0,0)"] as const)
+      : (["rgba(242,242,247,0.96)", "rgba(242,242,247,0.74)", "rgba(242,242,247,0.24)", "rgba(242,242,247,0)"] as const)
+    : isDark
+      ? TOP_SCRIM_COLORS_DARK
+      : TOP_SCRIM_COLORS_LIGHT;
   const iconColor = isDark ? "#FFFFFF" : "#000000";
+  const floatingGlassShadow = isDark
+    ? "0 4px 16px rgba(0, 0, 0, 0.42)"
+    : "0 4px 16px rgba(15, 23, 42, 0.08)";
 
   return (
     <View
       pointerEvents="box-none"
       style={[StyleSheet.absoluteFill, { zIndex: 1000 }]}
     >
-      {/* Full-width top-0 downward-fading gradient scrim behind status bar */}
+      {/* Full-width top-0 downward-fading gradient scrim behind status bar / floating header */}
       <LinearGradient
         pointerEvents="none"
         colors={topScrimColors}
@@ -247,48 +265,149 @@ export function DynamicScreenHeader({
           top: 0,
           left: 0,
           right: 0,
-          height: resolvedTopOffset + TOP_SCRIM_EXTRA_HEIGHT,
+          height: centerPill
+            ? resolvedTopOffset + 66
+            : resolvedTopOffset + TOP_SCRIM_EXTRA_HEIGHT,
         }}
       />
 
-      <View
-        pointerEvents="box-none"
-        style={{ paddingTop: resolvedTopOffset + 12, paddingBottom: 12 }}
-        className={`flex-row items-center px-5 ${
-          onBackPress || title ? "justify-between" : "justify-end"
-        }`}
-      >
-        {/* Optional Top-Left: Reusable 40×40 Circular Liquid-Glass Back Button */}
-        {onBackPress ? (
+      {centerPill ? (
+        <View
+          pointerEvents="box-none"
+          style={{ paddingTop: insets.top + 6, paddingBottom: 10 }}
+          className="flex-row items-center justify-between px-4"
+        >
+          {/* Left: w-11 h-11 Circular Liquid Glass Button */}
+          {leftAction ? (
+            <Pressable
+              onPress={leftAction.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={leftAction.accessibilityLabel}
+              style={{ boxShadow: floatingGlassShadow }}
+              className="w-11 h-11 rounded-full overflow-hidden border border-black/[0.08] dark:border-white/[0.12] items-center justify-center active:scale-95"
+            >
+              <BlurView
+                intensity={75}
+                tint={isDark ? "dark" : "light"}
+                blurMethod={blurTarget ? "dimezisBlurView" : "none"}
+                blurTarget={blurTarget}
+                style={StyleSheet.absoluteFill}
+              />
+              <View
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+                className="bg-[#F6F6F6]/[0.82] dark:bg-[#202020]/[0.82]"
+              />
+              {leftAction.icon}
+            </Pressable>
+          ) : (
+            <View className="w-11 h-11" />
+          )}
+
+          {/* Center: Static Liquid Glass Title Pill */}
+          <View
+            style={{ boxShadow: floatingGlassShadow }}
+            className="h-11 px-5 rounded-full overflow-hidden border border-black/[0.08] dark:border-white/[0.12] flex-row items-center justify-center"
+          >
+            <BlurView
+              intensity={75}
+              tint={isDark ? "dark" : "light"}
+              blurMethod={blurTarget ? "dimezisBlurView" : "none"}
+              blurTarget={blurTarget}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              className="bg-[#F6F6F6]/[0.82] dark:bg-[#202020]/[0.82]"
+            />
+            {centerPill}
+          </View>
+
+          {/* Right: Matching Circular Liquid Glass ⋮ Button */}
+          <View ref={buttonRef} collapsable={false}>
+            <Pressable
+              onPress={handleButtonPress}
+              accessibilityRole="button"
+              accessibilityLabel="Open options menu"
+              style={{ boxShadow: floatingGlassShadow }}
+              className="w-11 h-11 rounded-full overflow-hidden border border-black/[0.08] dark:border-white/[0.12] items-center justify-center active:scale-95"
+            >
+              <BlurView
+                intensity={75}
+                tint={isDark ? "dark" : "light"}
+                blurMethod={blurTarget ? "dimezisBlurView" : "none"}
+                blurTarget={blurTarget}
+                style={StyleSheet.absoluteFill}
+              />
+              <View
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+                className="bg-[#F6F6F6]/[0.82] dark:bg-[#202020]/[0.82]"
+              />
+              <MoreVertical size={18} color={iconColor} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View
+          pointerEvents="box-none"
+          style={{ paddingTop: resolvedTopOffset + 12, paddingBottom: 12 }}
+          className={`flex-row items-center px-5 ${
+            onBackPress || leftAction || title ? "justify-between" : "justify-end"
+          }`}
+        >
+          {/* Optional Top-Left: Back Button or Custom Left Action + Optional Title */}
+          {onBackPress ? (
+            <LiquidGlassCircleButton
+              onPress={onBackPress}
+              accessibilityLabel="Go back to dashboard"
+              blurTarget={blurTarget}
+            >
+              <ArrowLeft size={18} color={iconColor} strokeWidth={2.2} />
+            </LiquidGlassCircleButton>
+          ) : leftAction ? (
+            <View className="flex-row items-center gap-3 flex-1 pr-3">
+              <LiquidGlassCircleButton
+                onPress={leftAction.onPress}
+                accessibilityLabel={leftAction.accessibilityLabel}
+                blurTarget={blurTarget}
+              >
+                {leftAction.icon}
+              </LiquidGlassCircleButton>
+              {title ? (
+                <Text
+                  numberOfLines={1}
+                  style={{ color: iconColor }}
+                  className="text-[22px] tracking-[-0.4px] font-jakarta-bold flex-1"
+                >
+                  {title}
+                </Text>
+              ) : null}
+            </View>
+          ) : title ? (
+            <View className="min-h-[40px] justify-center pr-4">
+              <Text
+                numberOfLines={1}
+                style={{ color: iconColor }}
+                className="text-[28px] tracking-[-0.5px] font-jakarta-bold"
+              >
+                {title}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Fixed Top-Right: 40×40 Circular Liquid-Glass Three-Dots Button */}
           <LiquidGlassCircleButton
-            onPress={onBackPress}
-            accessibilityLabel="Go back to dashboard"
+            buttonRef={buttonRef}
+            onPress={handleButtonPress}
+            accessibilityLabel="Open options menu"
             blurTarget={blurTarget}
           >
-            <ArrowLeft size={18} color={iconColor} strokeWidth={2.2} />
+            <MoreVertical size={18} color={iconColor} strokeWidth={2.2} />
           </LiquidGlassCircleButton>
-        ) : title ? (
-          <View className="min-h-[40px] justify-center pr-4">
-            <Text
-              numberOfLines={1}
-              style={{ color: iconColor }}
-              className="text-[28px] tracking-[-0.5px] font-jakarta-bold"
-            >
-              {title}
-            </Text>
-          </View>
-        ) : null}
-
-        {/* Fixed Top-Right: 40×40 Circular Liquid-Glass Three-Dots Button */}
-        <LiquidGlassCircleButton
-          buttonRef={buttonRef}
-          onPress={handleButtonPress}
-          accessibilityLabel="Open options menu"
-          blurTarget={blurTarget}
-        >
-          <MoreVertical size={18} color={iconColor} strokeWidth={2.2} />
-        </LiquidGlassCircleButton>
-      </View>
+        </View>
+      )}
 
       {/* Same-window transparent-backdrop popover menu so BlurView blurs BlurTargetView live */}
       {menuVisible && (

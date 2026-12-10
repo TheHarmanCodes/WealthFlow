@@ -13,9 +13,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  ChevronDown,
+  ChevronUp,
   FileSpreadsheet,
   FileText,
   Pencil,
+  Receipt,
   Tag,
   Trash2,
   X,
@@ -91,6 +94,7 @@ function TransactionDetailBody({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [receiptExpanded, setReceiptExpanded] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<TransactionAttachment | null>(null);
 
@@ -361,8 +365,220 @@ function TransactionDetailBody({
                 </View>
               </>
             )}
+
+            {/* Reference ID / UTR / Order ID */}
+            {liveTx.referenceId ? (
+              <>
+                <View
+                  style={{
+                    height: StyleSheet.hairlineWidth,
+                    backgroundColor: dividerColor,
+                  }}
+                  className="mx-4"
+                />
+                <View className="flex-row items-center justify-between px-4 py-3.5 gap-3">
+                  <Text
+                    style={{ color: textMuted }}
+                    className="text-[14px] font-jakarta-medium"
+                  >
+                    Reference ID
+                  </Text>
+                  <Text
+                    selectable
+                    numberOfLines={1}
+                    style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
+                    className="text-[13px] font-jakarta-semibold flex-1 text-right"
+                  >
+                    {liveTx.referenceId}
+                  </Text>
+                </View>
+              </>
+            ) : null}
           </View>
         </View>
+
+        {/* Expandable Itemized Receipt Breakdown */}
+        {liveTx.lineItems.length > 0 && (
+          <View>
+            <Text
+              style={{ color: textMuted }}
+              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
+            >
+              Receipt Breakdown
+            </Text>
+            <View
+              style={{
+                backgroundColor: groupBg,
+                borderColor,
+                borderWidth: 1,
+                borderCurve: "continuous",
+              }}
+              className="rounded-2xl overflow-hidden"
+            >
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setReceiptExpanded((v) => !v);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Toggle itemized receipt, ${liveTx.lineItems.length} items`}
+                className="flex-row items-center justify-between px-4 py-3.5 active:opacity-75"
+              >
+                <View className="flex-row items-center gap-2.5">
+                  <View className="w-8 h-8 rounded-xl bg-[#007AFF]/12 items-center justify-center">
+                    <Receipt size={16} color="#007AFF" />
+                  </View>
+                  <View>
+                    <Text
+                      style={{ color: textPrimary }}
+                      className="text-[14px] font-jakarta-semibold"
+                    >
+                      Itemized Receipt ({liveTx.lineItems.length}{" "}
+                      {liveTx.lineItems.length === 1 ? "item" : "items"})
+                    </Text>
+                    {liveTx.merchantName ? (
+                      <Text
+                        style={{ color: textMuted }}
+                        className="text-[12px] font-jakarta mt-0.5"
+                      >
+                        {liveTx.merchantName}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+                {receiptExpanded ? (
+                  <ChevronUp size={18} color={textMuted} />
+                ) : (
+                  <ChevronDown size={18} color={textMuted} />
+                )}
+              </Pressable>
+
+              {receiptExpanded && (
+                <View>
+                  <View
+                    style={{
+                      height: StyleSheet.hairlineWidth,
+                      backgroundColor: dividerColor,
+                    }}
+                    className="mx-4"
+                  />
+                  <View className="px-4 py-3 gap-2.5">
+                    {liveTx.lineItems.map((item, idx) => (
+                      <View
+                        key={`${item.name}-${idx}`}
+                        className="flex-row items-start justify-between gap-3"
+                      >
+                        <View className="flex-1">
+                          <Text
+                            selectable
+                            style={{ color: textPrimary }}
+                            className="text-[13px] font-jakarta-medium"
+                          >
+                            {item.name}
+                          </Text>
+                          <Text
+                            style={{
+                              color: textMuted,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                            className="text-[11px] font-jakarta mt-0.5"
+                          >
+                            Qty {item.qty} ×{" "}
+                            {formatMoney(item.unitPrice, currencyCode)}
+                          </Text>
+                        </View>
+                        <Text
+                          selectable
+                          style={{
+                            color: textPrimary,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                          className="text-[13px] font-jakarta-semibold"
+                        >
+                          {formatMoney(item.totalPrice, currencyCode)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  {(liveTx.subTotal !== undefined ||
+                    liveTx.taxAmount !== undefined ||
+                    liveTx.discountAmount !== undefined) && (
+                    <>
+                      <View
+                        style={{
+                          height: StyleSheet.hairlineWidth,
+                          backgroundColor: dividerColor,
+                        }}
+                        className="mx-4"
+                      />
+                      <View className="px-4 py-3 gap-1.5">
+                        {liveTx.subTotal !== undefined && (
+                          <View className="flex-row items-center justify-between">
+                            <Text
+                              style={{ color: textMuted }}
+                              className="text-[12px] font-jakarta-medium"
+                            >
+                              Subtotal
+                            </Text>
+                            <Text
+                              style={{
+                                color: textPrimary,
+                                fontVariant: ["tabular-nums"],
+                              }}
+                              className="text-[12px] font-jakarta-semibold"
+                            >
+                              {formatMoney(liveTx.subTotal, currencyCode)}
+                            </Text>
+                          </View>
+                        )}
+                        {liveTx.taxAmount !== undefined && (
+                          <View className="flex-row items-center justify-between">
+                            <Text
+                              style={{ color: textMuted }}
+                              className="text-[12px] font-jakarta-medium"
+                            >
+                              Tax
+                            </Text>
+                            <Text
+                              style={{
+                                color: textPrimary,
+                                fontVariant: ["tabular-nums"],
+                              }}
+                              className="text-[12px] font-jakarta-semibold"
+                            >
+                              {formatMoney(liveTx.taxAmount, currencyCode)}
+                            </Text>
+                          </View>
+                        )}
+                        {liveTx.discountAmount !== undefined &&
+                          liveTx.discountAmount > 0 && (
+                            <View className="flex-row items-center justify-between">
+                              <Text
+                                style={{ color: "#30D158" }}
+                                className="text-[12px] font-jakarta-medium"
+                              >
+                                Discount
+                              </Text>
+                              <Text
+                                style={{
+                                  color: "#30D158",
+                                  fontVariant: ["tabular-nums"],
+                                }}
+                                className="text-[12px] font-jakarta-semibold"
+                              >
+                                -{formatMoney(liveTx.discountAmount, currencyCode)}
+                              </Text>
+                            </View>
+                          )}
+                      </View>
+                    </>
+                  )}
+                </View>
+              )}
+            </View>
+          </View>
+        )}
 
         {/* Notes */}
         {liveTx.notes ? (

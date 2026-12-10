@@ -27,9 +27,11 @@ interface ChatComposerProps {
   text: string;
   onChangeText: (value: string) => void;
   pendingAttachments: ChatAttachment[];
-  onRemoveAttachment: (id: string) => void;
+  onRemoveAttachment: (attachment: ChatAttachment) => void;
   onOpenAttachSheet: () => void;
   onSend: () => void;
+  sending?: boolean;
+  disabled?: boolean;
   errorMessage: string | null;
   onDismissError: () => void;
 }
@@ -41,11 +43,16 @@ export function ChatComposer({
   onRemoveAttachment,
   onOpenAttachSheet,
   onSend,
+  sending = false,
+  disabled = false,
   errorMessage,
   onDismissError,
 }: ChatComposerProps) {
   const isDark = useColorScheme() === "dark";
-  const canSend = text.trim().length > 0 || pendingAttachments.length > 0;
+  const canSend =
+    !sending &&
+    !disabled &&
+    (text.trim().length > 0 || pendingAttachments.length > 0);
 
   const triggerSend = () => {
     if (!canSend) return;
@@ -115,7 +122,11 @@ export function ChatComposer({
                   ) : (
                     <View className="w-[34px] h-[34px] rounded-[10px] bg-[#007AFF]/12 items-center justify-center">
                       {isCsv ? (
-                        <FileSpreadsheet size={16} color="#007AFF" strokeWidth={2} />
+                        <FileSpreadsheet
+                          size={16}
+                          color="#007AFF"
+                          strokeWidth={2}
+                        />
                       ) : (
                         <FileText size={16} color="#007AFF" strokeWidth={2} />
                       )}
@@ -135,9 +146,10 @@ export function ChatComposer({
                   </View>
 
                   <Pressable
+                    disabled={sending || disabled}
                     onPress={() => {
                       Haptics.selectionAsync().catch(() => {});
-                      onRemoveAttachment(att.id);
+                      onRemoveAttachment(att);
                     }}
                     hitSlop={6}
                     accessibilityRole="button"
@@ -156,8 +168,8 @@ export function ChatComposer({
         <TextInput
           value={text}
           onChangeText={onChangeText}
-          editable={true}
-          placeholder="Ask about spending, cards, or receipts..."
+          editable={!disabled && !sending}
+          placeholder="Ask Leo about spending, cards, bills, or statements..."
           placeholderTextColor="#8E8E93"
           multiline
           returnKeyType="send"
@@ -176,6 +188,7 @@ export function ChatComposer({
         {/* Bottom Toolbar Inside Composer */}
         <View className="flex-row items-center justify-between pt-1">
           <Pressable
+            disabled={disabled || sending}
             onPress={() => {
               Haptics.selectionAsync().catch(() => {});
               onOpenAttachSheet();

@@ -6,22 +6,38 @@ import {
   FileSpreadsheet,
   FileText,
 } from "lucide-react-native";
+import type { CreateTransactionInput } from "@/db/database";
 import {
   formatFileSize,
+  type AiActionCard,
   type ChatAttachment,
   type ChatMessage,
+  type SingleTransactionActionCard,
 } from "@/lib/ai-chat-schema";
-
-const DEMO_RECEIPT_IMAGE = require("@/assets/images/demo-receipt.jpg");
+import { AiActionCardRenderer } from "./AiActionCards";
+import { AiChartPlugin } from "./AiChartPlugin";
+import { MarkdownText } from "./MarkdownText";
 
 interface ChatMessageBubbleProps {
   message: ChatMessage;
+  defaultCurrency?: string;
   onPressAttachment?: (message: ChatMessage, attachment: ChatAttachment) => void;
+  onUpdateActionCard?: (messageId: string, nextCard: AiActionCard) => void;
+  onOpenFullForm?: (
+    draft: Partial<CreateTransactionInput>,
+    messageId: string,
+    card: SingleTransactionActionCard,
+  ) => void;
+  onToast?: (msg: string) => void;
 }
 
 export function ChatMessageBubble({
   message,
+  defaultCurrency = "INR",
   onPressAttachment,
+  onUpdateActionCard,
+  onOpenFullForm,
+  onToast,
 }: ChatMessageBubbleProps) {
   const isDark = useColorScheme() === "dark";
   const isUser = message.role === "user";
@@ -45,11 +61,7 @@ export function ChatMessageBubble({
           className="w-48 h-36 rounded-2xl overflow-hidden bg-white dark:bg-[#1C1C1E] p-1.5 border border-black/[0.08] dark:border-white/[0.12] mb-1.5 active:opacity-85"
         >
           <Image
-            source={
-              att.uri === "demo://weekly-receipt"
-                ? DEMO_RECEIPT_IMAGE
-                : { uri: att.uri }
-            }
+            source={{ uri: att.uri }}
             style={{ width: "100%", height: "100%", borderRadius: 11 }}
             contentFit="cover"
             transition={150}
@@ -61,7 +73,10 @@ export function ChatMessageBubble({
       {message.text.length > 0 && (
         <View
           style={[
-            { borderCurve: "continuous", maxWidth: "82%" },
+            {
+              borderCurve: "continuous",
+              maxWidth: isUser ? "84%" : "92%",
+            },
             isUser
               ? { backgroundColor: "#007AFF" }
               : {
@@ -78,13 +93,19 @@ export function ChatMessageBubble({
               : "px-4 py-3 rounded-2xl rounded-tl-sm"
           }
         >
-          <Text
-            selectable
-            style={{ color: isUser ? "#FFFFFF" : isDark ? "#FFFFFF" : "#111827" }}
-            className="text-[15px] leading-[21px] font-jakarta-regular"
-          >
-            {message.text}
-          </Text>
+          {isUser ? (
+            <Text
+              selectable
+              style={{ color: "#FFFFFF" }}
+              className="text-[15px] leading-[21px] font-jakarta-regular"
+            >
+              {message.text}
+            </Text>
+          ) : (
+            <MarkdownText baseColor={isDark ? "#FFFFFF" : "#111827"}>
+              {message.text}
+            </MarkdownText>
+          )}
         </View>
       )}
 
@@ -99,7 +120,7 @@ export function ChatMessageBubble({
             onPress={() => onPressAttachment?.(message, att)}
             accessibilityRole="button"
             accessibilityLabel={`Open ${att.name}`}
-            style={{ borderCurve: "continuous", maxWidth: "86%" }}
+            style={{ borderCurve: "continuous", maxWidth: "88%" }}
             className="mt-2 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-3 flex-row items-center gap-3 active:opacity-85"
           >
             <View className="w-10 h-10 rounded-xl bg-[#007AFF]/12 items-center justify-center">
@@ -128,6 +149,27 @@ export function ChatMessageBubble({
           </Pressable>
         );
       })}
+
+      {/* Native Charts & Comparison Tables */}
+      {!isUser &&
+        message.widgets.map((widget) => (
+          <AiChartPlugin
+            key={widget.id}
+            widget={widget}
+            defaultCurrency={defaultCurrency}
+          />
+        ))}
+
+      {/* Human-in-the-Loop Interactive Action Card */}
+      {!isUser && message.actionCard && onUpdateActionCard && onOpenFullForm && (
+        <AiActionCardRenderer
+          messageId={message.id}
+          card={message.actionCard}
+          onUpdateCard={onUpdateActionCard}
+          onOpenFullForm={onOpenFullForm}
+          onToast={onToast}
+        />
+      )}
     </View>
   );
 }
