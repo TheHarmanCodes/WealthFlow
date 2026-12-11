@@ -15,6 +15,7 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { useAuth } from "@clerk/expo";
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect } from "expo-router";
@@ -46,6 +47,7 @@ import {
 import { useTabBlurTarget } from "@/components/navigation/tab-blur-target-context";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import {
+  cleanupPendingAiUploadFiles,
   clearAiChatSessionMessages,
   createAiChatSession,
   deleteAiChatSession,
@@ -75,12 +77,13 @@ import {
 } from "@/lib/ai-greetings";
 import { useFinanceStore } from "@/lib/finance-store";
 import { runGeminiCopilotTurn } from "@/lib/gemini-agent";
-import { GEMINI_MODEL, hasGeminiApiKey } from "@/lib/gemini-client";
+import { AiBackendError, GEMINI_MODEL } from "@/lib/gemini-client";
 
 export default function AIScreen() {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
+  const { getToken } = useAuth();
 
   const {
     userId,
@@ -95,6 +98,8 @@ export default function AIScreen() {
   const messagesRef = useRef<ChatMessage[]>([]);
   const activeUserIdRef = useRef<string | null>(userId);
   const activeSessionIdRef = useRef<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const activeRequestIdRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [sessions, setSessions] = useState<AiChatSessionRecord[]>([]);
@@ -116,6 +121,9 @@ export default function AIScreen() {
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dismissedSuggestions, setDismissedSuggestions] = useState(false);
+  const [backendConfigError, setBackendConfigError] = useState<string | null>(
+    null,
+  );
   const [previewAttachment, setPreviewAttachment] =
     useState<ChatAttachment | null>(null);
 
@@ -124,8 +132,6 @@ export default function AIScreen() {
     messageId: string;
     card: SingleTransactionActionCard;
   } | null>(null);
-
-  const apiKeyReady = hasGeminiApiKey();
 
   useEffect(() => {
     activeUserIdRef.current = userId;
@@ -169,6 +175,7 @@ export default function AIScreen() {
         setDismissedSuggestions(false);
         setErrorMessage(null);
         setHydratedForUserId(userId);
+        void cleanupPendingAiUploadFiles(userId);
       } catch (err) {
         if (!active) return;
         setErrorMessage(
@@ -200,6 +207,8 @@ export default function AIScreen() {
 
   useEffect(() => {
     return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -269,7 +278,7 @@ export default function AIScreen() {
   const handleDeleteSession = useCallback(
     async (sessionId: string) => {
       if (!userId) return;
-      await deleteAiChatSession(userId, sessionId);
+      const result = await deleteAiChatSession(userId, sessionId);
       const remaining = getAiChatSessions(userId);
       if (activeSession?.id === sessionId) {
         const nextActive = remaining[0] ?? getOrCreateDailyAiSession(userId);
@@ -283,45 +292,69 @@ export default function AIScreen() {
       } else {
         setSessions(remaining);
       }
-      showToast("Conversation deleted");
+      if (result.pendingCleanupCount > 0) {
+        triggerError(
+          `Conversation removed, but ${result.pendingCleanupCount} uploaded file(s) could not be deleted yet and will be retried.`,
+        );
+      } else {
+        showToast("Conversation deleted");
+      }
     },
-    [activeSession?.id, showToast, userId],
+    [activeSession?.id, showToast, triggerError, userId],
   );
 
   const handleClearCurrentChat = useCallback(async () => {
     if (!userId || !activeSession || isSending) return;
+    const targetUserId = userId;
+    const targetSessionId = activeSession.id;
+
     setErrorMessage(null);
     if (pendingAttachments.length > 0) {
       void deleteAiUploadFiles(pendingAttachments);
     }
     setPendingAttachments([]);
     setInputText("");
-    await clearAiChatSessionMessages(userId, activeSession.id);
+
+    const result = await clearAiChatSessionMessages(
+      targetUserId,
+      targetSessionId,
+    );
+
+    if (activeUserIdRef.current === targetUserId) {
+      refreshSessionsList(targetUserId);
+    }
+
+    if (
+      activeUserIdRef.current !== targetUserId ||
+      activeSessionIdRef.current !== targetSessionId
+    ) {
+      return;
+    }
+
     messagesRef.current = [];
     setMessages([]);
     setDismissedSuggestions(false);
-    refreshSessionsList(userId);
     Haptics.selectionAsync().catch(() => {});
-    showToast("Chat cleared");
+    if (result.pendingCleanupCount > 0) {
+      triggerError(
+        `Messages cleared, but ${result.pendingCleanupCount} uploaded file(s) could not be deleted yet and will be retried.`,
+      );
+    } else {
+      showToast("Chat cleared");
+    }
   }, [
     activeSession,
     isSending,
     pendingAttachments,
     refreshSessionsList,
     showToast,
+    triggerError,
     userId,
   ]);
 
   const submitPrompt = useCallback(
     async (rawText: string, attachmentsToSend: ChatAttachment[]) => {
       if (!userId || !activeSession || isSending) return;
-
-      if (!hasGeminiApiKey()) {
-        triggerError(
-          "Configure EXPO_PUBLIC_GEMINI_API_KEY in .env.local to chat with WealthFlow AI.",
-        );
-        return;
-      }
 
       const parsed = sendMessageSchema.safeParse({
         text: rawText,
@@ -339,24 +372,21 @@ export default function AIScreen() {
       const requestSessionId = activeSession.id;
       const priorHistory = messagesRef.current;
 
-      const userMsg = insertAiChatMessage(requestUserId, {
-        sessionId: requestSessionId,
-        role: "user",
-        text: parsed.data.text,
-        attachments: parsed.data.attachments,
-      });
-
-      if (priorHistory.length === 0) {
-        const derivedTitle =
-          parsed.data.text ||
-          parsed.data.attachments[0]?.name ||
-          "Financial Copilot";
-        updateAiChatSessionTitle(requestUserId, requestSessionId, derivedTitle);
-        setActiveSession((prev) =>
-          prev && prev.id === requestSessionId
-            ? { ...prev, title: derivedTitle.slice(0, 72) }
-            : prev,
+      let userMsg: ChatMessage;
+      try {
+        userMsg = insertAiChatMessage(requestUserId, {
+          sessionId: requestSessionId,
+          role: "user",
+          text: parsed.data.text,
+          attachments: parsed.data.attachments,
+        });
+      } catch (err) {
+        triggerError(
+          err instanceof Error
+            ? err.message
+            : "Could not save your message. Please try again.",
         );
+        return;
       }
 
       const nextAfterUser = [...priorHistory, userMsg];
@@ -367,17 +397,57 @@ export default function AIScreen() {
       setInputText("");
       setPendingAttachments([]);
       setMessages(nextAfterUser);
+
+      if (priorHistory.length === 0) {
+        const derivedTitle =
+          parsed.data.text ||
+          parsed.data.attachments[0]?.name ||
+          "Financial Copilot";
+        try {
+          updateAiChatSessionTitle(
+            requestUserId,
+            requestSessionId,
+            derivedTitle,
+          );
+          setActiveSession((prev) =>
+            prev && prev.id === requestSessionId
+              ? { ...prev, title: derivedTitle.slice(0, 72) }
+              : prev,
+          );
+        } catch {
+          // Optional title update failure should not block the saved message
+        }
+      }
+
       refreshSessionsList(requestUserId);
+
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const requestId = activeRequestIdRef.current + 1;
+      activeRequestIdRef.current = requestId;
+
       setIsSending(true);
       scrollToBottom(true);
 
       try {
         const replyResult = await runGeminiCopilotTurn({
           userId: requestUserId,
+          getAuthToken: () => getToken(),
           sessionHistory: priorHistory,
           userText: parsed.data.text,
           attachments: parsed.data.attachments,
+          signal: controller.signal,
         });
+
+        if (
+          controller.signal.aborted ||
+          activeRequestIdRef.current !== requestId
+        ) {
+          return;
+        }
+
+        setBackendConfigError(null);
 
         const assistantMsg = insertAiChatMessage(requestUserId, {
           sessionId: requestSessionId,
@@ -404,23 +474,39 @@ export default function AIScreen() {
         scrollToBottom(true);
       } catch (err) {
         if (
-          activeUserIdRef.current === requestUserId &&
-          activeSessionIdRef.current === requestSessionId
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
         ) {
+          return;
+        }
+        if (
+          activeUserIdRef.current === requestUserId &&
+          activeSessionIdRef.current === requestSessionId &&
+          activeRequestIdRef.current === requestId
+        ) {
+          if (
+            err instanceof AiBackendError &&
+            (err.code === "GEMINI_NOT_CONFIGURED" ||
+              err.code === "BACKEND_URL_NOT_CONFIGURED")
+          ) {
+            setBackendConfigError(err.message);
+          }
           const message =
             err instanceof Error
               ? err.message
-              : "WealthFlow AI could not reach Gemini. Please try again.";
+              : "WealthFlow AI could not reach the server. Please try again.";
           triggerError(message);
         }
       } finally {
-        if (activeUserIdRef.current === requestUserId) {
+        if (activeRequestIdRef.current === requestId) {
+          abortControllerRef.current = null;
           setIsSending(false);
         }
       }
     },
     [
       activeSession,
+      getToken,
       isSending,
       refreshSessionsList,
       scrollToBottom,
@@ -432,6 +518,13 @@ export default function AIScreen() {
   const handleSend = useCallback(() => {
     void submitPrompt(inputText, pendingAttachments);
   }, [inputText, pendingAttachments, submitPrompt]);
+
+  const handleStopResponse = useCallback(() => {
+    activeRequestIdRef.current += 1;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsSending(false);
+  }, []);
 
   const handleSelectSuggestion = useCallback(
     (suggestion: AiQuickPrompt) => {
@@ -448,6 +541,16 @@ export default function AIScreen() {
 
   const handleAttachmentPicked = useCallback(
     (result: AttachmentPickResult) => {
+      if (
+        result.userId !== activeUserIdRef.current ||
+        result.sessionId !== activeSessionIdRef.current
+      ) {
+        if (result.ok) {
+          void deleteAiUploadFiles([result.attachment]);
+        }
+        return;
+      }
+
       if (!result.ok) {
         triggerError(result.error);
         return;
@@ -598,7 +701,7 @@ export default function AIScreen() {
                   flexGrow: 1,
                 }}
                 ListHeaderComponent={
-                  !apiKeyReady ? (
+                  backendConfigError ? (
                     <View
                       style={{
                         borderCurve: "continuous",
@@ -615,7 +718,7 @@ export default function AIScreen() {
                         </View>
                         <View className="flex-1">
                           <Text className="text-[15px] font-jakarta-bold text-[#111827] dark:text-white">
-                            Connect {AI_ASSISTANT_NAME} to Gemini
+                            Server AI Configuration Needed
                           </Text>
                           <Text className="text-[12px] font-jakarta-medium text-[#6E6E73] dark:text-[#8E8E93]">
                             Model: {GEMINI_MODEL}
@@ -626,21 +729,13 @@ export default function AIScreen() {
                         selectable
                         className="text-[13px] leading-[19px] font-jakarta text-[#4B5563] dark:text-[#D1D5DB]"
                       >
-                        Add{" "}
+                        {backendConfigError} Configure{" "}
                         <Text className="font-jakarta-bold text-[#007AFF]">
-                          EXPO_PUBLIC_GEMINI_API_KEY
+                          GEMINI_API_KEY
                         </Text>{" "}
-                        to your project&apos;s{" "}
-                        <Text className="font-jakarta-semibold">
-                          .env.local
-                        </Text>{" "}
-                        file (see{" "}
-                        <Text className="font-jakarta-semibold">
-                          .env.example
-                        </Text>
-                        ) and restart the Expo dev server so {AI_ASSISTANT_NAME}{" "}
-                        can scan bills, analyze statements, and chart your
-                        finances.
+                        on your Expo/EAS Hosting server environment (never with
+                        an EXPO_PUBLIC_ prefix) so {AI_ASSISTANT_NAME} can
+                        process requests securely.
                       </Text>
                     </View>
                   ) : null
@@ -704,8 +799,8 @@ export default function AIScreen() {
                   onRemoveAttachment={handleRemoveAttachment}
                   onOpenAttachSheet={() => setAttachSheetOpen(true)}
                   onSend={handleSend}
+                  onStop={handleStopResponse}
                   sending={isSending}
-                  disabled={!apiKeyReady}
                   errorMessage={errorMessage}
                   onDismissError={() => setErrorMessage(null)}
                 />
@@ -781,6 +876,7 @@ export default function AIScreen() {
       <AttachmentActionSheet
         visible={attachSheetOpen}
         userId={userId}
+        sessionId={activeSession?.id ?? null}
         onClose={() => setAttachSheetOpen(false)}
         onPicked={handleAttachmentPicked}
       />

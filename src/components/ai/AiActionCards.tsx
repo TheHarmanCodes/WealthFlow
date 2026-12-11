@@ -660,6 +660,7 @@ function StatementReviewQueueCardView({
     customCategories,
     displayCurrency,
     createTransaction,
+    createTransactionsBatch,
     quickCreateCashWallet,
   } = useFinanceStore();
 
@@ -838,10 +839,8 @@ function StatementReviewQueueCardView({
       }
 
       const clearIds = new Set(clearPendingItems.map((i) => i.id));
-      const savedMap = new Map<string, string>();
-
-      for (const item of clearPendingItems) {
-        const saved = await createTransaction({
+      const savedRows = await createTransactionsBatch(
+        clearPendingItems.map((item) => ({
           type: item.type,
           amount: item.amount,
           title: item.title,
@@ -854,9 +853,14 @@ function StatementReviewQueueCardView({
           notes: item.notes,
           sourceType: "ai_statement",
           referenceId: item.referenceId,
-        });
-        savedMap.set(item.id, saved.id);
-      }
+        })),
+      );
+      const savedMap = new Map<string, string>();
+      clearPendingItems.forEach((item, idx) => {
+        if (savedRows[idx]) {
+          savedMap.set(item.id, savedRows[idx].id);
+        }
+      });
 
       const updatedItems = items.map((item) =>
         clearIds.has(item.id)
@@ -1515,16 +1519,64 @@ function UpdateTransactionDiffCardView({
         throw new Error("Original transaction could not be found.");
       }
 
+      const typeChanged = card.before.type !== card.after.type;
+      const amountChanged =
+        Math.abs(card.before.amount - card.after.amount) >= 0.01;
+      const titleChanged = card.before.title !== card.after.title;
+      const categoryChanged = card.before.categoryId !== card.after.categoryId;
+      const assetChanged = card.before.assetId !== card.after.assetId;
+      const dateChanged =
+        card.before.occurredAt.slice(0, 10) !==
+        card.after.occurredAt.slice(0, 10);
+      const notesChanged =
+        (card.before.notes ?? "") !== (card.after.notes ?? "");
+
+      const conflicts: string[] = [];
+      if (typeChanged && existing.type !== card.before.type) {
+        conflicts.push("Type");
+      }
+      if (
+        amountChanged &&
+        Math.abs(existing.amount - card.before.amount) >= 0.01
+      ) {
+        conflicts.push("Amount");
+      }
+      if (titleChanged && existing.title !== card.before.title) {
+        conflicts.push("Title");
+      }
+      if (categoryChanged && existing.categoryId !== card.before.categoryId) {
+        conflicts.push("Category");
+      }
+      if (assetChanged && existing.assetId !== card.before.assetId) {
+        conflicts.push("Account");
+      }
+      if (
+        dateChanged &&
+        existing.occurredAt.slice(0, 10) !==
+          card.before.occurredAt.slice(0, 10)
+      ) {
+        conflicts.push("Date");
+      }
+      if (notesChanged && (existing.notes ?? "") !== (card.before.notes ?? "")) {
+        conflicts.push("Notes");
+      }
+
+      if (conflicts.length > 0) {
+        throw new Error(
+          `Transaction changed since this proposal (${conflicts.join(", ")}). Please ask Aura to review it again.`,
+        );
+      }
+
       await updateTransaction(card.transactionId, {
-        type: card.after.type,
-        amount: card.after.amount,
-        title: card.after.title,
-        categoryId: card.after.categoryId,
-        assetId: card.after.assetId,
+        type: typeChanged ? card.after.type : existing.type,
+        amount: amountChanged ? card.after.amount : existing.amount,
+        title: titleChanged ? card.after.title : existing.title,
+        categoryId: categoryChanged ? card.after.categoryId : existing.categoryId,
+        assetId: assetChanged ? card.after.assetId : existing.assetId,
         paymentMethod: existing.paymentMethod ?? undefined,
-        occurredAt: card.after.occurredAt,
+        occurredAt: dateChanged ? card.after.occurredAt : existing.occurredAt,
         hasExplicitTime: existing.hasExplicitTime,
-        notes: card.after.notes,
+        notes: notesChanged ? card.after.notes : existing.notes,
         tags: existing.tags,
         attachments: existing.attachments,
       });

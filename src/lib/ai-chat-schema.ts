@@ -6,6 +6,7 @@ import {
   getInfoAsync,
   makeDirectoryAsync,
   readAsStringAsync,
+  writeAsStringAsync,
 } from "expo-file-system/legacy";
 import { z } from "zod";
 import type { PaymentMethodId, TransactionType } from "./categories";
@@ -175,30 +176,95 @@ export async function copyAiAttachmentToUploads(
       return attachment;
     }
     const sourceFile = new File(attachment.uri);
-    sourceFile.copy(destFile);
+    await sourceFile.copy(destFile);
     return { ...attachment, uri: destFile.uri };
-  } catch (err) {
-    throw err instanceof Error
-      ? err
+  } catch {
+    // Fall through to stream/fetch byte copy for Android content:// or restricted cache URIs
+  }
+
+  try {
+    const targetDir = new Directory(
+      Paths.document,
+      "wealthflow",
+      safeUser,
+      "ai-uploads",
+    );
+    targetDir.create({ intermediates: true, idempotent: true });
+    const destFile = new File(targetDir, destFileName);
+    const res = await fetch(attachment.uri);
+    if (!res.ok) {
+      throw new Error(`Could not read selected file (${res.status}).`);
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    destFile.create({ intermediates: true, overwrite: true });
+    destFile.write(bytes);
+    return { ...attachment, uri: destFile.uri };
+  } catch (fetchErr) {
+    if (documentDirectory) {
+      const dirUri = `${documentDirectory}wealthflow/${safeUser}/ai-uploads/`;
+      const destUri = `${dirUri}${destFileName}`;
+      const base64 = await readAsStringAsync(attachment.uri, {
+        encoding: "base64",
+      });
+      await makeDirectoryAsync(dirUri, { intermediates: true });
+      await writeAsStringAsync(destUri, base64, { encoding: "base64" });
+      return { ...attachment, uri: destUri };
+    }
+    throw fetchErr instanceof Error
+      ? fetchErr
       : new Error("Failed to store uploaded file in app directory.");
   }
 }
 
+export interface DeleteAiUploadFilesResult {
+  deletedUris: string[];
+  failedUris: string[];
+}
+
 export async function deleteAiUploadFiles(
   attachments: readonly Pick<ChatAttachment, "uri">[],
-): Promise<void> {
-  if (process.env.EXPO_OS === "web" || attachments.length === 0) return;
+): Promise<DeleteAiUploadFilesResult> {
+  const deletedUris: string[] = [];
+  const failedUris: string[] = [];
+
+  if (attachments.length === 0) {
+    return { deletedUris, failedUris };
+  }
+
+  if (process.env.EXPO_OS === "web") {
+    return {
+      deletedUris: attachments.map((a) => a.uri),
+      failedUris,
+    };
+  }
 
   await Promise.all(
     attachments.map(async (att) => {
-      if (!isManagedAiUploadUri(att.uri)) return;
+      if (!isManagedAiUploadUri(att.uri)) {
+        deletedUris.push(att.uri);
+        return;
+      }
+
       try {
         await deleteAsync(att.uri, { idempotent: true });
+        deletedUris.push(att.uri);
       } catch {
-        // Ignore missing or already-removed upload
+        // Only treat as cleaned up if we can confirm the file is absent on disk
+        try {
+          const info = await getInfoAsync(att.uri);
+          if (!info.exists) {
+            deletedUris.push(att.uri);
+          } else {
+            failedUris.push(att.uri);
+          }
+        } catch {
+          failedUris.push(att.uri);
+        }
       }
     }),
   );
+
+  return { deletedUris, failedUris };
 }
 
 export type GeminiAttachmentPayload =

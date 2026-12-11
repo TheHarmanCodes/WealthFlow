@@ -36,12 +36,23 @@ import {
 } from "@/lib/ai-chat-schema";
 
 export type AttachmentPickResult =
-  | { ok: true; attachment: ChatAttachment }
-  | { ok: false; error: string };
+  | {
+      ok: true;
+      attachment: ChatAttachment;
+      userId: string | null;
+      sessionId: string | null;
+    }
+  | {
+      ok: false;
+      error: string;
+      userId: string | null;
+      sessionId: string | null;
+    };
 
 interface AttachmentActionSheetProps {
   visible: boolean;
   userId: string | null;
+  sessionId: string | null;
   onClose: () => void;
   onPicked: (result: AttachmentPickResult) => void;
 }
@@ -64,6 +75,7 @@ export function AttachmentActionSheet(props: AttachmentActionSheetProps) {
 
 function AttachmentActionSheetBody({
   userId,
+  sessionId,
   onClose,
   onPicked,
 }: AttachmentActionSheetProps) {
@@ -124,6 +136,8 @@ function AttachmentActionSheetBody({
     name?: string | null;
     mimeType?: string | null;
     reportedSize?: number | null;
+    targetUserId: string | null;
+    targetSessionId: string | null;
   }) => {
     const resolvedName =
       params.name?.trim() ||
@@ -153,15 +167,25 @@ function AttachmentActionSheetBody({
     if (!parsed.success) {
       const msg =
         parsed.error.issues[0]?.message ?? "Unable to attach selected file.";
-      onPicked({ ok: false, error: msg });
+      onPicked({
+        ok: false,
+        error: msg,
+        userId: params.targetUserId,
+        sessionId: params.targetSessionId,
+      });
       return;
     }
 
     try {
-      const persisted = userId
-        ? await copyAiAttachmentToUploads(parsed.data, userId)
+      const persisted = params.targetUserId
+        ? await copyAiAttachmentToUploads(parsed.data, params.targetUserId)
         : parsed.data;
-      onPicked({ ok: true, attachment: persisted });
+      onPicked({
+        ok: true,
+        attachment: persisted,
+        userId: params.targetUserId,
+        sessionId: params.targetSessionId,
+      });
     } catch (err) {
       onPicked({
         ok: false,
@@ -169,12 +193,16 @@ function AttachmentActionSheetBody({
           err instanceof Error
             ? err.message
             : "Could not save attached file into workspace.",
+        userId: params.targetUserId,
+        sessionId: params.targetSessionId,
       });
     }
   };
 
   const handlePickImage = async (source: "library" | "camera") => {
     if (busy) return;
+    const targetUserId = userId;
+    const targetSessionId = sessionId;
     setBusy(true);
     try {
       if (source === "camera") {
@@ -185,6 +213,8 @@ function AttachmentActionSheetBody({
               ok: false,
               error:
                 "Camera permission is required to capture a receipt photo.",
+              userId: targetUserId,
+              sessionId: targetSessionId,
             }),
           );
           return;
@@ -197,7 +227,6 @@ function AttachmentActionSheetBody({
           return;
         }
         const asset = res.assets[0];
-        requestClose();
         await validateAndEmit({
           kind: "image",
           uri: asset.uri,
@@ -205,7 +234,10 @@ function AttachmentActionSheetBody({
             asset.fileName ?? extractNameFromUri(asset.uri, "camera-receipt.jpg"),
           mimeType: asset.mimeType,
           reportedSize: asset.fileSize,
+          targetUserId,
+          targetSessionId,
         });
+        requestClose();
       } else {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!perm.granted) {
@@ -214,6 +246,8 @@ function AttachmentActionSheetBody({
               ok: false,
               error:
                 "Photo library permission is required to select an image.",
+              userId: targetUserId,
+              sessionId: targetSessionId,
             }),
           );
           return;
@@ -226,20 +260,24 @@ function AttachmentActionSheetBody({
           return;
         }
         const asset = res.assets[0];
-        requestClose();
         await validateAndEmit({
           kind: "image",
           uri: asset.uri,
           name: asset.fileName ?? extractNameFromUri(asset.uri, "photo.jpg"),
           mimeType: asset.mimeType,
           reportedSize: asset.fileSize,
+          targetUserId,
+          targetSessionId,
         });
+        requestClose();
       }
     } catch {
       requestClose(() =>
         onPicked({
           ok: false,
           error: "Could not open photo picker. Please try again.",
+          userId: targetUserId,
+          sessionId: targetSessionId,
         }),
       );
     } finally {
@@ -249,6 +287,8 @@ function AttachmentActionSheetBody({
 
   const handlePickDocument = async () => {
     if (busy) return;
+    const targetUserId = userId;
+    const targetSessionId = sessionId;
     setBusy(true);
     try {
       const res = await DocumentPicker.getDocumentAsync({
@@ -260,19 +300,23 @@ function AttachmentActionSheetBody({
         return;
       }
       const asset = res.assets[0];
-      requestClose();
       await validateAndEmit({
         kind: "file",
         uri: asset.uri,
         name: asset.name,
         mimeType: asset.mimeType,
         reportedSize: asset.size,
+        targetUserId,
+        targetSessionId,
       });
+      requestClose();
     } catch {
       requestClose(() =>
         onPicked({
           ok: false,
           error: "Could not open document picker. Please try again.",
+          userId: targetUserId,
+          sessionId: targetSessionId,
         }),
       );
     } finally {

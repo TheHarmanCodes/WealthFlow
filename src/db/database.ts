@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SQLite from "expo-sqlite";
 import {
   deleteAiUploadFiles,
+  isManagedAiUploadUri,
   type AiActionCard,
   type AiChatSessionRecord,
   type AiChartWidget,
@@ -372,6 +373,15 @@ export function getDatabase(): SQLite.SQLiteDatabase {
         ON ai_chat_messages(session_id, created_at ASC);
       CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_user
         ON ai_chat_messages(user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS pending_ai_file_deletions (
+        uri TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pending_ai_file_deletions_user
+        ON pending_ai_file_deletions(user_id);
 
       CREATE TABLE IF NOT EXISTS asset_transfers (
         id TEXT PRIMARY KEY,
@@ -1085,6 +1095,145 @@ export function createTransaction(
     throw new Error("Failed to load newly created transaction.");
   }
   return mapTransactionRow(inserted);
+}
+
+export function createTransactionsBatch(
+  userId: string,
+  inputs: CreateTransactionInput[],
+): TransactionRecord[] {
+  const uid = assertUserId(userId);
+  if (inputs.length === 0) return [];
+
+  const db = getDatabase();
+  const now = new Date().toISOString();
+
+  const prepared = inputs.map((input) => {
+    const cleanAmount = roundMoney(input.amount);
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      throw new Error(
+        `Invalid amount for “${input.title?.trim() || "transaction"}” (must be greater than 0).`,
+      );
+    }
+    const title = input.title?.trim();
+    if (!title) {
+      throw new Error("Every transaction in the batch must have a title.");
+    }
+    const tags = (input.tags ?? []).map((t) => t.trim()).filter(Boolean);
+    const attachments = input.attachments ?? [];
+    const lineItems = (input.lineItems ?? []).filter((item) => item.name?.trim());
+    const sourceType: TransactionSourceType =
+      input.sourceType === "ai_receipt" || input.sourceType === "ai_statement"
+        ? input.sourceType
+        : "manual";
+
+    return {
+      id: createId("tx"),
+      input,
+      cleanAmount,
+      title,
+      tags,
+      attachments,
+      lineItems,
+      merchantName: input.merchantName?.trim() || null,
+      subTotal:
+        typeof input.subTotal === "number" && Number.isFinite(input.subTotal)
+          ? roundMoney(input.subTotal)
+          : null,
+      taxAmount:
+        typeof input.taxAmount === "number" && Number.isFinite(input.taxAmount)
+          ? roundMoney(input.taxAmount)
+          : null,
+      discountAmount:
+        typeof input.discountAmount === "number" &&
+        Number.isFinite(input.discountAmount)
+          ? roundMoney(input.discountAmount)
+          : null,
+      sourceType,
+      referenceId: input.referenceId?.trim() || null,
+    };
+  });
+
+  db.withTransactionSync(() => {
+    const assetCache = new Map<string, WalletAsset>();
+
+    for (const item of prepared) {
+      let asset = assetCache.get(item.input.assetId);
+      if (!asset) {
+        const assetRow = db.getFirstSync<WalletAssetRow>(
+          `SELECT * FROM wallet_assets WHERE id = ? AND user_id = ?`,
+          [item.input.assetId, uid],
+        );
+        if (!assetRow) {
+          throw new Error("Selected wallet account could not be found.");
+        }
+        asset = mapAssetRow(assetRow);
+        assetCache.set(asset.id, asset);
+      }
+
+      const delta = getAssetBalanceDelta(
+        asset.type,
+        item.input.type,
+        item.cleanAmount,
+      );
+      const nextBalance = roundMoney(asset.balance + delta);
+      asset = { ...asset, balance: nextBalance };
+      assetCache.set(asset.id, asset);
+
+      db.runSync(
+        `INSERT INTO transactions (
+          id, user_id, type, amount, title, category_id, asset_id,
+          payment_method, occurred_at, has_explicit_time, notes,
+          tags_json, attachments_json, merchant_name, sub_total, tax_amount,
+          discount_amount, line_items_json, source_type, reference_id,
+          applied_delta, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.id,
+          uid,
+          item.input.type,
+          item.cleanAmount,
+          item.title,
+          item.input.categoryId,
+          item.input.assetId,
+          item.input.paymentMethod ?? null,
+          item.input.occurredAt,
+          item.input.hasExplicitTime ? 1 : 0,
+          item.input.notes?.trim() || null,
+          item.tags.length > 0 ? JSON.stringify(item.tags) : null,
+          item.attachments.length > 0 ? JSON.stringify(item.attachments) : null,
+          item.merchantName,
+          item.subTotal,
+          item.taxAmount,
+          item.discountAmount,
+          item.lineItems.length > 0 ? JSON.stringify(item.lineItems) : null,
+          item.sourceType,
+          item.referenceId,
+          delta,
+          now,
+          now,
+        ],
+      );
+
+      db.runSync(
+        `UPDATE wallet_assets SET balance = ? WHERE id = ? AND user_id = ?`,
+        [nextBalance, asset.id, uid],
+      );
+    }
+  });
+
+  const placeholders = prepared.map(() => "?").join(", ");
+  const rows = db.getAllSync<TransactionRow>(
+    `SELECT * FROM transactions WHERE user_id = ? AND id IN (${placeholders})`,
+    [uid, ...prepared.map((p) => p.id)],
+  );
+  const byId = new Map(rows.map((r) => [r.id, mapTransactionRow(r)]));
+  return prepared.map((p) => {
+    const row = byId.get(p.id);
+    if (!row) {
+      throw new Error("Failed to load newly created batch transaction.");
+    }
+    return row;
+  });
 }
 
 export async function updateTransaction(
@@ -1917,13 +2066,59 @@ export function updateAiChatSessionTitle(
   );
 }
 
+function recordPendingAiUploadDeletionsSync(
+  db: SQLite.SQLiteDatabase,
+  userId: string,
+  attachments: readonly Pick<ChatAttachment, "uri">[],
+): void {
+  const now = new Date().toISOString();
+  for (const att of attachments) {
+    if (!isManagedAiUploadUri(att.uri)) continue;
+    db.runSync(
+      `INSERT OR IGNORE INTO pending_ai_file_deletions (uri, user_id, created_at)
+       VALUES (?, ?, ?)`,
+      [att.uri, userId, now],
+    );
+  }
+}
+
+export async function cleanupPendingAiUploadFiles(
+  userId: string,
+): Promise<{ deletedCount: number; failedCount: number }> {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const rows = db.getAllSync<{ uri: string }>(
+    `SELECT uri FROM pending_ai_file_deletions WHERE user_id = ?`,
+    [uid],
+  );
+  if (rows.length === 0) {
+    return { deletedCount: 0, failedCount: 0 };
+  }
+
+  const { deletedUris, failedUris } = await deleteAiUploadFiles(rows);
+  if (deletedUris.length > 0) {
+    db.withTransactionSync(() => {
+      for (const uri of deletedUris) {
+        db.runSync(
+          `DELETE FROM pending_ai_file_deletions WHERE uri = ? AND user_id = ?`,
+          [uri, uid],
+        );
+      }
+    });
+  }
+
+  return {
+    deletedCount: deletedUris.length,
+    failedCount: failedUris.length,
+  };
+}
+
 export async function deleteAiChatSession(
   userId: string,
   sessionId: string,
-): Promise<boolean> {
+): Promise<{ deleted: boolean; pendingCleanupCount: number }> {
   const uid = assertUserId(userId);
   const db = getDatabase();
-  let attachmentsToDelete: ChatAttachment[] = [];
   let deleted = false;
 
   db.withTransactionSync(() => {
@@ -1931,10 +2126,15 @@ export async function deleteAiChatSession(
       `SELECT attachments_json FROM ai_chat_messages WHERE session_id = ? AND user_id = ?`,
       [sessionId, uid],
     );
+    const attachmentsToDelete: ChatAttachment[] = [];
     for (const r of msgRows) {
       attachmentsToDelete.push(
         ...parseJsonArray<ChatAttachment>(r.attachments_json),
       );
+    }
+
+    if (attachmentsToDelete.length > 0) {
+      recordPendingAiUploadDeletionsSync(db, uid, attachmentsToDelete);
     }
 
     const res = db.runSync(
@@ -1944,10 +2144,8 @@ export async function deleteAiChatSession(
     deleted = res.changes > 0;
   });
 
-  if (attachmentsToDelete.length > 0) {
-    await deleteAiUploadFiles(attachmentsToDelete);
-  }
-  return deleted;
+  const cleanup = await cleanupPendingAiUploadFiles(uid);
+  return { deleted, pendingCleanupCount: cleanup.failedCount };
 }
 
 export function getAiChatMessages(userId: string, sessionId: string) {
@@ -2061,20 +2259,23 @@ export function updateAiChatMessage(
 export async function clearAiChatSessionMessages(
   userId: string,
   sessionId: string,
-): Promise<void> {
+): Promise<{ pendingCleanupCount: number }> {
   const uid = assertUserId(userId);
   const db = getDatabase();
-  let attachmentsToDelete: ChatAttachment[] = [];
 
   db.withTransactionSync(() => {
     const rows = db.getAllSync<{ attachments_json: string | null }>(
       `SELECT attachments_json FROM ai_chat_messages WHERE session_id = ? AND user_id = ?`,
       [sessionId, uid],
     );
+    const attachmentsToDelete: ChatAttachment[] = [];
     for (const r of rows) {
       attachmentsToDelete.push(
         ...parseJsonArray<ChatAttachment>(r.attachments_json),
       );
+    }
+    if (attachmentsToDelete.length > 0) {
+      recordPendingAiUploadDeletionsSync(db, uid, attachmentsToDelete);
     }
     db.runSync(
       `DELETE FROM ai_chat_messages WHERE session_id = ? AND user_id = ?`,
@@ -2086,9 +2287,8 @@ export async function clearAiChatSessionMessages(
     );
   });
 
-  if (attachmentsToDelete.length > 0) {
-    await deleteAiUploadFiles(attachmentsToDelete);
-  }
+  const cleanup = await cleanupPendingAiUploadFiles(uid);
+  return { pendingCleanupCount: cleanup.failedCount };
 }
 
 // ── Custom Categories Queries & Mutations ─────────────────────────────────────

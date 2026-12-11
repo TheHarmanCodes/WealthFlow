@@ -1,4 +1,5 @@
 import {
+  FinishReason,
   Type,
   type Content,
   type FunctionDeclaration,
@@ -38,12 +39,61 @@ import {
   GEMINI_MAX_OUTPUT_TOKENS,
   GEMINI_MODEL,
   GEMINI_TEMPERATURE,
-  getGeminiClient,
+  generateGeminiContentViaBackend,
 } from "@/lib/gemini-client";
 import type { TransactionAttachment } from "@/lib/transaction-schema";
 
 const MAX_TOOL_ROUNDS = 6;
 const MAX_HISTORY_TURNS = 10;
+const CSV_BATCH_CHAR_LIMIT = 120_000;
+const CSV_MAX_TOTAL_CHARS = 600_000;
+const EXPANDED_RETRY_MAX_OUTPUT_TOKENS = 8192;
+
+function splitCsvIntoRowBatches(
+  csvText: string,
+  maxCharsPerBatch: number,
+): string[] {
+  const normalized = csvText.replace(/\r\n/g, "\n");
+  if (normalized.length <= maxCharsPerBatch) {
+    return [normalized];
+  }
+
+  const lines = normalized.split("\n");
+  const headerLine = lines[0] ?? "";
+  const hasHeader = headerLine.includes(",") && lines.length > 1;
+  const dataLines = hasHeader ? lines.slice(1) : lines;
+
+  const batches: string[] = [];
+  let currentLines: string[] = hasHeader ? [headerLine] : [];
+  let currentLen = hasHeader ? headerLine.length + 1 : 0;
+
+  for (const line of dataLines) {
+    const lineLen = line.length + 1;
+    if (lineLen > maxCharsPerBatch) {
+      throw new Error(
+        "CSV contains a single row that exceeds the processing size limit.",
+      );
+    }
+
+    if (
+      currentLines.length > (hasHeader ? 1 : 0) &&
+      currentLen + lineLen > maxCharsPerBatch
+    ) {
+      batches.push(currentLines.join("\n"));
+      currentLines = hasHeader ? [headerLine, line] : [line];
+      currentLen = (hasHeader ? headerLine.length + 1 : 0) + lineLen;
+    } else {
+      currentLines.push(line);
+      currentLen += lineLen;
+    }
+  }
+
+  if (currentLines.length > (hasHeader ? 1 : 0) || batches.length === 0) {
+    batches.push(currentLines.join("\n"));
+  }
+
+  return batches;
+}
 
 const VALID_PAYMENT_METHODS = new Set<PaymentMethodId>([
   "upi",
@@ -526,23 +576,44 @@ async function buildGeminiPartsForUserMessage(
 ): Promise<Part[]> {
   const parts: Part[] = [];
   for (const att of attachments) {
+    let payload;
     try {
-      const payload = await readAiAttachmentPayload(att);
-      if (payload.kind === "text") {
-        parts.push({
-          text: `Attached CSV file "${payload.name}":\n\`\`\`csv\n${payload.textContent.slice(0, 120_000)}\n\`\`\``,
-        });
-      } else {
-        parts.push({
-          inlineData: {
-            mimeType: payload.mimeType,
-            data: payload.base64Data,
-          },
-        });
-      }
+      payload = await readAiAttachmentPayload(att);
     } catch (err) {
       parts.push({
         text: `[Attachment "${att.name}" could not be read: ${err instanceof Error ? err.message : "read error"}]`,
+      });
+      continue;
+    }
+
+    if (payload.kind === "text") {
+      if (payload.textContent.length > CSV_MAX_TOTAL_CHARS) {
+        throw new Error(
+          `CSV file "${payload.name}" is too large to process completely (${Math.round(payload.textContent.length / 1024)} KB). Please split it into smaller date ranges and try again.`,
+        );
+      }
+
+      const batches = splitCsvIntoRowBatches(
+        payload.textContent,
+        CSV_BATCH_CHAR_LIMIT,
+      );
+      if (batches.length === 1) {
+        parts.push({
+          text: `Attached CSV file "${payload.name}":\n\`\`\`csv\n${batches[0]}\n\`\`\``,
+        });
+      } else {
+        batches.forEach((batch, idx) => {
+          parts.push({
+            text: `Attached CSV file "${payload.name}" (batch ${idx + 1} of ${batches.length}, complete rows):\n\`\`\`csv\n${batch}\n\`\`\``,
+          });
+        });
+      }
+    } else {
+      parts.push({
+        inlineData: {
+          mimeType: payload.mimeType,
+          data: payload.base64Data,
+        },
       });
     }
   }
@@ -597,15 +668,27 @@ export interface RunGeminiCopilotResult {
   widgets: AiChartWidget[];
 }
 
+function createAbortError(): Error {
+  const err = new Error("Response generation stopped.");
+  err.name = "AbortError";
+  return err;
+}
+
 export async function runGeminiCopilotTurn(params: {
   userId: string;
+  getAuthToken: () => Promise<string | null>;
   sessionHistory: ChatMessage[];
   userText: string;
   attachments: ChatAttachment[];
+  signal?: AbortSignal;
 }): Promise<RunGeminiCopilotResult> {
-  const { userId, sessionHistory, userText, attachments } = params;
-  const client = getGeminiClient();
+  const { userId, getAuthToken, sessionHistory, userText, attachments, signal } =
+    params;
+  if (signal?.aborted) throw createAbortError();
+
   const latestParts = await buildGeminiPartsForUserMessage(userText, attachments);
+  if (signal?.aborted) throw createAbortError();
+
   const contents = buildConversationContents(
     sessionHistory,
     userText,
@@ -618,16 +701,58 @@ export async function runGeminiCopilotTurn(params: {
   let finalText = "";
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-    const response = await client.models.generateContent({
+    if (signal?.aborted) throw createAbortError();
+
+    const authToken = await getAuthToken();
+    if (signal?.aborted) throw createAbortError();
+    if (!authToken) {
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    const systemInstruction = buildSystemInstruction(userId);
+    let response = await generateGeminiContentViaBackend({
       model: GEMINI_MODEL,
       contents,
-      config: {
-        systemInstruction: buildSystemInstruction(userId),
+      systemInstruction,
+      tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+      temperature: GEMINI_TEMPERATURE,
+      maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+      authToken,
+      signal,
+    });
+    if (signal?.aborted) throw createAbortError();
+
+    let finishReason = response.candidates?.[0]?.finishReason;
+    if (finishReason === FinishReason.MAX_TOKENS) {
+      if (signal?.aborted) throw createAbortError();
+      response = await generateGeminiContentViaBackend({
+        model: GEMINI_MODEL,
+        contents,
+        systemInstruction,
         tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
         temperature: GEMINI_TEMPERATURE,
-        maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
-      },
-    });
+        maxOutputTokens: EXPANDED_RETRY_MAX_OUTPUT_TOKENS,
+        authToken,
+        signal,
+      });
+      if (signal?.aborted) throw createAbortError();
+      finishReason = response.candidates?.[0]?.finishReason;
+    }
+
+    if (finishReason === FinishReason.MAX_TOKENS) {
+      throw new Error(
+        "Extraction did not complete because the response exceeded the output token limit. Try a smaller file or narrower date range.",
+      );
+    }
+
+    if (
+      finishReason === FinishReason.SAFETY ||
+      finishReason === FinishReason.RECITATION
+    ) {
+      throw new Error(
+        "Aura could not complete this response due to content policy restrictions.",
+      );
+    }
 
     const candidateContent = response.candidates?.[0]?.content;
     if (candidateContent) {
@@ -710,108 +835,133 @@ export async function runGeminiCopilotTurn(params: {
           });
           toolOutput = { ok: true, analytics };
         } else if (toolName === "propose_transaction") {
-          const txType: TransactionType =
-            args.type === "income" ? "income" : "expense";
-          const rawAmount = Number(args.amount ?? 0);
-          const cleanAmount =
-            Number.isFinite(rawAmount) && rawAmount > 0
-              ? Math.round(rawAmount * 100) / 100
-              : 0;
-          const lineItemsRaw = Array.isArray(args.lineItems)
-            ? (args.lineItems as Record<string, unknown>[])
-            : [];
-          const lineItems: TransactionLineItem[] = lineItemsRaw
-            .filter((item) => typeof item?.name === "string" && item.name.trim())
-            .map((item) => {
-              const qty = Math.max(0.01, Number(item.qty ?? 1) || 1);
-              const totalPrice = Math.max(
-                0,
-                Number(item.totalPrice ?? item.unitPrice ?? 0) || 0,
-              );
-              const unitPrice = Math.max(
-                0,
-                Number(item.unitPrice ?? totalPrice / qty) || 0,
-              );
-              return {
-                name: String(item.name).trim(),
-                qty,
-                unitPrice: Math.round(unitPrice * 100) / 100,
-                totalPrice: Math.round(totalPrice * 100) / 100,
-              };
-            });
+          if (capturedActionCard !== null) {
+            toolOutput = {
+              ok: false,
+              error:
+                "Only one interactive proposal card can be displayed per message. Keep the existing proposal or use propose_statement_review_queue for multiple entries.",
+            };
+          } else {
+            const txType: TransactionType =
+              args.type === "income" ? "income" : "expense";
+            const rawAmount = Number(args.amount ?? 0);
+            const cleanAmount =
+              Number.isFinite(rawAmount) && rawAmount > 0
+                ? Math.round(rawAmount * 100) / 100
+                : 0;
+            const lineItemsRaw = Array.isArray(args.lineItems)
+              ? (args.lineItems as Record<string, unknown>[])
+              : [];
+            const lineItems: TransactionLineItem[] = lineItemsRaw
+              .filter(
+                (item) => typeof item?.name === "string" && item.name.trim(),
+              )
+              .map((item) => {
+                const qty = Math.max(0.01, Number(item.qty ?? 1) || 1);
+                const totalPrice = Math.max(
+                  0,
+                  Number(item.totalPrice ?? item.unitPrice ?? 0) || 0,
+                );
+                const unitPrice = Math.max(
+                  0,
+                  Number(item.unitPrice ?? totalPrice / qty) || 0,
+                );
+                return {
+                  name: String(item.name).trim(),
+                  qty,
+                  unitPrice: Math.round(unitPrice * 100) / 100,
+                  totalPrice: Math.round(totalPrice * 100) / 100,
+                };
+              });
 
-          const receiptAttachments: TransactionAttachment[] = attachments
-            .filter((a) => a.kind === "image" || a.mimeType === "application/pdf")
-            .slice(0, 3)
-            .map((a) => ({
-              id: a.id,
-              kind: a.kind,
-              uri: a.uri,
-              name: a.name,
-              mimeType: a.mimeType,
-              size: a.size,
-            }));
+            const receiptAttachments: TransactionAttachment[] = attachments
+              .filter(
+                (a) => a.kind === "image" || a.mimeType === "application/pdf",
+              )
+              .slice(0, 3)
+              .map((a) => ({
+                id: a.id,
+                kind: a.kind,
+                uri: a.uri,
+                name: a.name,
+                mimeType: a.mimeType,
+                size: a.size,
+              }));
 
-          const draftId = `draft_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-          capturedActionCard = {
-            kind: "single_transaction",
-            id: draftId,
-            status: "pending",
-            draft: {
-              type: txType,
-              amount: cleanAmount,
-              title: String(args.title ?? args.merchantName ?? "Transaction").trim(),
-              merchantName:
-                typeof args.merchantName === "string" && args.merchantName.trim()
-                  ? args.merchantName.trim()
-                  : undefined,
-              categoryId: normalizeCategoryId(args.categoryId, txType, userId),
-              assetId: matchAssetByHint(
-                userId,
-                null,
-                typeof args.assetId === "string" ? args.assetId : null,
-              ),
-              paymentMethod: normalizePaymentMethod(args.paymentMethod),
-              occurredAt: normalizeIsoDate(args.occurredAt),
-              notes:
-                typeof args.notes === "string" && args.notes.trim()
-                  ? args.notes.trim()
-                  : undefined,
-              subTotal:
-                typeof args.subTotal === "number" && Number.isFinite(args.subTotal)
-                  ? Math.round(args.subTotal * 100) / 100
-                  : undefined,
-              taxAmount:
-                typeof args.taxAmount === "number" && Number.isFinite(args.taxAmount)
-                  ? Math.round(args.taxAmount * 100) / 100
-                  : undefined,
-              discountAmount:
-                typeof args.discountAmount === "number" &&
-                Number.isFinite(args.discountAmount)
-                  ? Math.round(args.discountAmount * 100) / 100
-                  : undefined,
-              lineItems,
-              sourceType:
-                args.sourceType === "ai_statement"
-                  ? "ai_statement"
-                  : args.sourceType === "manual"
-                    ? "manual"
-                    : "ai_receipt",
-              referenceId:
-                typeof args.referenceId === "string" && args.referenceId.trim()
-                  ? args.referenceId.trim()
-                  : undefined,
-              attachments: receiptAttachments,
-            },
-          };
+            const draftId = `draft_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            capturedActionCard = {
+              kind: "single_transaction",
+              id: draftId,
+              status: "pending",
+              draft: {
+                type: txType,
+                amount: cleanAmount,
+                title: String(
+                  args.title ?? args.merchantName ?? "Transaction",
+                ).trim(),
+                merchantName:
+                  typeof args.merchantName === "string" &&
+                  args.merchantName.trim()
+                    ? args.merchantName.trim()
+                    : undefined,
+                categoryId: normalizeCategoryId(args.categoryId, txType, userId),
+                assetId: matchAssetByHint(
+                  userId,
+                  null,
+                  typeof args.assetId === "string" ? args.assetId : null,
+                ),
+                paymentMethod: normalizePaymentMethod(args.paymentMethod),
+                occurredAt: normalizeIsoDate(args.occurredAt),
+                notes:
+                  typeof args.notes === "string" && args.notes.trim()
+                    ? args.notes.trim()
+                    : undefined,
+                subTotal:
+                  typeof args.subTotal === "number" &&
+                  Number.isFinite(args.subTotal)
+                    ? Math.round(args.subTotal * 100) / 100
+                    : undefined,
+                taxAmount:
+                  typeof args.taxAmount === "number" &&
+                  Number.isFinite(args.taxAmount)
+                    ? Math.round(args.taxAmount * 100) / 100
+                    : undefined,
+                discountAmount:
+                  typeof args.discountAmount === "number" &&
+                  Number.isFinite(args.discountAmount)
+                    ? Math.round(args.discountAmount * 100) / 100
+                    : undefined,
+                lineItems,
+                sourceType:
+                  args.sourceType === "ai_statement"
+                    ? "ai_statement"
+                    : args.sourceType === "manual"
+                      ? "manual"
+                      : "ai_receipt",
+                referenceId:
+                  typeof args.referenceId === "string" &&
+                  args.referenceId.trim()
+                    ? args.referenceId.trim()
+                    : undefined,
+                attachments: receiptAttachments,
+              },
+            };
 
-          toolOutput = {
-            ok: true,
-            status: "draft_card_displayed",
-            message:
-              "Draft card shown to user for review. Wait for user approval to save.",
-          };
+            toolOutput = {
+              ok: true,
+              status: "draft_card_displayed",
+              message:
+                "Draft card shown to user for review. Wait for user approval to save.",
+            };
+          }
         } else if (toolName === "propose_statement_review_queue") {
+          if (capturedActionCard !== null) {
+            toolOutput = {
+              ok: false,
+              error:
+                "Only one interactive proposal card can be displayed per message.",
+            };
+          } else {
           const rawItems = Array.isArray(args.items)
             ? (args.items as Record<string, unknown>[])
             : [];
@@ -826,7 +976,7 @@ export async function runGeminiCopilotTurn(params: {
           );
 
           const items: StatementQueueItem[] = rawItems
-            .filter((r) => Number(r?.amount ?? 0) > 0)
+            .filter((r) => Math.round(Number(r?.amount ?? 0) * 100) / 100 > 0)
             .map((r, idx) => {
               const txType: TransactionType =
                 r.type === "income" ? "income" : "expense";
@@ -923,7 +1073,15 @@ export async function runGeminiCopilotTurn(params: {
             needReviewCount,
             duplicateCount: dupCount,
           };
+          }
         } else if (toolName === "propose_update_transaction") {
+          if (capturedActionCard !== null) {
+            toolOutput = {
+              ok: false,
+              error:
+                "Only one interactive proposal card can be displayed per message.",
+            };
+          } else {
           const txId = String(args.transactionId ?? "");
           const existing = getTransactions(userId).find((t) => t.id === txId);
           if (!existing) {
@@ -989,7 +1147,15 @@ export async function runGeminiCopilotTurn(params: {
             };
             toolOutput = { ok: true, status: "update_diff_displayed" };
           }
+          }
         } else if (toolName === "propose_delete_transactions") {
+          if (capturedActionCard !== null) {
+            toolOutput = {
+              ok: false,
+              error:
+                "Only one interactive proposal card can be displayed per message.",
+            };
+          } else {
           const ids = Array.isArray(args.transactionIds)
             ? args.transactionIds.map((v) => String(v))
             : [];
@@ -1041,6 +1207,7 @@ export async function runGeminiCopilotTurn(params: {
               status: "delete_confirmation_list_displayed",
               matchedCount: items.length,
             };
+          }
           }
         } else if (toolName === "render_visual_report") {
           const chartTypeRaw = String(args.chartType ?? "bar");

@@ -5,6 +5,8 @@ import {
   documentDirectory,
   getInfoAsync,
   makeDirectoryAsync,
+  readAsStringAsync,
+  writeAsStringAsync,
 } from "expo-file-system/legacy";
 import { z } from "zod";
 
@@ -244,15 +246,44 @@ export async function copyAttachmentToDocuments(
     const targetDir = new Directory(Paths.document, "tx_attachments", safeUser);
     targetDir.create({ intermediates: true, idempotent: true });
     const destFile = new File(targetDir, destFileName);
-    if (attachment.uri === destFile.uri || attachment.uri.startsWith(targetDir.uri)) {
+    if (
+      attachment.uri === destFile.uri ||
+      attachment.uri.startsWith(targetDir.uri)
+    ) {
       return attachment;
     }
     const sourceFile = new File(attachment.uri);
-    sourceFile.copy(destFile);
+    await sourceFile.copy(destFile);
     return { ...attachment, uri: destFile.uri };
-  } catch (err) {
-    throw err instanceof Error
-      ? err
+  } catch {
+    // Fall through to stream/fetch byte copy for Android content:// or restricted URIs
+  }
+
+  try {
+    const targetDir = new Directory(Paths.document, "tx_attachments", safeUser);
+    targetDir.create({ intermediates: true, idempotent: true });
+    const destFile = new File(targetDir, destFileName);
+    const res = await fetch(attachment.uri);
+    if (!res.ok) {
+      throw new Error(`Could not read selected file (${res.status}).`);
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    destFile.create({ intermediates: true, overwrite: true });
+    destFile.write(bytes);
+    return { ...attachment, uri: destFile.uri };
+  } catch (fetchErr) {
+    if (documentDirectory) {
+      const dirUri = `${documentDirectory}tx_attachments/${safeUser}/`;
+      const destUri = `${dirUri}${destFileName}`;
+      const base64 = await readAsStringAsync(attachment.uri, {
+        encoding: "base64",
+      });
+      await makeDirectoryAsync(dirUri, { intermediates: true });
+      await writeAsStringAsync(destUri, base64, { encoding: "base64" });
+      return { ...attachment, uri: destUri };
+    }
+    throw fetchErr instanceof Error
+      ? fetchErr
       : new Error("Failed to save attachment to app storage.");
   }
 }
