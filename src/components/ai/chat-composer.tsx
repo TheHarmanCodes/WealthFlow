@@ -172,7 +172,7 @@ export function ChatComposer({
           value={text}
           onChangeText={onChangeText}
           editable={!disabled && !sending}
-          placeholder="Ask Leo about spending, cards, bills, or statements..."
+          placeholder="Ask Leo"
           placeholderTextColor="#8E8E93"
           multiline
           returnKeyType="send"

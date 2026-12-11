@@ -11,6 +11,8 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
+  ScrollView,
   Text,
   View,
   useColorScheme,
@@ -75,6 +77,10 @@ import {
   pickInitialAiGreeting,
   type AiQuickPrompt,
 } from "@/lib/ai-greetings";
+import {
+  consumePendingAiHandoff,
+  usePendingAiHandoff,
+} from "@/lib/ai-handoff-store";
 import { useFinanceStore } from "@/lib/finance-store";
 import { runGeminiCopilotTurn } from "@/lib/gemini-agent";
 import { AiBackendError, GEMINI_MODEL } from "@/lib/gemini-client";
@@ -114,6 +120,10 @@ export default function AIScreen() {
   const [pendingAttachments, setPendingAttachments] = useState<
     ChatAttachment[]
   >([]);
+  const [handoffQuickSuggestions, setHandoffQuickSuggestions] = useState<
+    string[]
+  >([]);
+  const pendingAiHandoff = usePendingAiHandoff();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -140,14 +150,6 @@ export default function AIScreen() {
   useEffect(() => {
     activeSessionIdRef.current = activeSession?.id ?? null;
   }, [activeSession?.id]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (blurTargetRef.current) {
-        setTabBlurTarget(blurTargetRef);
-      }
-    }, [setTabBlurTarget]),
-  );
 
   // Hydrate daily session + history for active Clerk user
   useEffect(() => {
@@ -256,6 +258,7 @@ export default function AIScreen() {
       setDismissedSuggestions(false);
       setErrorMessage(null);
       setPendingAttachments([]);
+      setHandoffQuickSuggestions([]);
       setInputText("");
     },
     [isSending, userId],
@@ -271,6 +274,7 @@ export default function AIScreen() {
     setSessions(getAiChatSessions(userId));
     setErrorMessage(null);
     setPendingAttachments([]);
+    setHandoffQuickSuggestions([]);
     setInputText("");
     Haptics.selectionAsync().catch(() => {});
   }, [isSending, userId]);
@@ -313,6 +317,7 @@ export default function AIScreen() {
       void deleteAiUploadFiles(pendingAttachments);
     }
     setPendingAttachments([]);
+    setHandoffQuickSuggestions([]);
     setInputText("");
 
     const result = await clearAiChatSessionMessages(
@@ -394,6 +399,7 @@ export default function AIScreen() {
 
       setErrorMessage(null);
       setDismissedSuggestions(true);
+      setHandoffQuickSuggestions([]);
       setInputText("");
       setPendingAttachments([]);
       setMessages(nextAfterUser);
@@ -572,9 +578,85 @@ export default function AIScreen() {
   );
 
   const handleRemoveAttachment = useCallback((att: ChatAttachment) => {
-    setPendingAttachments((prev) => prev.filter((item) => item.id !== att.id));
+    setPendingAttachments((prev) => {
+      const next = prev.filter((item) => item.id !== att.id);
+      if (next.length === 0) {
+        setHandoffQuickSuggestions([]);
+      }
+      return next;
+    });
     void deleteAiUploadFiles([att]);
   }, []);
+
+  const applyPendingHandoff = useCallback(() => {
+    if (
+      !userLoaded ||
+      !userId ||
+      !financeHydrated ||
+      hydratedForUserId !== userId ||
+      isSending
+    ) {
+      return;
+    }
+
+    const handoff = consumePendingAiHandoff();
+    if (!handoff) return;
+
+    try {
+      const daily = getOrCreateDailyAiSession(userId);
+      const allSessions = getAiChatSessions(userId);
+      const dailyMessages = getAiChatMessages(userId, daily.id);
+      messagesRef.current = dailyMessages;
+      setActiveSession(daily);
+      setSessions(allSessions);
+      setMessages(dailyMessages);
+    } catch {
+      // Keep active session if reload fails
+    }
+
+    setPendingAttachments((prev) => {
+      const deduped = prev.filter((item) => item.id !== handoff.attachment.id);
+      if (deduped.length >= MAX_AI_ATTACHMENTS) {
+        const overflow = deduped.slice(MAX_AI_ATTACHMENTS - 1);
+        void deleteAiUploadFiles(overflow);
+      }
+      return [handoff.attachment, ...deduped].slice(0, MAX_AI_ATTACHMENTS);
+    });
+    setInputText(handoff.suggestedPrompt);
+    setHandoffQuickSuggestions(handoff.quickSuggestions);
+    setDismissedSuggestions(false);
+    setErrorMessage(null);
+    Haptics.selectionAsync().catch(() => {});
+    scrollToBottom(true);
+  }, [
+    financeHydrated,
+    hydratedForUserId,
+    isSending,
+    scrollToBottom,
+    userId,
+    userLoaded,
+  ]);
+
+  useEffect(() => {
+    if (!pendingAiHandoff || hydratedForUserId !== userId) return;
+    const raf = requestAnimationFrame(() => {
+      applyPendingHandoff();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [applyPendingHandoff, hydratedForUserId, pendingAiHandoff, userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (blurTargetRef.current) {
+        setTabBlurTarget(blurTargetRef);
+      }
+      if (hydratedForUserId !== userId) return;
+      const raf = requestAnimationFrame(() => {
+        applyPendingHandoff();
+      });
+      return () => cancelAnimationFrame(raf);
+    }, [applyPendingHandoff, hydratedForUserId, setTabBlurTarget, userId]),
+  );
 
   const handleUpdateActionCard = useCallback(
     (messageId: string, nextCard: AiActionCard) => {
@@ -780,13 +862,58 @@ export default function AIScreen() {
                 style={{ paddingBottom: composerBottomPadding }}
                 className="pt-1"
               >
-                {messages.length === 0 && !dismissedSuggestions && (
+                {handoffQuickSuggestions.length > 0 &&
+                pendingAttachments.length > 0 ? (
                   <Animated.View exiting={FadeOut.duration(180)}>
-                    <SuggestionChips
-                      onSelect={handleSelectSuggestion}
-                      disabled={isSending}
-                    />
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={{
+                        paddingHorizontal: 16,
+                        gap: 8,
+                        paddingVertical: 4,
+                      }}
+                      className="mb-2"
+                    >
+                      {handoffQuickSuggestions.map((label) => (
+                        <Pressable
+                          key={label}
+                          disabled={isSending}
+                          onPress={() => {
+                            Haptics.selectionAsync().catch(() => {});
+                            void submitPrompt(label, pendingAttachments);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={label}
+                          style={{
+                            borderCurve: "continuous",
+                            opacity: isSending ? 0.55 : 1,
+                          }}
+                          className="rounded-full bg-white dark:bg-[#1C1C1E] border border-[#007AFF]/30 px-3.5 py-2 flex-row items-center gap-1.5 active:opacity-75"
+                        >
+                          <Sparkles
+                            size={14}
+                            color={isDark ? "#0A84FF" : "#007AFF"}
+                            strokeWidth={2.1}
+                          />
+                          <Text className="text-[13px] font-jakarta-semibold text-[#111827] dark:text-white">
+                            {label}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
                   </Animated.View>
+                ) : (
+                  messages.length === 0 &&
+                  !dismissedSuggestions && (
+                    <Animated.View exiting={FadeOut.duration(180)}>
+                      <SuggestionChips
+                        onSelect={handleSelectSuggestion}
+                        disabled={isSending}
+                      />
+                    </Animated.View>
+                  )
                 )}
 
                 <ChatComposer
