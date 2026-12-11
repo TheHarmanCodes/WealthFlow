@@ -18,17 +18,21 @@ import {
   createTransactionsBatch as dbCreateTransactionsBatch,
   createWalletAsset,
   deleteCustomCategory as dbDeleteCustomCategory,
+  deleteTaxCalculation as dbDeleteTaxCalculation,
   deleteTransaction as dbDeleteTransaction,
   deleteWalletAsset,
   getAssetHistory as dbGetAssetHistory,
   getAssetTransfers,
   getCustomCategories,
+  getFinancialYearTaxPrefill as dbGetFinancialYearTaxPrefill,
   getOrInitUserCurrencySettings,
+  getTaxCalculations,
   getTransactions,
   getUserProfileSettings,
   getWalletAssets,
   migrateLegacyAsyncStorageWallet,
   resetUserDataAndChangeCurrency,
+  saveTaxCalculation as dbSaveTaxCalculation,
   setPrimaryWalletAsset,
   updateCustomCategory as dbUpdateCustomCategory,
   updateTransaction as dbUpdateTransaction,
@@ -36,7 +40,10 @@ import {
   updateWalletAsset,
   upsertUserProfileSettings,
   type AssetHistoryEntry,
+  type CreateTaxCalculationInput,
   type CreateTransactionInput,
+  type FinancialYearTaxPrefill,
+  type TaxCalculationRecord,
   type TransactionRecord,
   type UpdateTransactionInput,
   type UpsertCustomCategoryInput,
@@ -70,6 +77,7 @@ interface FinanceSnapshot {
   transactions: TransactionRecord[];
   transfers: AssetTransfer[];
   customCategories: CustomCategoryRecord[];
+  taxCalculations: TaxCalculationRecord[];
   profileSettings: UserProfileSettings;
   primaryCurrency: string;
   hasConfirmedCurrency: boolean;
@@ -84,6 +92,7 @@ const EMPTY_SNAPSHOT: FinanceSnapshot = {
   transactions: [],
   transfers: [],
   customCategories: [],
+  taxCalculations: [],
   profileSettings: createDefaultProfileSettings(""),
   primaryCurrency: "INR",
   hasConfirmedCurrency: false,
@@ -99,6 +108,7 @@ export interface FinanceStoreValue {
   transactions: TransactionRecord[];
   transfers: AssetTransfer[];
   customCategories: CustomCategoryRecord[];
+  taxCalculations: TaxCalculationRecord[];
   profileSettings: UserProfileSettings;
   hydrated: boolean;
   loadError: string | null;
@@ -153,6 +163,14 @@ export interface FinanceStoreValue {
   updateProfileSettings: (
     patch: Partial<Omit<UserProfileSettings, "userId" | "updatedAt">>,
   ) => Promise<UserProfileSettings>;
+  saveTaxCalculation: (
+    input: CreateTaxCalculationInput,
+  ) => Promise<TaxCalculationRecord>;
+  deleteTaxCalculation: (id: string) => Promise<boolean>;
+  getFinancialYearTaxPrefill: (
+    fyStart: string,
+    fyEnd: string,
+  ) => FinancialYearTaxPrefill | null;
 }
 
 const FinanceContext = createContext<FinanceStoreValue | null>(null);
@@ -183,6 +201,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     const transactions = getTransactions(uid);
     const transfers = getAssetTransfers(uid);
     const customCategories = getCustomCategories(uid);
+    const taxCalculations = getTaxCalculations(uid);
     const profileSettings =
       getUserProfileSettings(uid) ?? createDefaultProfileSettings(uid);
     const currencySettings = getOrInitUserCurrencySettings(
@@ -200,6 +219,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         transactions,
         transfers,
         customCategories,
+        taxCalculations,
         profileSettings,
         primaryCurrency: currencySettings.primaryCurrency,
         hasConfirmedCurrency: currencySettings.currencyConfirmed,
@@ -248,6 +268,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const transactions = getTransactions(activeUserId);
         const transfers = getAssetTransfers(activeUserId);
         const customCategories = getCustomCategories(activeUserId);
+        const taxCalculations = getTaxCalculations(activeUserId);
 
         let profileSettings = getUserProfileSettings(activeUserId);
         if (!profileSettings) {
@@ -295,6 +316,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           transactions,
           transfers,
           customCategories,
+          taxCalculations,
           profileSettings,
           primaryCurrency: currencySettings.primaryCurrency,
           hasConfirmedCurrency: currencySettings.currencyConfirmed,
@@ -692,12 +714,43 @@ async function prepareTransactionOwnedAttachments(
     [requireUserId, reloadFromDb, updatePrefs],
   );
 
+  const saveTaxCalculation = useCallback(
+    async (input: CreateTaxCalculationInput): Promise<TaxCalculationRecord> => {
+      const uid = requireUserId();
+      const created = dbSaveTaxCalculation(uid, input);
+      reloadFromDb(uid);
+      return created;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const deleteTaxCalculation = useCallback(
+    async (id: string): Promise<boolean> => {
+      const uid = requireUserId();
+      const deleted = dbDeleteTaxCalculation(uid, id);
+      reloadFromDb(uid);
+      return deleted;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const getFinancialYearTaxPrefill = useCallback(
+    (fyStart: string, fyEnd: string): FinancialYearTaxPrefill | null => {
+      if (!activeUserId) return null;
+      return dbGetFinancialYearTaxPrefill(activeUserId, fyStart, fyEnd);
+    },
+    // Re-evaluate when transactions update
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeUserId, activeSnapshot.transactions],
+  );
+
   const value = useMemo<FinanceStoreValue>(() => {
     const {
       assets,
       transactions,
       transfers,
       customCategories,
+      taxCalculations,
       profileSettings,
       primaryCurrency,
       hasConfirmedCurrency,
@@ -737,6 +790,7 @@ async function prepareTransactionOwnedAttachments(
       transactions,
       transfers,
       customCategories,
+      taxCalculations,
       profileSettings,
       hydrated,
       loadError,
@@ -772,6 +826,9 @@ async function prepareTransactionOwnedAttachments(
       updateCustomCategory,
       deleteCustomCategory,
       updateProfileSettings,
+      saveTaxCalculation,
+      deleteTaxCalculation,
+      getFinancialYearTaxPrefill,
     };
   }, [
     activeSnapshot,
@@ -797,6 +854,9 @@ async function prepareTransactionOwnedAttachments(
     updateCustomCategory,
     deleteCustomCategory,
     updateProfileSettings,
+    saveTaxCalculation,
+    deleteTaxCalculation,
+    getFinancialYearTaxPrefill,
   ]);
 
   return (

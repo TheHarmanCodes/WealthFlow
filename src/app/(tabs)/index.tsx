@@ -17,7 +17,6 @@ import { useUser } from "@clerk/expo";
 import {
   AlertCircle,
   ArrowDownLeft,
-  ArrowLeftRight,
   ArrowUpRight,
   ArrowUpRightFromSquare,
   Calendar,
@@ -26,6 +25,7 @@ import {
   CreditCard,
   Eye,
   EyeOff,
+  Landmark,
   Minus,
   Palette,
   Plus,
@@ -57,7 +57,6 @@ import { CategoryBadge } from "@/components/transactions/CategoryBadge";
 import { TransactionDetailSheet } from "@/components/transactions/TransactionDetailSheet";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import { GlassCard } from "@/components/ui/glass-card";
-import { TransferMoneySheet } from "@/components/wallet/transfer-money-sheet";
 import type { TransactionRecord } from "@/db/database";
 import {
   getCategoryById,
@@ -143,7 +142,6 @@ export default function HomeScreen() {
   const [formAutoScan, setFormAutoScan] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
   const [detailTx, setDetailTx] = useState<TransactionRecord | null>(null);
-  const [transferOpen, setTransferOpen] = useState(false);
   const [currencyOnboardingOpen, setCurrencyOnboardingOpen] = useState(false);
 
   const openNewTransaction = useCallback(
@@ -535,17 +533,19 @@ export default function HomeScreen() {
             />
             <ActionBtn
               icon={
-                <ArrowLeftRight
+                <Landmark
                   size={20}
                   color={isDark ? "#FFFFFF" : "#1C1C1E"}
-                  strokeWidth={2.3}
+                  strokeWidth={2.2}
                 />
               }
-              label="Transfer"
+              label="Tax"
               isDark={isDark}
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                setTransferOpen(true);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+                  () => {},
+                );
+                router.push("/tax");
               }}
             />
             <ActionBtn
@@ -1080,12 +1080,6 @@ export default function HomeScreen() {
         transaction={detailTx}
         onClose={() => setDetailTx(null)}
         onEdit={openEditTransaction}
-      />
-
-      {/* Wallet Transfer Sheet */}
-      <TransferMoneySheet
-        visible={transferOpen}
-        onClose={() => setTransferOpen(false)}
       />
 
       <CurrencyOnboardingModal

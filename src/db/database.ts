@@ -438,6 +438,24 @@ export function getDatabase(): SQLite.SQLiteDatabase {
         currency_confirmed INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS tax_calculations (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        calculator_type TEXT NOT NULL,
+        financial_year TEXT NOT NULL DEFAULT '2026-27',
+        gross_amount REAL NOT NULL DEFAULT 0,
+        deductions_total REAL NOT NULL DEFAULT 0,
+        new_regime_tax REAL NOT NULL DEFAULT 0,
+        old_regime_tax REAL NOT NULL DEFAULT 0,
+        recommended_regime TEXT,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tax_calculations_user_id
+        ON tax_calculations(user_id, created_at DESC);
     `);
 
     const txColumns = dbInstance.getAllSync<{ name: string }>(
@@ -3584,6 +3602,7 @@ export async function resetUserDataAndChangeCurrency(
     db.runSync(`DELETE FROM transactions WHERE user_id = ?`, [uid]);
     db.runSync(`DELETE FROM asset_transfers WHERE user_id = ?`, [uid]);
     db.runSync(`DELETE FROM wallet_assets WHERE user_id = ?`, [uid]);
+    db.runSync(`DELETE FROM tax_calculations WHERE user_id = ?`, [uid]);
     db.runSync(
       `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, updated_at)
        VALUES (?, ?, 1, ?)
@@ -3950,4 +3969,298 @@ export async function migrateLegacyAsyncStorageWallet(
     console.warn("[Database] Legacy migration failed:", err);
     throw err;
   }
+}
+
+// ── Tax Studio Queries, Persistence & FY Aggregation ──────────────────────────
+
+export type TaxCalculatorType =
+  | "salary"
+  | "gst"
+  | "freelance"
+  | "capital_gains";
+
+export interface TaxCalculationRecord {
+  id: string;
+  userId: string;
+  title: string;
+  calculatorType: TaxCalculatorType;
+  financialYear: string;
+  grossAmount: number;
+  deductionsTotal: number;
+  newRegimeTax: number;
+  oldRegimeTax: number;
+  recommendedRegime: string | null;
+  payloadJson: string;
+  createdAt: string;
+}
+
+export interface CreateTaxCalculationInput {
+  title: string;
+  calculatorType: TaxCalculatorType;
+  financialYear?: string;
+  grossAmount: number;
+  deductionsTotal: number;
+  newRegimeTax: number;
+  oldRegimeTax: number;
+  recommendedRegime?: string | null;
+  payload: Record<string, unknown>;
+}
+
+export interface FinancialYearTaxPrefill {
+  fyStart: string;
+  fyEnd: string;
+  transactionCount: number;
+  salaryIncome: number;
+  freelanceIncome: number;
+  businessIncome: number;
+  otherIncome: number;
+  totalIncome: number;
+  rentPaid: number;
+  healthInsurance: number;
+  section80CInvestments: number;
+  npsContribution: number;
+  educationExpenses: number;
+  estimatedTaxPaid: number;
+}
+
+interface TaxCalculationRow {
+  id: string;
+  user_id: string;
+  title: string;
+  calculator_type: string;
+  financial_year: string;
+  gross_amount: number;
+  deductions_total: number;
+  new_regime_tax: number;
+  old_regime_tax: number;
+  recommended_regime: string | null;
+  payload_json: string;
+  created_at: string;
+}
+
+function normalizeTaxCalculatorType(raw: string): TaxCalculatorType {
+  if (
+    raw === "salary" ||
+    raw === "gst" ||
+    raw === "freelance" ||
+    raw === "capital_gains"
+  ) {
+    return raw;
+  }
+  return "salary";
+}
+
+function mapTaxCalculationRow(row: TaxCalculationRow): TaxCalculationRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    title: row.title,
+    calculatorType: normalizeTaxCalculatorType(row.calculator_type),
+    financialYear: row.financial_year || "2026-27",
+    grossAmount: Number.isFinite(row.gross_amount) ? row.gross_amount : 0,
+    deductionsTotal: Number.isFinite(row.deductions_total)
+      ? row.deductions_total
+      : 0,
+    newRegimeTax: Number.isFinite(row.new_regime_tax) ? row.new_regime_tax : 0,
+    oldRegimeTax: Number.isFinite(row.old_regime_tax) ? row.old_regime_tax : 0,
+    recommendedRegime: row.recommended_regime ?? null,
+    payloadJson: row.payload_json || "{}",
+    createdAt: row.created_at,
+  };
+}
+
+export function getTaxCalculations(userId: string): TaxCalculationRecord[] {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const rows = db.getAllSync<TaxCalculationRow>(
+    `SELECT * FROM tax_calculations
+     WHERE user_id = ?
+     ORDER BY created_at DESC`,
+    [uid],
+  );
+  return rows.map(mapTaxCalculationRow);
+}
+
+export function saveTaxCalculation(
+  userId: string,
+  input: CreateTaxCalculationInput,
+): TaxCalculationRecord {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const id = createId("tax");
+  const now = new Date().toISOString();
+  const cleanTitle = input.title.trim() || "Tax Simulation";
+  const fy = input.financialYear?.trim() || "2026-27";
+  const payloadJson = JSON.stringify(input.payload ?? {});
+
+  db.runSync(
+    `INSERT INTO tax_calculations (
+      id, user_id, title, calculator_type, financial_year,
+      gross_amount, deductions_total, new_regime_tax, old_regime_tax,
+      recommended_regime, payload_json, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      uid,
+      cleanTitle,
+      input.calculatorType,
+      fy,
+      roundMoney(Number.isFinite(input.grossAmount) ? input.grossAmount : 0),
+      roundMoney(
+        Number.isFinite(input.deductionsTotal) ? input.deductionsTotal : 0,
+      ),
+      roundMoney(Number.isFinite(input.newRegimeTax) ? input.newRegimeTax : 0),
+      roundMoney(Number.isFinite(input.oldRegimeTax) ? input.oldRegimeTax : 0),
+      input.recommendedRegime ?? null,
+      payloadJson,
+      now,
+    ],
+  );
+
+  const inserted = db.getFirstSync<TaxCalculationRow>(
+    `SELECT * FROM tax_calculations WHERE id = ? AND user_id = ?`,
+    [id, uid],
+  );
+  if (!inserted) {
+    throw new Error("Failed to read saved tax calculation.");
+  }
+  return mapTaxCalculationRow(inserted);
+}
+
+export function deleteTaxCalculation(userId: string, id: string): boolean {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const result = db.runSync(
+    `DELETE FROM tax_calculations WHERE id = ? AND user_id = ?`,
+    [id, uid],
+  );
+  return result.changes > 0;
+}
+
+/**
+ * Aggregates real SQLite income and potentially deductible expenses within
+ * [fyStart, fyEnd] for the "Sync from My Records" button and live Tax Hub estimate.
+ */
+export function getFinancialYearTaxPrefill(
+  userId: string,
+  fyStart: string,
+  fyEnd: string,
+): FinancialYearTaxPrefill {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const startMs = new Date(fyStart).getTime();
+  const endMs = new Date(fyEnd).getTime();
+
+  const rows = db.getAllSync<{
+    type: string;
+    amount: number;
+    category_id: string;
+    title: string;
+    notes: string | null;
+    tags_json: string | null;
+    occurred_at: string;
+  }>(
+    `SELECT type, amount, category_id, title, notes, tags_json, occurred_at
+     FROM transactions
+     WHERE user_id = ?`,
+    [uid],
+  );
+
+  let transactionCount = 0;
+  let salaryIncome = 0;
+  let freelanceIncome = 0;
+  let businessIncome = 0;
+  let otherIncome = 0;
+  let rentPaid = 0;
+  let healthInsurance = 0;
+  let section80CInvestments = 0;
+  let npsContribution = 0;
+  let educationExpenses = 0;
+  let estimatedTaxPaid = 0;
+
+  for (const row of rows) {
+    const ms = new Date(row.occurred_at).getTime();
+    if (!Number.isFinite(ms) || ms < startMs || ms > endMs) {
+      continue;
+    }
+
+    const amt = Number.isFinite(row.amount) && row.amount > 0 ? row.amount : 0;
+    if (amt <= 0) continue;
+
+    transactionCount += 1;
+    const catId = row.category_id;
+    const textBlob = `${row.title ?? ""} ${row.notes ?? ""} ${row.tags_json ?? ""}`.toLowerCase();
+
+    if (row.type === "income") {
+      if (catId === "salary") {
+        salaryIncome += amt;
+      } else if (catId === "freelance") {
+        freelanceIncome += amt;
+      } else if (catId === "business") {
+        businessIncome += amt;
+      } else if (
+        catId === "investment_return" ||
+        catId === "stipend_scholarship" ||
+        catId === "refund" ||
+        catId === "allowance" ||
+        catId === "other_income" ||
+        catId === "gift_other" ||
+        catId === "parents_family"
+      ) {
+        otherIncome += amt;
+      } else {
+        otherIncome += amt;
+      }
+      continue;
+    }
+
+    if (row.type === "expense") {
+      if (catId === "rent_housing") {
+        rentPaid += amt;
+      } else if (catId === "health_medical") {
+        healthInsurance += amt;
+      } else if (catId === "investments") {
+        if (textBlob.includes("nps") || textBlob.includes("80ccd")) {
+          npsContribution += amt;
+        } else {
+          section80CInvestments += amt;
+        }
+      } else if (catId === "education" || catId === "books_supplies") {
+        educationExpenses += amt;
+      }
+
+      if (
+        textBlob.includes("tds") ||
+        textBlob.includes("income tax") ||
+        textBlob.includes("advance tax")
+      ) {
+        estimatedTaxPaid += amt;
+      }
+    }
+  }
+
+  const totalIncome = roundMoney(
+    salaryIncome + freelanceIncome + businessIncome + otherIncome,
+  );
+
+  return {
+    fyStart,
+    fyEnd,
+    transactionCount,
+    salaryIncome: round2Safe(salaryIncome),
+    freelanceIncome: round2Safe(freelanceIncome),
+    businessIncome: round2Safe(businessIncome),
+    otherIncome: round2Safe(otherIncome),
+    totalIncome,
+    rentPaid: round2Safe(rentPaid),
+    healthInsurance: round2Safe(healthInsurance),
+    section80CInvestments: round2Safe(section80CInvestments),
+    npsContribution: round2Safe(npsContribution),
+    educationExpenses: round2Safe(educationExpenses),
+    estimatedTaxPaid: round2Safe(estimatedTaxPaid),
+  };
+}
+
+function round2Safe(value: number): number {
+  return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
 }
