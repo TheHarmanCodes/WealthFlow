@@ -38,7 +38,7 @@ import {
   X,
 } from "lucide-react-native";
 import { AddEditCardSheet } from "@/components/wallet/add-edit-card-sheet";
-import { getCurrencyByCode } from "@/constants/currencies";
+import { getCurrencyMeta } from "@/lib/currency";
 import type {
   CreateTransactionInput,
   TransactionRecord,
@@ -114,7 +114,7 @@ function formatLiveAmountInput(raw: string, currencyCode: string): string {
     : "";
 
   const normalizedInt = rawInt.replace(/^0+(?=\d)/, "");
-  const locale = currencyCode === "INR" ? "en-IN" : "en-US";
+  const locale = getCurrencyMeta(currencyCode).locale;
   let formattedInt = normalizedInt;
   if (normalizedInt.length > 0) {
     const intNum = Number(normalizedInt);
@@ -302,7 +302,7 @@ function TransactionFormBody({
   );
 
   const activeCurrencyCode = selectedAsset?.currency ?? displayCurrency;
-  const currencyInfo = getCurrencyByCode(activeCurrencyCode);
+  const currencyInfo = getCurrencyMeta(activeCurrencyCode);
   const categories = useMemo(
     () => getCategoriesByType(type, customCategories),
     [type, customCategories],

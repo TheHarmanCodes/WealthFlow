@@ -7,6 +7,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef } from "react";
 import { AppState, AppStateStatus, View, useColorScheme } from "react-native";
 import { BiometricLockOverlay } from "@/components/profile/biometric-lock-overlay";
+import { CurrencyOnboardingModal } from "@/components/CurrencyOnboardingModal";
 import { cleanupPendingBackupCodesPdfs } from "@/lib/backup-codes-pdf";
 import { ensureNotificationHandler } from "@/lib/notifications";
 import {
@@ -16,7 +17,7 @@ import {
   setSessionBiometricUnlocked,
   useBiometricSessionLock,
 } from "@/lib/preferences";
-import { FinanceProvider } from "@/lib/finance-store";
+import { FinanceProvider, useFinanceStore } from "@/lib/finance-store";
 import "../../global.css";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -33,8 +34,9 @@ if (!publishableKey) {
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function AuthBiometricGate({ children }: { children: React.ReactNode }) {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const { signOut } = useClerk();
+  const { hydrated: financeHydrated, hasConfirmedCurrency } = useFinanceStore();
   const router = useRouter();
   const {
     biometricEnabled,
@@ -69,6 +71,13 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
   const showLock = Boolean(
     isSignedIn && hydrated && biometricEnabled && !isUnlocked,
   );
+  const showCurrencyOnboarding = Boolean(
+    isLoaded &&
+      isSignedIn &&
+      financeHydrated &&
+      !hasConfirmedCurrency &&
+      !showLock,
+  );
 
   const handleSignOutFromLock = async () => {
     try {
@@ -90,6 +99,7 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
         onUnlock={handleUnlock}
         onSignOut={handleSignOutFromLock}
       />
+      <CurrencyOnboardingModal visible={showCurrencyOnboarding} />
     </View>
   );
 }

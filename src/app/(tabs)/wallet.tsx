@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Wallet as WalletIcon,
 } from "lucide-react-native";
+import { CurrencyOnboardingModal } from "@/components/CurrencyOnboardingModal";
 import { TabScreenWrapper } from "@/components/navigation/tab-screen-wrapper";
 import { AddEditCardSheet } from "@/components/wallet/add-edit-card-sheet";
 import { CardActionsSheet } from "@/components/wallet/card-actions-sheet";
@@ -52,6 +53,7 @@ export default function WalletScreen() {
     totalLiquidBalance,
     totalCreditDue,
     displayCurrency,
+    hasConfirmedCurrency,
     toggleBalancesHidden,
     retryHydration,
   } = useWalletStore();
@@ -63,6 +65,7 @@ export default function WalletScreen() {
   const [actionsAsset, setActionsAsset] = useState<WalletAsset | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferFromId, setTransferFromId] = useState<string | null>(null);
+  const [currencyOnboardingOpen, setCurrencyOnboardingOpen] = useState(false);
 
   const resolvedActiveId =
     activeAssetId && assets.some((a) => a.id === activeAssetId)
@@ -74,6 +77,10 @@ export default function WalletScreen() {
 
   const openAddAsset = () => {
     Haptics.selectionAsync().catch(() => {});
+    if (!hasConfirmedCurrency) {
+      setCurrencyOnboardingOpen(true);
+      return;
+    }
     setEditingAsset(null);
     setAddEditOpen(true);
   };
@@ -457,6 +464,11 @@ export default function WalletScreen() {
           setTransferOpen(false);
           setTransferFromId(null);
         }}
+      />
+
+      <CurrencyOnboardingModal
+        visible={currencyOnboardingOpen}
+        onConfirmed={() => setCurrencyOnboardingOpen(false)}
       />
     </GestureHandlerRootView>
   );

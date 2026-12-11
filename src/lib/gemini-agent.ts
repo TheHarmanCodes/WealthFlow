@@ -9,12 +9,14 @@ import {
   findDuplicateTransactionMatch,
   getCustomCategories,
   getLocalDateKey,
+  getOrInitUserCurrencySettings,
   getSpendingAnalyticsSummary,
   getTransactions,
   getWalletAssets,
   queryTransactionsFiltered,
   type TransactionRecord,
 } from "@/db/database";
+import { formatCurrency, getCurrencySymbol } from "@/lib/currency";
 import {
   readAiAttachmentPayload,
   type AiActionCard,
@@ -523,7 +525,13 @@ function buildSystemInstruction(userId: string): string {
       .map((c) => `${c.id} (${c.name})`),
   ];
   const primaryCurrency =
-    (assets.find((a) => a.isPrimary) ?? assets[0])?.currency ?? "INR";
+    getOrInitUserCurrencySettings(userId).primaryCurrency ||
+    (assets.find((a) => a.isPrimary) ?? assets[0])?.currency ||
+    "INR";
+  const currencySymbol = getCurrencySymbol(primaryCurrency);
+  const exampleAmount = formatCurrency(16743, primaryCurrency, {
+    decimals: 0,
+  });
 
   const assetContext =
     assets.length > 0
@@ -538,7 +546,7 @@ function buildSystemInstruction(userId: string): string {
   return `You are ${AI_ASSISTANT_NAME}, WealthFlow's personal financial intelligence — calm, crisp, Apple-grade, and integrated with the user's multi-user SQLite wallet and ledger database.
 
 TODAY'S LOCAL DATE: ${today}
-PRIMARY CURRENCY: ${primaryCurrency}
+PRIMARY CURRENCY: ${primaryCurrency} (${currencySymbol})
 
 USER WALLET ACCOUNTS:
 ${assetContext}
@@ -551,7 +559,7 @@ ${incomeCats.join(", ")}
 
 ADAPTIVE RESPONSE CALIBRATION (NO RAMBLING, NO RIGID ESSAYS):
 - Greetings & General Questions ("Hi", "Hello", "What can you do?"): Respond in 2-3 short sentences plus at most 3 concise bullet points (~60-80 words max). Never write multi-section essays for casual greetings.
-- Financial Queries & Analyses: Lead directly with the key number/answer in sentence 1, use at most 3-5 concise bullets with bold amounts (e.g. **₹16,743**), and call \`render_visual_report\` for multi-month trends or category breakdowns instead of writing long text walls.
+- Financial Queries & Analyses: Lead directly with the key number/answer in sentence 1, use at most 3-5 concise bullets with bold amounts (e.g. **${exampleAmount}**), and call \`render_visual_report\` for multi-month trends or category breakdowns instead of writing long text walls.
 - Receipts & Bank Statements: Keep accompanying text to 1-2 sentences and let the interactive Draft / Statement Review card handle the structured details.
 
 CRITICAL OPERATING RULES:
@@ -567,7 +575,7 @@ CRITICAL OPERATING RULES:
    - FLAG AMBIGUOUS ENTRIES (\`needsReview: true\`): Whenever a row has a missing sender/payee name (e.g. \`UPI/REF/629877894277/CR\`), a generic cash deposit (\`CASH DEPOSIT SELF\`), or an unclear personal UPI transfer (e.g. \`ASHA RAN\`, \`GURPREET\`, \`Nawani g\`), set \`needsReview: true\` with a clear \`reviewReason\` (e.g. "Sender name missing in UPI refund" or "Personal UPI transfer — confirm payee & category").
    - Extract the statement's summary totals into \`statementSummary\` ({ debitCount, creditCount, totalDebits, totalCredits, periodLabel }) whenever present.
    - Always invoke \`propose_statement_review_queue\` (NOT repeated single \`propose_transaction\` calls) when a PDF/CSV statement contains multiple rows.
-6. Format helpful replies cleanly with short markdown headings (\`###\`), bullet lists (\`-\`), and bold amounts (\`**₹...**\`).`;
+6. Format helpful replies cleanly with short markdown headings (\`###\`), bullet lists (\`-\`), and bold amounts (\`**${currencySymbol}...**\`).`;
 }
 
 async function buildGeminiPartsForUserMessage(

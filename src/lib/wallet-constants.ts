@@ -1,4 +1,4 @@
-import { getCurrencyByCode } from "@/constants/currencies";
+import { formatCurrency } from "@/lib/currency";
 
 export type WalletAssetType = "bank" | "credit" | "cash" | "wallet";
 
@@ -396,33 +396,13 @@ export function formatMoney(
   currencyCode = "INR",
   options?: { compact?: boolean; maximumFractionDigits?: number },
 ): string {
-  const currency = getCurrencyByCode(currencyCode);
   const abs = Math.abs(Number.isFinite(amount) ? amount : 0);
-  const sign = amount < 0 ? "-" : "";
-
-  if (options?.compact && abs >= 1000) {
-    if (abs >= 1_000_000) {
-      const m = abs / 1_000_000;
-      return `${sign}${currency.symbol}${m % 1 === 0 ? m.toFixed(0) : m.toFixed(2)}M`;
-    }
-    const k = abs / 1000;
-    return `${sign}${currency.symbol}${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
-  }
-
-  const maxDigits =
-    options?.maximumFractionDigits ??
-    (currency.code === "JPY" || currency.code === "KRW" ? 0 : 2);
-  const locale = currency.code === "INR" ? "en-IN" : "en-US";
-
-  try {
-    const formatted = abs.toLocaleString(locale, {
-      minimumFractionDigits: abs % 1 === 0 ? 0 : Math.min(2, maxDigits),
-      maximumFractionDigits: maxDigits,
-    });
-    return `${sign}${currency.symbol}${formatted}`;
-  } catch {
-    return `${sign}${currency.symbol}${abs.toFixed(maxDigits)}`;
-  }
+  const decimals =
+    options?.maximumFractionDigits ?? (abs % 1 === 0 ? 0 : 2);
+  return formatCurrency(amount, currencyCode, {
+    compact: options?.compact,
+    decimals,
+  });
 }
 
 export function getAvailableBalance(asset: WalletAsset): number {

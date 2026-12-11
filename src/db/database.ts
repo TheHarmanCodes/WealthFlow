@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system/legacy";
 import * as SQLite from "expo-sqlite";
 import {
   deleteAiUploadFiles,
@@ -425,6 +426,13 @@ export function getDatabase(): SQLite.SQLiteDatabase {
         show_member_badge INTEGER NOT NULL DEFAULT 1,
         show_activity_insights INTEGER NOT NULL DEFAULT 1,
         mask_balances_on_launch INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS user_settings (
+        user_id TEXT PRIMARY KEY NOT NULL,
+        primary_currency TEXT NOT NULL DEFAULT 'INR',
+        currency_confirmed INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       );
     `);
@@ -2560,6 +2568,205 @@ export function upsertUserProfileSettings(
   );
 
   return next;
+}
+
+// ── User Currency Settings & Safe Reset ──────────────────────────────────────
+
+export interface UserCurrencySettings {
+  userId: string;
+  primaryCurrency: string;
+  currencyConfirmed: boolean;
+  updatedAt: string;
+}
+
+interface UserSettingsRow {
+  user_id: string;
+  primary_currency: string;
+  currency_confirmed: number;
+  updated_at: string;
+}
+
+function mapUserSettingsRow(row: UserSettingsRow): UserCurrencySettings {
+  return {
+    userId: row.user_id,
+    primaryCurrency: row.primary_currency || "INR",
+    currencyConfirmed: row.currency_confirmed === 1,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function getOrInitUserCurrencySettings(
+  userId: string,
+  fallbackCurrency = "INR",
+): UserCurrencySettings {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const existing = db.getFirstSync<UserSettingsRow>(
+    `SELECT * FROM user_settings WHERE user_id = ?`,
+    [uid],
+  );
+  if (existing) {
+    return mapUserSettingsRow(existing);
+  }
+
+  const existingAsset = db.getFirstSync<{ currency: string }>(
+    `SELECT currency FROM wallet_assets WHERE user_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
+    [uid],
+  );
+  const existingTx = db.getFirstSync<{ id: string }>(
+    `SELECT id FROM transactions WHERE user_id = ? LIMIT 1`,
+    [uid],
+  );
+
+  const hasExistingRecords = Boolean(existingAsset) || Boolean(existingTx);
+  const primaryCurrency =
+    (existingAsset?.currency || fallbackCurrency || "INR")
+      .trim()
+      .toUpperCase() || "INR";
+  const currencyConfirmed = hasExistingRecords ? 1 : 0;
+  const now = new Date().toISOString();
+
+  db.runSync(
+    `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id) DO NOTHING`,
+    [uid, primaryCurrency, currencyConfirmed, now],
+  );
+
+  const inserted = db.getFirstSync<UserSettingsRow>(
+    `SELECT * FROM user_settings WHERE user_id = ?`,
+    [uid],
+  );
+  if (inserted) {
+    return mapUserSettingsRow(inserted);
+  }
+
+  return {
+    userId: uid,
+    primaryCurrency,
+    currencyConfirmed: currencyConfirmed === 1,
+    updatedAt: now,
+  };
+}
+
+export function confirmUserInitialCurrency(
+  userId: string,
+  currencyCode: string,
+): UserCurrencySettings {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const code = currencyCode.trim().toUpperCase() || "INR";
+  const now = new Date().toISOString();
+
+  db.runSync(
+    `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, updated_at)
+     VALUES (?, ?, 1, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       primary_currency = excluded.primary_currency,
+       currency_confirmed = 1,
+       updated_at = excluded.updated_at`,
+    [uid, code, now],
+  );
+
+  return {
+    userId: uid,
+    primaryCurrency: code,
+    currencyConfirmed: true,
+    updatedAt: now,
+  };
+}
+
+export function updateUserPrimaryCurrencyOnly(
+  userId: string,
+  newCurrencyCode: string,
+): UserCurrencySettings {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const code = newCurrencyCode.trim().toUpperCase() || "INR";
+  const now = new Date().toISOString();
+
+  db.runSync(
+    `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, updated_at)
+     VALUES (?, ?, 1, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       primary_currency = excluded.primary_currency,
+       currency_confirmed = 1,
+       updated_at = excluded.updated_at`,
+    [uid, code, now],
+  );
+
+  return {
+    userId: uid,
+    primaryCurrency: code,
+    currencyConfirmed: true,
+    updatedAt: now,
+  };
+}
+
+export async function resetUserDataAndChangeCurrency(
+  userId: string,
+  newCurrencyCode: string,
+): Promise<UserCurrencySettings> {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const code = newCurrencyCode.trim().toUpperCase() || "INR";
+  const now = new Date().toISOString();
+
+  const txAttachmentRows = db.getAllSync<{ attachments_json: string | null }>(
+    `SELECT attachments_json FROM transactions WHERE user_id = ? AND attachments_json IS NOT NULL`,
+    [uid],
+  );
+  const attachmentsToDelete: TransactionAttachment[] = [];
+  for (const row of txAttachmentRows) {
+    if (!row.attachments_json) continue;
+    try {
+      const parsed = JSON.parse(row.attachments_json);
+      if (Array.isArray(parsed)) {
+        attachmentsToDelete.push(...parsed);
+      }
+    } catch {
+      // Ignore malformed attachment JSON during reset
+    }
+  }
+
+  db.withTransactionSync(() => {
+    db.runSync(`DELETE FROM transactions WHERE user_id = ?`, [uid]);
+    db.runSync(`DELETE FROM asset_transfers WHERE user_id = ?`, [uid]);
+    db.runSync(`DELETE FROM wallet_assets WHERE user_id = ?`, [uid]);
+    db.runSync(
+      `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, updated_at)
+       VALUES (?, ?, 1, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         primary_currency = excluded.primary_currency,
+         currency_confirmed = 1,
+         updated_at = excluded.updated_at`,
+      [uid, code, now],
+    );
+  });
+
+  if (attachmentsToDelete.length > 0) {
+    await deleteLocalAttachmentFiles(attachmentsToDelete).catch(() => {});
+  }
+
+  const docDir = FileSystem.documentDirectory;
+  if (docDir) {
+    const safeUser = uid.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const dirsToRemove = [
+      `${docDir}wealthflow/${uid}/`,
+      `${docDir}wealthflow/${safeUser}/`,
+      `${docDir}tx_attachments/${safeUser}/`,
+    ];
+    for (const dir of dirsToRemove) {
+      await FileSystem.deleteAsync(dir, { idempotent: true }).catch(() => {});
+    }
+  }
+
+  return {
+    userId: uid,
+    primaryCurrency: code,
+    currencyConfirmed: true,
+    updatedAt: now,
+  };
 }
 
 // ── One-Time Legacy AsyncStorage Wallet Migration ─────────────────────────────

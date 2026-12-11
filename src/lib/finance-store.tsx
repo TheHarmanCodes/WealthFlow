@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import {
+  confirmUserInitialCurrency,
   createAssetTransfer,
   createCustomCategory as dbCreateCustomCategory,
   createDefaultProfileSettings,
@@ -22,13 +23,16 @@ import {
   getAssetHistory as dbGetAssetHistory,
   getAssetTransfers,
   getCustomCategories,
+  getOrInitUserCurrencySettings,
   getTransactions,
   getUserProfileSettings,
   getWalletAssets,
   migrateLegacyAsyncStorageWallet,
+  resetUserDataAndChangeCurrency,
   setPrimaryWalletAsset,
   updateCustomCategory as dbUpdateCustomCategory,
   updateTransaction as dbUpdateTransaction,
+  updateUserPrimaryCurrencyOnly,
   updateWalletAsset,
   upsertUserProfileSettings,
   type AssetHistoryEntry,
@@ -39,6 +43,7 @@ import {
   type UserProfileSettings,
 } from "@/db/database";
 import type { CustomCategoryRecord } from "@/lib/categories";
+import { getCurrencySymbol } from "@/lib/currency";
 import { usePreferences } from "@/lib/preferences";
 import {
   copyAttachmentToDocuments,
@@ -66,6 +71,8 @@ interface FinanceSnapshot {
   transfers: AssetTransfer[];
   customCategories: CustomCategoryRecord[];
   profileSettings: UserProfileSettings;
+  primaryCurrency: string;
+  hasConfirmedCurrency: boolean;
   hydrated: boolean;
   loadError: string | null;
   balancesHidden: boolean;
@@ -78,6 +85,8 @@ const EMPTY_SNAPSHOT: FinanceSnapshot = {
   transfers: [],
   customCategories: [],
   profileSettings: createDefaultProfileSettings(""),
+  primaryCurrency: "INR",
+  hasConfirmedCurrency: false,
   hydrated: false,
   loadError: null,
   balancesHidden: false,
@@ -102,6 +111,11 @@ export interface FinanceStoreValue {
   totalCreditDue: number;
   hasCreditCards: boolean;
   displayCurrency: string;
+  currency: string;
+  currencySymbol: string;
+  hasConfirmedCurrency: boolean;
+  confirmInitialCurrency: (code: string) => Promise<void>;
+  resetDataAndChangeCurrency: (newCode: string) => Promise<void>;
   toggleBalancesHidden: () => Promise<void>;
   refresh: () => void;
   retryHydration: () => void;
@@ -145,16 +159,21 @@ const FinanceContext = createContext<FinanceStoreValue | null>(null);
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const { user, isLoaded } = useUser();
-  const { prefs, hydrated: prefsHydrated } = usePreferences();
+  const { prefs, hydrated: prefsHydrated, update: updatePrefs } = usePreferences();
   const activeUserId = user?.id ?? null;
 
   const [snapshot, setSnapshot] = useState<FinanceSnapshot>(EMPTY_SNAPSHOT);
   const [hydrationNonce, setHydrationNonce] = useState(0);
   const activeUserIdRef = useRef<string | null>(activeUserId);
+  const prefsCurrencyRef = useRef<string>(prefs.currencyCode || "INR");
 
   useEffect(() => {
     activeUserIdRef.current = activeUserId;
   }, [activeUserId]);
+
+  useEffect(() => {
+    prefsCurrencyRef.current = prefs.currencyCode || "INR";
+  }, [prefs.currencyCode]);
 
   const reloadFromDb = useCallback((uid: string) => {
     if (activeUserIdRef.current !== uid) {
@@ -166,6 +185,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     const customCategories = getCustomCategories(uid);
     const profileSettings =
       getUserProfileSettings(uid) ?? createDefaultProfileSettings(uid);
+    const currencySettings = getOrInitUserCurrencySettings(
+      uid,
+      prefsCurrencyRef.current,
+    );
     setSnapshot((prev) => {
       if (activeUserIdRef.current !== uid) {
         return prev;
@@ -178,6 +201,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         transfers,
         customCategories,
         profileSettings,
+        primaryCurrency: currencySettings.primaryCurrency,
+        hasConfirmedCurrency: currencySettings.currencyConfirmed,
         hydrated: true,
         loadError: null,
       };
@@ -259,6 +284,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
         const initialHidden =
           profileSettings.maskBalancesOnLaunch || privacyRaw === "1";
+        const currencySettings = getOrInitUserCurrencySettings(
+          activeUserId,
+          prefsCurrencyRef.current,
+        );
 
         setSnapshot({
           userId: activeUserId,
@@ -267,6 +296,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           transfers,
           customCategories,
           profileSettings,
+          primaryCurrency: currencySettings.primaryCurrency,
+          hasConfirmedCurrency: currencySettings.currencyConfirmed,
           hydrated: true,
           loadError: null,
           balancesHidden: initialHidden,
@@ -366,6 +397,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const quickCreateCashWallet = useCallback(
     async (holderName?: string): Promise<WalletAsset> => {
       const uid = requireUserId();
+      const currencySettings = getOrInitUserCurrencySettings(
+        uid,
+        prefsCurrencyRef.current,
+      );
       const created = createWalletAsset(uid, {
         name: "Cash",
         type: "cash",
@@ -375,12 +410,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         themeId: "mint",
         isUpiLinked: false,
         isPrimary: true,
-        currency: prefs.currencyCode || "INR",
+        currency: currencySettings.primaryCurrency,
       });
       reloadFromDb(uid);
       return created;
     },
-    [prefs.currencyCode, requireUserId, reloadFromDb],
+    [requireUserId, reloadFromDb],
   );
 
 async function prepareTransactionOwnedAttachments(
@@ -631,6 +666,32 @@ async function prepareTransactionOwnedAttachments(
     [requireUserId, reloadFromDb],
   );
 
+  const confirmInitialCurrency = useCallback(
+    async (code: string): Promise<void> => {
+      const uid = requireUserId();
+      const updated = confirmUserInitialCurrency(uid, code);
+      await updatePrefs({ currencyCode: updated.primaryCurrency });
+      reloadFromDb(uid);
+    },
+    [requireUserId, reloadFromDb, updatePrefs],
+  );
+
+  const resetDataAndChangeCurrency = useCallback(
+    async (newCode: string): Promise<void> => {
+      const uid = requireUserId();
+      const normalized = newCode.trim().toUpperCase() || "INR";
+      const existingAssets = getWalletAssets(uid);
+      const existingTransactions = getTransactions(uid);
+      const updated =
+        existingAssets.length === 0 && existingTransactions.length === 0
+          ? updateUserPrimaryCurrencyOnly(uid, normalized)
+          : await resetUserDataAndChangeCurrency(uid, normalized);
+      await updatePrefs({ currencyCode: updated.primaryCurrency });
+      reloadFromDb(uid);
+    },
+    [requireUserId, reloadFromDb, updatePrefs],
+  );
+
   const value = useMemo<FinanceStoreValue>(() => {
     const {
       assets,
@@ -638,6 +699,8 @@ async function prepareTransactionOwnedAttachments(
       transfers,
       customCategories,
       profileSettings,
+      primaryCurrency,
+      hasConfirmedCurrency,
       hydrated,
       loadError,
       balancesHidden,
@@ -664,8 +727,8 @@ async function prepareTransactionOwnedAttachments(
       (sum, a) => sum + safePositive(a.balance),
       0,
     );
-    const displayCurrency =
-      primaryAsset?.currency ?? prefs.currencyCode ?? "INR";
+    const displayCurrency = primaryCurrency || prefs.currencyCode || "INR";
+    const currencySymbol = getCurrencySymbol(displayCurrency);
 
     return {
       userId: activeSnapshot.userId,
@@ -686,6 +749,11 @@ async function prepareTransactionOwnedAttachments(
       totalCreditDue,
       hasCreditCards: creditCards.length > 0,
       displayCurrency,
+      currency: displayCurrency,
+      currencySymbol,
+      hasConfirmedCurrency,
+      confirmInitialCurrency,
+      resetDataAndChangeCurrency,
       toggleBalancesHidden,
       refresh,
       retryHydration,
@@ -709,6 +777,8 @@ async function prepareTransactionOwnedAttachments(
     activeSnapshot,
     isLoaded,
     prefs.currencyCode,
+    confirmInitialCurrency,
+    resetDataAndChangeCurrency,
     toggleBalancesHidden,
     refresh,
     retryHydration,
