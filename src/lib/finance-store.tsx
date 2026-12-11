@@ -14,6 +14,7 @@ import {
   createCustomCategory as dbCreateCustomCategory,
   createDefaultProfileSettings,
   createTransaction as dbCreateTransaction,
+  createTransactionsBatch as dbCreateTransactionsBatch,
   createWalletAsset,
   deleteCustomCategory as dbDeleteCustomCategory,
   deleteTransaction as dbDeleteTransaction,
@@ -39,6 +40,12 @@ import {
 } from "@/db/database";
 import type { CustomCategoryRecord } from "@/lib/categories";
 import { usePreferences } from "@/lib/preferences";
+import {
+  copyAttachmentToDocuments,
+  deleteLocalAttachmentFiles,
+  isManagedDocumentAttachmentUri,
+  type TransactionAttachment,
+} from "@/lib/transaction-schema";
 import {
   type AssetTransfer,
   type NewWalletAssetInput,
@@ -109,6 +116,9 @@ export interface FinanceStoreValue {
   createTransaction: (
     input: CreateTransactionInput,
   ) => Promise<TransactionRecord>;
+  createTransactionsBatch: (
+    inputs: CreateTransactionInput[],
+  ) => Promise<TransactionRecord[]>;
   updateTransaction: (
     id: string,
     updatedInput: UpdateTransactionInput,
@@ -373,11 +383,120 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [prefs.currencyCode, requireUserId, reloadFromDb],
   );
 
+async function prepareTransactionOwnedAttachments(
+  uid: string,
+  attachments?: TransactionAttachment[],
+): Promise<{
+  attachments: TransactionAttachment[] | undefined;
+  newlyCopied: TransactionAttachment[];
+}> {
+  if (!attachments || attachments.length === 0) {
+    return { attachments, newlyCopied: [] };
+  }
+
+  const newlyCopied: TransactionAttachment[] = [];
+  const nextAttachments: TransactionAttachment[] = [];
+
+  try {
+    for (const att of attachments) {
+      if (isManagedDocumentAttachmentUri(att.uri)) {
+        nextAttachments.push(att);
+        continue;
+      }
+
+      const uniqueId = `txatt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const copied = await copyAttachmentToDocuments(
+        { ...att, id: uniqueId },
+        uid,
+      );
+      if (copied.uri !== att.uri) {
+        newlyCopied.push(copied);
+      }
+      nextAttachments.push(copied);
+    }
+  } catch (err) {
+    if (newlyCopied.length > 0) {
+      await deleteLocalAttachmentFiles(newlyCopied);
+    }
+    throw err;
+  }
+
+  return { attachments: nextAttachments, newlyCopied };
+}
+
   const createTransaction = useCallback(
     async (input: CreateTransactionInput): Promise<TransactionRecord> => {
       const uid = requireUserId();
-      const created = dbCreateTransaction(uid, input);
-      reloadFromDb(uid);
+      const { attachments, newlyCopied } =
+        await prepareTransactionOwnedAttachments(uid, input.attachments);
+
+      let created: TransactionRecord;
+      try {
+        created = dbCreateTransaction(uid, {
+          ...input,
+          attachments,
+        });
+      } catch (err) {
+        if (newlyCopied.length > 0) {
+          await deleteLocalAttachmentFiles(newlyCopied);
+        }
+        throw err;
+      }
+
+      try {
+        reloadFromDb(uid);
+      } catch (refreshErr) {
+        console.warn(
+          "[FinanceStore] Transaction committed, but UI refresh failed:",
+          refreshErr,
+        );
+      }
+      return created;
+    },
+    [requireUserId, reloadFromDb],
+  );
+
+  const createTransactionsBatch = useCallback(
+    async (inputs: CreateTransactionInput[]): Promise<TransactionRecord[]> => {
+      const uid = requireUserId();
+      const allNewlyCopied: TransactionAttachment[] = [];
+      const preparedInputs: CreateTransactionInput[] = [];
+
+      try {
+        for (const input of inputs) {
+          const { attachments, newlyCopied } =
+            await prepareTransactionOwnedAttachments(uid, input.attachments);
+          allNewlyCopied.push(...newlyCopied);
+          preparedInputs.push({
+            ...input,
+            attachments,
+          });
+        }
+      } catch (err) {
+        if (allNewlyCopied.length > 0) {
+          await deleteLocalAttachmentFiles(allNewlyCopied);
+        }
+        throw err;
+      }
+
+      let created: TransactionRecord[];
+      try {
+        created = dbCreateTransactionsBatch(uid, preparedInputs);
+      } catch (err) {
+        if (allNewlyCopied.length > 0) {
+          await deleteLocalAttachmentFiles(allNewlyCopied);
+        }
+        throw err;
+      }
+
+      try {
+        reloadFromDb(uid);
+      } catch (refreshErr) {
+        console.warn(
+          "[FinanceStore] Batch committed, but UI refresh failed:",
+          refreshErr,
+        );
+      }
       return created;
     },
     [requireUserId, reloadFromDb],
@@ -389,8 +508,30 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updatedInput: UpdateTransactionInput,
     ): Promise<TransactionRecord> => {
       const uid = requireUserId();
-      const updated = await dbUpdateTransaction(uid, id, updatedInput);
-      reloadFromDb(uid);
+      const { attachments, newlyCopied } =
+        await prepareTransactionOwnedAttachments(uid, updatedInput.attachments);
+
+      let updated: TransactionRecord;
+      try {
+        updated = await dbUpdateTransaction(uid, id, {
+          ...updatedInput,
+          attachments,
+        });
+      } catch (err) {
+        if (newlyCopied.length > 0) {
+          await deleteLocalAttachmentFiles(newlyCopied);
+        }
+        throw err;
+      }
+
+      try {
+        reloadFromDb(uid);
+      } catch (refreshErr) {
+        console.warn(
+          "[FinanceStore] Update committed, but UI refresh failed:",
+          refreshErr,
+        );
+      }
       return updated;
     },
     [requireUserId, reloadFromDb],
@@ -400,7 +541,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     async (id: string): Promise<boolean> => {
       const uid = requireUserId();
       const deleted = await dbDeleteTransaction(uid, id);
-      reloadFromDb(uid);
+      try {
+        reloadFromDb(uid);
+      } catch (refreshErr) {
+        console.warn(
+          "[FinanceStore] Delete committed, but UI refresh failed:",
+          refreshErr,
+        );
+      }
       return deleted;
     },
     [requireUserId, reloadFromDb],
@@ -547,6 +695,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       setPrimaryAsset,
       quickCreateCashWallet,
       createTransaction,
+      createTransactionsBatch,
       updateTransaction,
       deleteTransaction,
       transferBetweenAssets,
@@ -569,6 +718,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setPrimaryAsset,
     quickCreateCashWallet,
     createTransaction,
+    createTransactionsBatch,
     updateTransaction,
     deleteTransaction,
     transferBetweenAssets,

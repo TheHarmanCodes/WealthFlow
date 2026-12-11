@@ -5,6 +5,7 @@
   "dependencies": {
     "@clerk/expo": "^4.16.0",
     "@expo/ui": "~57.0.26",
+    "@google/genai": "^3.9.0",
     "@iconify-icons/bx": "^2.0.0",
     "@iconify-icons/ci": "^2.0.2",
     "@iconify-icons/fa-solid": "^2.0.0",
@@ -48,6 +49,7 @@
     "react-native": "0.86.3",
     "react-native-css": "3.1.0-rc.0",
     "react-native-gesture-handler": "~2.32.0",
+    "react-native-gifted-charts": "^1.4.83",
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",

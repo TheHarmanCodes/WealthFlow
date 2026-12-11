@@ -1,7 +1,18 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SQLite from "expo-sqlite";
 import {
+  deleteAiUploadFiles,
+  isManagedAiUploadUri,
+  type AiActionCard,
+  type AiChatSessionRecord,
+  type AiChartWidget,
+  type ChatAttachment,
+  type TransactionLineItem,
+} from "@/lib/ai-chat-schema";
+import {
+  getCategoryById,
   getOtherCategoryId,
+  getPaymentMethodLabel,
   type CustomCategoryRecord,
   type PaymentMethodId,
   type TransactionType,
@@ -25,12 +36,15 @@ import {
   type WalletThemeId,
 } from "@/lib/wallet-constants";
 
+export type TransactionSourceType = "manual" | "ai_receipt" | "ai_statement";
+
 export interface TransactionRecord {
   id: string;
   userId: string;
   type: TransactionType;
   amount: number;
   title: string;
+  merchantName?: string;
   categoryId: string;
   assetId: string;
   paymentMethod?: PaymentMethodId;
@@ -39,6 +53,12 @@ export interface TransactionRecord {
   notes?: string;
   tags: string[];
   attachments: TransactionAttachment[];
+  subTotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  lineItems: TransactionLineItem[];
+  sourceType: TransactionSourceType;
+  referenceId?: string;
   appliedDelta?: number;
   createdAt: string;
   updatedAt: string;
@@ -48,6 +68,7 @@ export interface CreateTransactionInput {
   type: TransactionType;
   amount: number;
   title: string;
+  merchantName?: string;
   categoryId: string;
   assetId: string;
   paymentMethod?: PaymentMethodId | null;
@@ -56,6 +77,12 @@ export interface CreateTransactionInput {
   notes?: string;
   tags?: string[];
   attachments?: TransactionAttachment[];
+  subTotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  lineItems?: TransactionLineItem[];
+  sourceType?: TransactionSourceType;
+  referenceId?: string;
 }
 
 export type UpdateTransactionInput = CreateTransactionInput;
@@ -111,9 +138,39 @@ interface TransactionRow {
   notes: string | null;
   tags_json: string | null;
   attachments_json: string | null;
+  merchant_name: string | null;
+  sub_total: number | null;
+  tax_amount: number | null;
+  discount_amount: number | null;
+  line_items_json: string | null;
+  source_type: string | null;
+  reference_id: string | null;
   applied_delta: number | null;
   created_at: string;
   updated_at: string;
+}
+
+interface AiChatSessionRow {
+  id: string;
+  user_id: string;
+  session_date: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count?: number;
+  last_message_preview?: string | null;
+}
+
+interface AiChatMessageRow {
+  id: string;
+  session_id: string;
+  user_id: string;
+  role: string;
+  text: string | null;
+  attachments_json: string | null;
+  action_card_json: string | null;
+  widgets_json: string | null;
+  created_at: string;
 }
 
 interface AssetTransferRow {
@@ -265,6 +322,13 @@ export function getDatabase(): SQLite.SQLiteDatabase {
         notes TEXT,
         tags_json TEXT,
         attachments_json TEXT,
+        merchant_name TEXT,
+        sub_total REAL,
+        tax_amount REAL,
+        discount_amount REAL,
+        line_items_json TEXT,
+        source_type TEXT NOT NULL DEFAULT 'manual',
+        reference_id TEXT,
         applied_delta REAL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -278,6 +342,46 @@ export function getDatabase(): SQLite.SQLiteDatabase {
         ON transactions(user_id, category_id);
       CREATE INDEX IF NOT EXISTS idx_transactions_asset_id
         ON transactions(asset_id);
+
+      CREATE TABLE IF NOT EXISTS ai_chat_sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        session_date TEXT NOT NULL,
+        title TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_ai_chat_sessions_user_id
+        ON ai_chat_sessions(user_id);
+      CREATE INDEX IF NOT EXISTS idx_ai_chat_sessions_user_date
+        ON ai_chat_sessions(user_id, session_date DESC, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS ai_chat_messages (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES ai_chat_sessions(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+        text TEXT,
+        attachments_json TEXT,
+        action_card_json TEXT,
+        widgets_json TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_session
+        ON ai_chat_messages(session_id, created_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_user
+        ON ai_chat_messages(user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS pending_ai_file_deletions (
+        uri TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pending_ai_file_deletions_user
+        ON pending_ai_file_deletions(user_id);
 
       CREATE TABLE IF NOT EXISTS asset_transfers (
         id TEXT PRIMARY KEY,
@@ -328,11 +432,27 @@ export function getDatabase(): SQLite.SQLiteDatabase {
     const txColumns = dbInstance.getAllSync<{ name: string }>(
       `PRAGMA table_info(transactions)`,
     );
-    if (!txColumns.some((col) => col.name === "applied_delta")) {
-      dbInstance.execSync(
-        `ALTER TABLE transactions ADD COLUMN applied_delta REAL;`,
-      );
+    const txColNames = new Set(txColumns.map((col) => col.name));
+    const missingTxColumns: [string, string][] = [
+      ["applied_delta", "REAL"],
+      ["merchant_name", "TEXT"],
+      ["sub_total", "REAL"],
+      ["tax_amount", "REAL"],
+      ["discount_amount", "REAL"],
+      ["line_items_json", "TEXT"],
+      ["source_type", "TEXT NOT NULL DEFAULT 'manual'"],
+      ["reference_id", "TEXT"],
+    ];
+    for (const [colName, colDef] of missingTxColumns) {
+      if (!txColNames.has(colName)) {
+        dbInstance.execSync(
+          `ALTER TABLE transactions ADD COLUMN ${colName} ${colDef};`,
+        );
+      }
     }
+    dbInstance.execSync(
+      `CREATE INDEX IF NOT EXISTS idx_transactions_user_ref ON transactions(user_id, reference_id);`,
+    );
 
     const transferSchema = dbInstance.getFirstSync<{ sql: string | null }>(
       `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'asset_transfers'`,
@@ -420,6 +540,16 @@ function parseJsonArray<T>(raw: string | null): T[] {
   }
 }
 
+function parseJsonObject<T>(raw: string | null): T | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function mapTransactionRow(row: TransactionRow): TransactionRecord {
   const safeType: TransactionType = row.type === "income" ? "income" : "expense";
   const safePaymentMethod =
@@ -430,6 +560,10 @@ function mapTransactionRow(row: TransactionRow): TransactionRecord {
     row.payment_method === "autodebit"
       ? row.payment_method
       : undefined;
+  const safeSourceType: TransactionSourceType =
+    row.source_type === "ai_receipt" || row.source_type === "ai_statement"
+      ? row.source_type
+      : "manual";
 
   return {
     id: row.id,
@@ -437,6 +571,7 @@ function mapTransactionRow(row: TransactionRow): TransactionRecord {
     type: safeType,
     amount: Number.isFinite(row.amount) ? row.amount : 0,
     title: row.title,
+    merchantName: row.merchant_name ?? undefined,
     categoryId: row.category_id,
     assetId: row.asset_id,
     paymentMethod: safePaymentMethod,
@@ -445,6 +580,21 @@ function mapTransactionRow(row: TransactionRow): TransactionRecord {
     notes: row.notes ?? undefined,
     tags: parseJsonArray<string>(row.tags_json),
     attachments: parseJsonArray<TransactionAttachment>(row.attachments_json),
+    subTotal:
+      row.sub_total !== null && Number.isFinite(row.sub_total)
+        ? row.sub_total
+        : undefined,
+    taxAmount:
+      row.tax_amount !== null && Number.isFinite(row.tax_amount)
+        ? row.tax_amount
+        : undefined,
+    discountAmount:
+      row.discount_amount !== null && Number.isFinite(row.discount_amount)
+        ? row.discount_amount
+        : undefined,
+    lineItems: parseJsonArray<TransactionLineItem>(row.line_items_json),
+    sourceType: safeSourceType,
+    referenceId: row.reference_id ?? undefined,
     appliedDelta:
       row.applied_delta !== null && Number.isFinite(row.applied_delta)
         ? row.applied_delta
@@ -863,6 +1013,26 @@ export function createTransaction(
   const now = new Date().toISOString();
   const tags = (input.tags ?? []).map((t) => t.trim()).filter(Boolean);
   const attachments = input.attachments ?? [];
+  const lineItems = (input.lineItems ?? []).filter((item) => item.name?.trim());
+  const merchantName = input.merchantName?.trim() || null;
+  const subTotal =
+    typeof input.subTotal === "number" && Number.isFinite(input.subTotal)
+      ? roundMoney(input.subTotal)
+      : null;
+  const taxAmount =
+    typeof input.taxAmount === "number" && Number.isFinite(input.taxAmount)
+      ? roundMoney(input.taxAmount)
+      : null;
+  const discountAmount =
+    typeof input.discountAmount === "number" &&
+    Number.isFinite(input.discountAmount)
+      ? roundMoney(input.discountAmount)
+      : null;
+  const sourceType: TransactionSourceType =
+    input.sourceType === "ai_receipt" || input.sourceType === "ai_statement"
+      ? input.sourceType
+      : "manual";
+  const referenceId = input.referenceId?.trim() || null;
 
   db.withTransactionSync(() => {
     const assetRow = db.getFirstSync<WalletAssetRow>(
@@ -880,8 +1050,10 @@ export function createTransaction(
       `INSERT INTO transactions (
         id, user_id, type, amount, title, category_id, asset_id,
         payment_method, occurred_at, has_explicit_time, notes,
-        tags_json, attachments_json, applied_delta, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        tags_json, attachments_json, merchant_name, sub_total, tax_amount,
+        discount_amount, line_items_json, source_type, reference_id,
+        applied_delta, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         uid,
@@ -896,6 +1068,13 @@ export function createTransaction(
         input.notes?.trim() || null,
         tags.length > 0 ? JSON.stringify(tags) : null,
         attachments.length > 0 ? JSON.stringify(attachments) : null,
+        merchantName,
+        subTotal,
+        taxAmount,
+        discountAmount,
+        lineItems.length > 0 ? JSON.stringify(lineItems) : null,
+        sourceType,
+        referenceId,
         delta,
         now,
         now,
@@ -916,6 +1095,145 @@ export function createTransaction(
     throw new Error("Failed to load newly created transaction.");
   }
   return mapTransactionRow(inserted);
+}
+
+export function createTransactionsBatch(
+  userId: string,
+  inputs: CreateTransactionInput[],
+): TransactionRecord[] {
+  const uid = assertUserId(userId);
+  if (inputs.length === 0) return [];
+
+  const db = getDatabase();
+  const now = new Date().toISOString();
+
+  const prepared = inputs.map((input) => {
+    const cleanAmount = roundMoney(input.amount);
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      throw new Error(
+        `Invalid amount for “${input.title?.trim() || "transaction"}” (must be greater than 0).`,
+      );
+    }
+    const title = input.title?.trim();
+    if (!title) {
+      throw new Error("Every transaction in the batch must have a title.");
+    }
+    const tags = (input.tags ?? []).map((t) => t.trim()).filter(Boolean);
+    const attachments = input.attachments ?? [];
+    const lineItems = (input.lineItems ?? []).filter((item) => item.name?.trim());
+    const sourceType: TransactionSourceType =
+      input.sourceType === "ai_receipt" || input.sourceType === "ai_statement"
+        ? input.sourceType
+        : "manual";
+
+    return {
+      id: createId("tx"),
+      input,
+      cleanAmount,
+      title,
+      tags,
+      attachments,
+      lineItems,
+      merchantName: input.merchantName?.trim() || null,
+      subTotal:
+        typeof input.subTotal === "number" && Number.isFinite(input.subTotal)
+          ? roundMoney(input.subTotal)
+          : null,
+      taxAmount:
+        typeof input.taxAmount === "number" && Number.isFinite(input.taxAmount)
+          ? roundMoney(input.taxAmount)
+          : null,
+      discountAmount:
+        typeof input.discountAmount === "number" &&
+        Number.isFinite(input.discountAmount)
+          ? roundMoney(input.discountAmount)
+          : null,
+      sourceType,
+      referenceId: input.referenceId?.trim() || null,
+    };
+  });
+
+  db.withTransactionSync(() => {
+    const assetCache = new Map<string, WalletAsset>();
+
+    for (const item of prepared) {
+      let asset = assetCache.get(item.input.assetId);
+      if (!asset) {
+        const assetRow = db.getFirstSync<WalletAssetRow>(
+          `SELECT * FROM wallet_assets WHERE id = ? AND user_id = ?`,
+          [item.input.assetId, uid],
+        );
+        if (!assetRow) {
+          throw new Error("Selected wallet account could not be found.");
+        }
+        asset = mapAssetRow(assetRow);
+        assetCache.set(asset.id, asset);
+      }
+
+      const delta = getAssetBalanceDelta(
+        asset.type,
+        item.input.type,
+        item.cleanAmount,
+      );
+      const nextBalance = roundMoney(asset.balance + delta);
+      asset = { ...asset, balance: nextBalance };
+      assetCache.set(asset.id, asset);
+
+      db.runSync(
+        `INSERT INTO transactions (
+          id, user_id, type, amount, title, category_id, asset_id,
+          payment_method, occurred_at, has_explicit_time, notes,
+          tags_json, attachments_json, merchant_name, sub_total, tax_amount,
+          discount_amount, line_items_json, source_type, reference_id,
+          applied_delta, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.id,
+          uid,
+          item.input.type,
+          item.cleanAmount,
+          item.title,
+          item.input.categoryId,
+          item.input.assetId,
+          item.input.paymentMethod ?? null,
+          item.input.occurredAt,
+          item.input.hasExplicitTime ? 1 : 0,
+          item.input.notes?.trim() || null,
+          item.tags.length > 0 ? JSON.stringify(item.tags) : null,
+          item.attachments.length > 0 ? JSON.stringify(item.attachments) : null,
+          item.merchantName,
+          item.subTotal,
+          item.taxAmount,
+          item.discountAmount,
+          item.lineItems.length > 0 ? JSON.stringify(item.lineItems) : null,
+          item.sourceType,
+          item.referenceId,
+          delta,
+          now,
+          now,
+        ],
+      );
+
+      db.runSync(
+        `UPDATE wallet_assets SET balance = ? WHERE id = ? AND user_id = ?`,
+        [nextBalance, asset.id, uid],
+      );
+    }
+  });
+
+  const placeholders = prepared.map(() => "?").join(", ");
+  const rows = db.getAllSync<TransactionRow>(
+    `SELECT * FROM transactions WHERE user_id = ? AND id IN (${placeholders})`,
+    [uid, ...prepared.map((p) => p.id)],
+  );
+  const byId = new Map(rows.map((r) => [r.id, mapTransactionRow(r)]));
+  return prepared.map((p) => {
+    const row = byId.get(p.id);
+    if (!row) {
+      throw new Error("Failed to load newly created batch transaction.");
+    }
+    return row;
+  });
 }
 
 export async function updateTransaction(
@@ -990,6 +1308,38 @@ export async function updateTransaction(
       nextAppliedDelta = newDelta;
     }
 
+    const nextMerchantName =
+      updatedInput.merchantName !== undefined
+        ? updatedInput.merchantName.trim() || null
+        : (existing.merchantName ?? null);
+    const nextSubTotal =
+      updatedInput.subTotal !== undefined
+        ? Number.isFinite(updatedInput.subTotal)
+          ? roundMoney(updatedInput.subTotal)
+          : null
+        : (existing.subTotal ?? null);
+    const nextTaxAmount =
+      updatedInput.taxAmount !== undefined
+        ? Number.isFinite(updatedInput.taxAmount)
+          ? roundMoney(updatedInput.taxAmount)
+          : null
+        : (existing.taxAmount ?? null);
+    const nextDiscountAmount =
+      updatedInput.discountAmount !== undefined
+        ? Number.isFinite(updatedInput.discountAmount)
+          ? roundMoney(updatedInput.discountAmount)
+          : null
+        : (existing.discountAmount ?? null);
+    const nextLineItems =
+      updatedInput.lineItems !== undefined
+        ? updatedInput.lineItems.filter((item) => item.name?.trim())
+        : existing.lineItems;
+    const nextSourceType = updatedInput.sourceType ?? existing.sourceType;
+    const nextReferenceId =
+      updatedInput.referenceId !== undefined
+        ? updatedInput.referenceId.trim() || null
+        : (existing.referenceId ?? null);
+
     db.runSync(
       `UPDATE transactions SET
         type = ?,
@@ -1003,6 +1353,13 @@ export async function updateTransaction(
         notes = ?,
         tags_json = ?,
         attachments_json = ?,
+        merchant_name = ?,
+        sub_total = ?,
+        tax_amount = ?,
+        discount_amount = ?,
+        line_items_json = ?,
+        source_type = ?,
+        reference_id = ?,
         applied_delta = ?,
         updated_at = ?
       WHERE id = ? AND user_id = ?`,
@@ -1018,6 +1375,13 @@ export async function updateTransaction(
         updatedInput.notes?.trim() || null,
         tags.length > 0 ? JSON.stringify(tags) : null,
         nextAttachments.length > 0 ? JSON.stringify(nextAttachments) : null,
+        nextMerchantName,
+        nextSubTotal,
+        nextTaxAmount,
+        nextDiscountAmount,
+        nextLineItems.length > 0 ? JSON.stringify(nextLineItems) : null,
+        nextSourceType,
+        nextReferenceId,
         nextAppliedDelta,
         now,
         id,
@@ -1264,6 +1628,667 @@ export function getAssetHistory(
 
   entries.sort((a, b) => b.sortTimeMs - a.sortTimeMs);
   return entries;
+}
+
+// ── AI Analytics, Duplicate Detection & Session Persistence ───────────────────
+
+export interface TransactionQueryFilter {
+  startDate?: string;
+  endDate?: string;
+  type?: TransactionType;
+  categoryId?: string;
+  assetId?: string;
+  searchQuery?: string;
+  limit?: number;
+}
+
+export function queryTransactionsFiltered(
+  userId: string,
+  filter: TransactionQueryFilter = {},
+): TransactionRecord[] {
+  const uid = assertUserId(userId);
+  const all = getTransactions(uid);
+
+  const startMs = filter.startDate ? new Date(filter.startDate).getTime() : NaN;
+  const endMs = filter.endDate
+    ? (() => {
+        const d = new Date(filter.endDate);
+        if (filter.endDate.length <= 10) {
+          d.setHours(23, 59, 59, 999);
+        }
+        return d.getTime();
+      })()
+    : NaN;
+  const search = filter.searchQuery?.trim().toLowerCase() ?? "";
+
+  const filtered = all.filter((tx) => {
+    if (filter.type && tx.type !== filter.type) return false;
+    if (filter.categoryId && tx.categoryId !== filter.categoryId) return false;
+    if (filter.assetId && tx.assetId !== filter.assetId) return false;
+    const ms = new Date(tx.occurredAt).getTime();
+    if (Number.isFinite(startMs) && ms < startMs) return false;
+    if (Number.isFinite(endMs) && ms > endMs) return false;
+    if (search) {
+      const hay = [
+        tx.title,
+        tx.merchantName ?? "",
+        tx.notes ?? "",
+        tx.referenceId ?? "",
+        ...tx.tags,
+        ...tx.lineItems.map((i) => i.name),
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  const maxLimit =
+    typeof filter.limit === "number" && filter.limit > 0
+      ? Math.min(100, Math.round(filter.limit))
+      : 40;
+  return filtered.slice(0, maxLimit);
+}
+
+export interface SpendingAnalyticsResult {
+  startDate: string;
+  endDate: string;
+  currency: string;
+  transactionCount: number;
+  totalSpent: number;
+  totalIncome: number;
+  netSavings: number;
+  categories: {
+    categoryId: string;
+    label: string;
+    color: string;
+    amount: number;
+    percentage: number;
+    count: number;
+  }[];
+  topMerchants: {
+    name: string;
+    amount: number;
+    count: number;
+  }[];
+  paymentMethods: {
+    method: string;
+    label: string;
+    amount: number;
+    count: number;
+  }[];
+  monthlySeries: {
+    monthKey: string;
+    monthLabel: string;
+    spent: number;
+    income: number;
+    net: number;
+  }[];
+}
+
+export function getSpendingAnalyticsSummary(
+  userId: string,
+  params: {
+    monthsBack?: number;
+    startDate?: string;
+    endDate?: string;
+  } = {},
+): SpendingAnalyticsResult {
+  const uid = assertUserId(userId);
+  const assets = getWalletAssets(uid);
+  const primary = assets.find((a) => a.isPrimary) ?? assets[0];
+  const currency = primary?.currency ?? "INR";
+  const customCategories = getCustomCategories(uid);
+
+  const now = new Date();
+  let start = new Date(now.getFullYear(), now.getMonth(), 1);
+  let end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+  if (params.startDate) {
+    const parsedStart = new Date(params.startDate);
+    if (!Number.isNaN(parsedStart.getTime())) start = parsedStart;
+  } else if (typeof params.monthsBack === "number" && params.monthsBack > 0) {
+    const back = Math.max(1, Math.min(24, Math.round(params.monthsBack)));
+    start = new Date(now.getFullYear(), now.getMonth() - (back - 1), 1);
+  }
+
+  if (params.endDate) {
+    const parsedEnd = new Date(params.endDate);
+    if (!Number.isNaN(parsedEnd.getTime())) {
+      if (params.endDate.length <= 10) {
+        parsedEnd.setHours(23, 59, 59, 999);
+      }
+      end = parsedEnd;
+    }
+  }
+
+  const txs = queryTransactionsFiltered(uid, {
+    startDate: start.toISOString(),
+    endDate: end.toISOString(),
+    limit: 500,
+  });
+
+  let totalSpent = 0;
+  let totalIncome = 0;
+
+  const categoryTotals = new Map<string, { amount: number; count: number }>();
+  const merchantTotals = new Map<string, { amount: number; count: number }>();
+  const paymentTotals = new Map<string, { amount: number; count: number }>();
+  const monthlyMap = new Map<
+    string,
+    { monthLabel: string; spent: number; income: number }
+  >();
+
+  // Pre-seed months when monthsBack is provided so charts have continuous axes
+  if (params.monthsBack && !params.startDate) {
+    const back = Math.max(1, Math.min(12, Math.round(params.monthsBack)));
+    for (let i = back - 1; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = d.toLocaleDateString("en-US", { month: "short" });
+      monthlyMap.set(key, { monthLabel: label, spent: 0, income: 0 });
+    }
+  }
+
+  for (const tx of txs) {
+    const dt = new Date(tx.occurredAt);
+    const monthKey = !Number.isNaN(dt.getTime())
+      ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`
+      : "unknown";
+    const monthLabel = !Number.isNaN(dt.getTime())
+      ? dt.toLocaleDateString("en-US", { month: "short" })
+      : "Other";
+
+    if (!monthlyMap.has(monthKey)) {
+      monthlyMap.set(monthKey, { monthLabel, spent: 0, income: 0 });
+    }
+    const mEntry = monthlyMap.get(monthKey)!;
+
+    if (tx.type === "income") {
+      totalIncome = roundMoney(totalIncome + tx.amount);
+      mEntry.income = roundMoney(mEntry.income + tx.amount);
+    } else {
+      totalSpent = roundMoney(totalSpent + tx.amount);
+      mEntry.spent = roundMoney(mEntry.spent + tx.amount);
+
+      const cEntry = categoryTotals.get(tx.categoryId) ?? { amount: 0, count: 0 };
+      cEntry.amount = roundMoney(cEntry.amount + tx.amount);
+      cEntry.count += 1;
+      categoryTotals.set(tx.categoryId, cEntry);
+
+      const merchantKey = (tx.merchantName || tx.title).trim();
+      if (merchantKey) {
+        const merchEntry = merchantTotals.get(merchantKey) ?? {
+          amount: 0,
+          count: 0,
+        };
+        merchEntry.amount = roundMoney(merchEntry.amount + tx.amount);
+        merchEntry.count += 1;
+        merchantTotals.set(merchantKey, merchEntry);
+      }
+
+      const pmKey = tx.paymentMethod ?? "unspecified";
+      const pmEntry = paymentTotals.get(pmKey) ?? { amount: 0, count: 0 };
+      pmEntry.amount = roundMoney(pmEntry.amount + tx.amount);
+      pmEntry.count += 1;
+      paymentTotals.set(pmKey, pmEntry);
+    }
+  }
+
+  const categories = Array.from(categoryTotals.entries())
+    .map(([categoryId, data]) => {
+      const meta = getCategoryById(categoryId, "expense", customCategories);
+      return {
+        categoryId,
+        label: meta.label,
+        color: meta.color,
+        amount: data.amount,
+        percentage:
+          totalSpent > 0 ? Math.round((data.amount / totalSpent) * 1000) / 10 : 0,
+        count: data.count,
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
+
+  const topMerchants = Array.from(merchantTotals.entries())
+    .map(([name, data]) => ({ name, amount: data.amount, count: data.count }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 8);
+
+  const paymentMethods = Array.from(paymentTotals.entries())
+    .map(([method, data]) => ({
+      method,
+      label:
+        method === "unspecified"
+          ? "Unspecified"
+          : getPaymentMethodLabel(method as PaymentMethodId),
+      amount: data.amount,
+      count: data.count,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const monthlySeries = Array.from(monthlyMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([monthKey, val]) => ({
+      monthKey,
+      monthLabel: val.monthLabel,
+      spent: val.spent,
+      income: val.income,
+      net: roundMoney(val.income - val.spent),
+    }));
+
+  return {
+    startDate: start.toISOString(),
+    endDate: end.toISOString(),
+    currency,
+    transactionCount: txs.length,
+    totalSpent,
+    totalIncome,
+    netSavings: roundMoney(totalIncome - totalSpent),
+    categories,
+    topMerchants,
+    paymentMethods,
+    monthlySeries,
+  };
+}
+
+export function findDuplicateTransactionMatch(
+  userId: string,
+  candidate: {
+    referenceId?: string;
+    occurredAt: string;
+    amount: number;
+    title: string;
+  },
+): { isDuplicate: boolean; reason?: string; matchedTransactionId?: string } {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+
+  const ref = candidate.referenceId?.trim();
+  if (ref) {
+    const refMatch = db.getFirstSync<{ id: string; title: string }>(
+      `SELECT id, title FROM transactions WHERE user_id = ? AND reference_id = ? LIMIT 1`,
+      [uid, ref],
+    );
+    if (refMatch) {
+      return {
+        isDuplicate: true,
+        matchedTransactionId: refMatch.id,
+        reason: `Matches existing Reference ID ${ref} (“${refMatch.title}”)`,
+      };
+    }
+  }
+
+  const datePrefix = candidate.occurredAt.slice(0, 10);
+  const cleanAmount = roundMoney(candidate.amount);
+  const normalizedTitle = candidate.title.trim().toLowerCase();
+
+  const sameDayRows = db.getAllSync<{
+    id: string;
+    title: string;
+    amount: number;
+    occurred_at: string;
+  }>(
+    `SELECT id, title, amount, occurred_at FROM transactions
+     WHERE user_id = ? AND substr(occurred_at, 1, 10) = ? AND ABS(amount - ?) < 0.01`,
+    [uid, datePrefix, cleanAmount],
+  );
+
+  for (const row of sameDayRows) {
+    const existingTitle = row.title.trim().toLowerCase();
+    if (
+      existingTitle === normalizedTitle ||
+      existingTitle.includes(normalizedTitle) ||
+      normalizedTitle.includes(existingTitle)
+    ) {
+      return {
+        isDuplicate: true,
+        matchedTransactionId: row.id,
+        reason: `Matches existing transaction on ${datePrefix} (“${row.title}”)`,
+      };
+    }
+  }
+
+  return { isDuplicate: false };
+}
+
+export function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function mapAiSessionRow(row: AiChatSessionRow): AiChatSessionRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    sessionDate: row.session_date,
+    title: row.title,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    messageCount:
+      typeof row.message_count === "number" ? row.message_count : undefined,
+    lastMessagePreview: row.last_message_preview ?? undefined,
+  };
+}
+
+function mapAiMessageRow(row: AiChatMessageRow) {
+  return {
+    id: row.id,
+    sessionId: row.session_id,
+    userId: row.user_id,
+    role: row.role === "user" ? ("user" as const) : ("assistant" as const),
+    text: row.text ?? "",
+    attachments: parseJsonArray<ChatAttachment>(row.attachments_json),
+    actionCard: parseJsonObject<AiActionCard>(row.action_card_json) ?? null,
+    widgets: parseJsonArray<AiChartWidget>(row.widgets_json),
+    createdAt: row.created_at,
+  };
+}
+
+export function createAiChatSession(
+  userId: string,
+  title = "New Financial Chat",
+): AiChatSessionRecord {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const now = new Date();
+  const isoNow = now.toISOString();
+  const sessionDate = getLocalDateKey(now);
+  const id = createId("aisess");
+
+  db.runSync(
+    `INSERT INTO ai_chat_sessions (
+      id, user_id, session_date, title, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?)`,
+    [id, uid, sessionDate, title.trim() || "New Financial Chat", isoNow, isoNow],
+  );
+
+  return {
+    id,
+    userId: uid,
+    sessionDate,
+    title: title.trim() || "New Financial Chat",
+    createdAt: isoNow,
+    updatedAt: isoNow,
+    messageCount: 0,
+  };
+}
+
+export function getOrCreateDailyAiSession(userId: string): AiChatSessionRecord {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const todayKey = getLocalDateKey();
+
+  const existing = db.getFirstSync<AiChatSessionRow>(
+    `SELECT * FROM ai_chat_sessions
+     WHERE user_id = ? AND session_date = ?
+     ORDER BY updated_at DESC, created_at DESC
+     LIMIT 1`,
+    [uid, todayKey],
+  );
+
+  if (existing) {
+    return mapAiSessionRow(existing);
+  }
+  return createAiChatSession(uid, "Today's Session");
+}
+
+export function getAiChatSessions(userId: string): AiChatSessionRecord[] {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const rows = db.getAllSync<AiChatSessionRow>(
+    `SELECT s.*,
+      (SELECT COUNT(*) FROM ai_chat_messages m WHERE m.session_id = s.id AND m.user_id = s.user_id) AS message_count,
+      (SELECT m2.text FROM ai_chat_messages m2 WHERE m2.session_id = s.id AND m2.user_id = s.user_id ORDER BY m2.created_at DESC LIMIT 1) AS last_message_preview
+     FROM ai_chat_sessions s
+     WHERE s.user_id = ?
+     ORDER BY s.updated_at DESC, s.created_at DESC`,
+    [uid],
+  );
+  return rows.map(mapAiSessionRow);
+}
+
+export function updateAiChatSessionTitle(
+  userId: string,
+  sessionId: string,
+  title: string,
+): void {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const cleanTitle = title.trim().slice(0, 72);
+  if (!cleanTitle) return;
+  db.runSync(
+    `UPDATE ai_chat_sessions SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+    [cleanTitle, new Date().toISOString(), sessionId, uid],
+  );
+}
+
+function recordPendingAiUploadDeletionsSync(
+  db: SQLite.SQLiteDatabase,
+  userId: string,
+  attachments: readonly Pick<ChatAttachment, "uri">[],
+): void {
+  const now = new Date().toISOString();
+  for (const att of attachments) {
+    if (!isManagedAiUploadUri(att.uri)) continue;
+    db.runSync(
+      `INSERT OR IGNORE INTO pending_ai_file_deletions (uri, user_id, created_at)
+       VALUES (?, ?, ?)`,
+      [att.uri, userId, now],
+    );
+  }
+}
+
+export async function cleanupPendingAiUploadFiles(
+  userId: string,
+): Promise<{ deletedCount: number; failedCount: number }> {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const rows = db.getAllSync<{ uri: string }>(
+    `SELECT uri FROM pending_ai_file_deletions WHERE user_id = ?`,
+    [uid],
+  );
+  if (rows.length === 0) {
+    return { deletedCount: 0, failedCount: 0 };
+  }
+
+  const { deletedUris, failedUris } = await deleteAiUploadFiles(rows);
+  if (deletedUris.length > 0) {
+    db.withTransactionSync(() => {
+      for (const uri of deletedUris) {
+        db.runSync(
+          `DELETE FROM pending_ai_file_deletions WHERE uri = ? AND user_id = ?`,
+          [uri, uid],
+        );
+      }
+    });
+  }
+
+  return {
+    deletedCount: deletedUris.length,
+    failedCount: failedUris.length,
+  };
+}
+
+export async function deleteAiChatSession(
+  userId: string,
+  sessionId: string,
+): Promise<{ deleted: boolean; pendingCleanupCount: number }> {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  let deleted = false;
+
+  db.withTransactionSync(() => {
+    const msgRows = db.getAllSync<{ attachments_json: string | null }>(
+      `SELECT attachments_json FROM ai_chat_messages WHERE session_id = ? AND user_id = ?`,
+      [sessionId, uid],
+    );
+    const attachmentsToDelete: ChatAttachment[] = [];
+    for (const r of msgRows) {
+      attachmentsToDelete.push(
+        ...parseJsonArray<ChatAttachment>(r.attachments_json),
+      );
+    }
+
+    if (attachmentsToDelete.length > 0) {
+      recordPendingAiUploadDeletionsSync(db, uid, attachmentsToDelete);
+    }
+
+    const res = db.runSync(
+      `DELETE FROM ai_chat_sessions WHERE id = ? AND user_id = ?`,
+      [sessionId, uid],
+    );
+    deleted = res.changes > 0;
+  });
+
+  const cleanup = await cleanupPendingAiUploadFiles(uid);
+  return { deleted, pendingCleanupCount: cleanup.failedCount };
+}
+
+export function getAiChatMessages(userId: string, sessionId: string) {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const rows = db.getAllSync<AiChatMessageRow>(
+    `SELECT * FROM ai_chat_messages
+     WHERE user_id = ? AND session_id = ?
+     ORDER BY created_at ASC`,
+    [uid, sessionId],
+  );
+  return rows.map(mapAiMessageRow);
+}
+
+export function insertAiChatMessage(
+  userId: string,
+  input: {
+    id?: string;
+    sessionId: string;
+    role: "user" | "assistant";
+    text: string;
+    attachments?: ChatAttachment[];
+    actionCard?: AiActionCard | null;
+    widgets?: AiChartWidget[];
+    createdAt?: string;
+  },
+) {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const id = input.id ?? createId("aimsg");
+  const createdAt = input.createdAt ?? new Date().toISOString();
+  const attachments = input.attachments ?? [];
+  const widgets = input.widgets ?? [];
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      `INSERT INTO ai_chat_messages (
+        id, session_id, user_id, role, text, attachments_json, action_card_json, widgets_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.sessionId,
+        uid,
+        input.role,
+        input.text,
+        attachments.length > 0 ? JSON.stringify(attachments) : null,
+        input.actionCard ? JSON.stringify(input.actionCard) : null,
+        widgets.length > 0 ? JSON.stringify(widgets) : null,
+        createdAt,
+      ],
+    );
+
+    db.runSync(
+      `UPDATE ai_chat_sessions SET updated_at = ? WHERE id = ? AND user_id = ?`,
+      [createdAt, input.sessionId, uid],
+    );
+  });
+
+  return {
+    id,
+    sessionId: input.sessionId,
+    userId: uid,
+    role: input.role,
+    text: input.text,
+    attachments,
+    actionCard: input.actionCard ?? null,
+    widgets,
+    createdAt,
+  };
+}
+
+export function updateAiChatMessage(
+  userId: string,
+  messageId: string,
+  patch: {
+    text?: string;
+    actionCard?: AiActionCard | null;
+    widgets?: AiChartWidget[];
+  },
+): void {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+  const existing = db.getFirstSync<AiChatMessageRow>(
+    `SELECT * FROM ai_chat_messages WHERE id = ? AND user_id = ?`,
+    [messageId, uid],
+  );
+  if (!existing) return;
+
+  const nextText = patch.text !== undefined ? patch.text : existing.text;
+  const nextActionCardJson =
+    patch.actionCard !== undefined
+      ? patch.actionCard
+        ? JSON.stringify(patch.actionCard)
+        : null
+      : existing.action_card_json;
+  const nextWidgetsJson =
+    patch.widgets !== undefined
+      ? patch.widgets.length > 0
+        ? JSON.stringify(patch.widgets)
+        : null
+      : existing.widgets_json;
+
+  db.runSync(
+    `UPDATE ai_chat_messages
+     SET text = ?, action_card_json = ?, widgets_json = ?
+     WHERE id = ? AND user_id = ?`,
+    [nextText, nextActionCardJson, nextWidgetsJson, messageId, uid],
+  );
+}
+
+export async function clearAiChatSessionMessages(
+  userId: string,
+  sessionId: string,
+): Promise<{ pendingCleanupCount: number }> {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+
+  db.withTransactionSync(() => {
+    const rows = db.getAllSync<{ attachments_json: string | null }>(
+      `SELECT attachments_json FROM ai_chat_messages WHERE session_id = ? AND user_id = ?`,
+      [sessionId, uid],
+    );
+    const attachmentsToDelete: ChatAttachment[] = [];
+    for (const r of rows) {
+      attachmentsToDelete.push(
+        ...parseJsonArray<ChatAttachment>(r.attachments_json),
+      );
+    }
+    if (attachmentsToDelete.length > 0) {
+      recordPendingAiUploadDeletionsSync(db, uid, attachmentsToDelete);
+    }
+    db.runSync(
+      `DELETE FROM ai_chat_messages WHERE session_id = ? AND user_id = ?`,
+      [sessionId, uid],
+    );
+    db.runSync(
+      `UPDATE ai_chat_sessions SET updated_at = ? WHERE id = ? AND user_id = ?`,
+      [new Date().toISOString(), sessionId, uid],
+    );
+  });
+
+  const cleanup = await cleanupPendingAiUploadFiles(uid);
+  return { pendingCleanupCount: cleanup.failedCount };
 }
 
 // ── Custom Categories Queries & Mutations ─────────────────────────────────────

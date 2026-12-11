@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   FileText,
   Paperclip,
+  Square,
   X,
 } from "lucide-react-native";
 import {
@@ -27,9 +28,12 @@ interface ChatComposerProps {
   text: string;
   onChangeText: (value: string) => void;
   pendingAttachments: ChatAttachment[];
-  onRemoveAttachment: (id: string) => void;
+  onRemoveAttachment: (attachment: ChatAttachment) => void;
   onOpenAttachSheet: () => void;
   onSend: () => void;
+  onStop?: () => void;
+  sending?: boolean;
+  disabled?: boolean;
   errorMessage: string | null;
   onDismissError: () => void;
 }
@@ -41,11 +45,17 @@ export function ChatComposer({
   onRemoveAttachment,
   onOpenAttachSheet,
   onSend,
+  onStop,
+  sending = false,
+  disabled = false,
   errorMessage,
   onDismissError,
 }: ChatComposerProps) {
   const isDark = useColorScheme() === "dark";
-  const canSend = text.trim().length > 0 || pendingAttachments.length > 0;
+  const canSend =
+    !sending &&
+    !disabled &&
+    (text.trim().length > 0 || pendingAttachments.length > 0);
 
   const triggerSend = () => {
     if (!canSend) return;
@@ -115,7 +125,11 @@ export function ChatComposer({
                   ) : (
                     <View className="w-[34px] h-[34px] rounded-[10px] bg-[#007AFF]/12 items-center justify-center">
                       {isCsv ? (
-                        <FileSpreadsheet size={16} color="#007AFF" strokeWidth={2} />
+                        <FileSpreadsheet
+                          size={16}
+                          color="#007AFF"
+                          strokeWidth={2}
+                        />
                       ) : (
                         <FileText size={16} color="#007AFF" strokeWidth={2} />
                       )}
@@ -135,9 +149,10 @@ export function ChatComposer({
                   </View>
 
                   <Pressable
+                    disabled={sending || disabled}
                     onPress={() => {
                       Haptics.selectionAsync().catch(() => {});
-                      onRemoveAttachment(att.id);
+                      onRemoveAttachment(att);
                     }}
                     hitSlop={6}
                     accessibilityRole="button"
@@ -156,8 +171,8 @@ export function ChatComposer({
         <TextInput
           value={text}
           onChangeText={onChangeText}
-          editable={true}
-          placeholder="Ask about spending, cards, or receipts..."
+          editable={!disabled && !sending}
+          placeholder="Ask Leo about spending, cards, bills, or statements..."
           placeholderTextColor="#8E8E93"
           multiline
           returnKeyType="send"
@@ -176,6 +191,7 @@ export function ChatComposer({
         {/* Bottom Toolbar Inside Composer */}
         <View className="flex-row items-center justify-between pt-1">
           <Pressable
+            disabled={disabled || sending}
             onPress={() => {
               Haptics.selectionAsync().catch(() => {});
               onOpenAttachSheet();
@@ -191,32 +207,56 @@ export function ChatComposer({
             />
           </Pressable>
 
-          <Pressable
-            disabled={!canSend}
-            onPress={triggerSend}
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            style={{
-              backgroundColor: canSend
-                ? "#007AFF"
-                : isDark
-                  ? "rgba(255,255,255,0.12)"
-                  : "rgba(0,0,0,0.08)",
-            }}
-            className="w-9 h-9 rounded-full items-center justify-center active:opacity-85"
-          >
-            <ArrowUp
-              size={18}
-              color={
-                canSend
-                  ? "#FFFFFF"
+          {sending && onStop ? (
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+                  () => {},
+                );
+                onStop();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Stop response"
+              style={{
+                backgroundColor: isDark ? "#FFFFFF" : "#111827",
+              }}
+              className="w-9 h-9 rounded-full items-center justify-center active:opacity-80"
+            >
+              <Square
+                size={13}
+                color={isDark ? "#111827" : "#FFFFFF"}
+                fill={isDark ? "#111827" : "#FFFFFF"}
+                strokeWidth={2}
+              />
+            </Pressable>
+          ) : (
+            <Pressable
+              disabled={!canSend}
+              onPress={triggerSend}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              style={{
+                backgroundColor: canSend
+                  ? "#007AFF"
                   : isDark
-                    ? "rgba(255,255,255,0.35)"
-                    : "rgba(0,0,0,0.30)"
-              }
-              strokeWidth={2.5}
-            />
-          </Pressable>
+                    ? "rgba(255,255,255,0.12)"
+                    : "rgba(0,0,0,0.08)",
+              }}
+              className="w-9 h-9 rounded-full items-center justify-center active:opacity-85"
+            >
+              <ArrowUp
+                size={18}
+                color={
+                  canSend
+                    ? "#FFFFFF"
+                    : isDark
+                      ? "rgba(255,255,255,0.35)"
+                      : "rgba(0,0,0,0.30)"
+                }
+                strokeWidth={2.5}
+              />
+            </Pressable>
+          )}
         </View>
       </View>
     </View>
