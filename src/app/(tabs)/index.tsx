@@ -52,6 +52,7 @@ import {
 } from "@/components/navigation/dynamic-screen-header";
 import { HomeScreenHeader } from "@/components/navigation/home-screen-header";
 import { useTabBlurTarget } from "@/components/navigation/tab-blur-target-context";
+import { CurrencyOnboardingModal } from "@/components/CurrencyOnboardingModal";
 import { CategoryBadge } from "@/components/transactions/CategoryBadge";
 import { TransactionDetailSheet } from "@/components/transactions/TransactionDetailSheet";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
@@ -97,6 +98,7 @@ export default function HomeScreen() {
     totalLiquidBalance,
     totalCreditDue,
     displayCurrency,
+    hasConfirmedCurrency,
     toggleBalancesHidden,
     retryHydration,
   } = useFinanceStore();
@@ -142,16 +144,21 @@ export default function HomeScreen() {
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
   const [detailTx, setDetailTx] = useState<TransactionRecord | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [currencyOnboardingOpen, setCurrencyOnboardingOpen] = useState(false);
 
   const openNewTransaction = useCallback(
     (mode: TransactionType, autoScan = false) => {
       Haptics.selectionAsync().catch(() => {});
+      if (!hasConfirmedCurrency) {
+        setCurrencyOnboardingOpen(true);
+        return;
+      }
       setEditingTx(null);
       setFormType(mode);
       setFormAutoScan(autoScan);
       setFormOpen(true);
     },
-    [],
+    [hasConfirmedCurrency],
   );
 
   const openEditTransaction = useCallback((tx: TransactionRecord) => {
@@ -1079,6 +1086,11 @@ export default function HomeScreen() {
       <TransferMoneySheet
         visible={transferOpen}
         onClose={() => setTransferOpen(false)}
+      />
+
+      <CurrencyOnboardingModal
+        visible={currencyOnboardingOpen}
+        onConfirmed={() => setCurrencyOnboardingOpen(false)}
       />
     </View>
   );

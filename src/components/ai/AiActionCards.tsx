@@ -1438,8 +1438,13 @@ function UpdateTransactionDiffCardView({
   onToast,
 }: Omit<AiActionCardProps, "card"> & { card: UpdateTransactionActionCard }) {
   const isDark = useColorScheme() === "dark";
-  const { assets, customCategories, transactions, updateTransaction } =
-    useFinanceStore();
+  const {
+    assets,
+    customCategories,
+    transactions,
+    displayCurrency,
+    updateTransaction,
+  } = useFinanceStore();
   const [applying, setApplying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -1453,7 +1458,8 @@ function UpdateTransactionDiffCardView({
 
   const beforeAsset = assets.find((a) => a.id === card.before.assetId);
   const afterAsset = assets.find((a) => a.id === card.after.assetId);
-  const currency = afterAsset?.currency ?? beforeAsset?.currency ?? "INR";
+  const currency =
+    afterAsset?.currency ?? beforeAsset?.currency ?? displayCurrency ?? "INR";
 
   const beforeCat = getCategoryById(
     card.before.categoryId,

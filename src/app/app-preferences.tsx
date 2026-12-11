@@ -1,5 +1,6 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Linking,
   Platform,
   Pressable,
@@ -19,10 +20,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowLeft,
   Calendar,
+  ChevronRight,
   Clock,
   CreditCard,
   Download,
   ExternalLink,
+  Globe,
   Layers,
   ListFilter,
   MoreVertical,
@@ -37,8 +40,11 @@ import {
   LiquidGlassCircleButton,
   LiquidGlassSurface,
 } from "@/components/navigation/liquid-glass-circle-button";
+import { CurrencyPickerSheet } from "@/components/profile/currency-picker-sheet";
 import { BlurRangeSlider } from "@/components/ui/blur-range-slider";
 import { PillSwitch } from "@/components/ui/pill-switch";
+import { getCurrencyMeta } from "@/lib/currency";
+import { useFinanceStore } from "@/lib/finance-store";
 import {
   DEFAULT_GLASS_BLUR_INTENSITY,
   DEFAULT_NAVBAR_BLUR_INTENSITY,
@@ -203,6 +209,88 @@ export default function AppPreferencesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { prefs, update } = usePreferences();
+  const {
+    assets,
+    transactions,
+    currency,
+    currencySymbol,
+    resetDataAndChangeCurrency,
+  } = useFinanceStore();
+
+  const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
+  const [currencyToast, setCurrencyToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showCurrencyToast = useCallback((message: string) => {
+    setCurrencyToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setCurrencyToast(null);
+    }, 2800);
+  }, []);
+
+  const handleSelectPrimaryCurrency = useCallback(
+    async (nextCode: string) => {
+      setCurrencyPickerOpen(false);
+      const normalized = nextCode.trim().toUpperCase();
+      if (!normalized || normalized === currency) return;
+
+      const nextMeta = getCurrencyMeta(normalized);
+      const applySwitch = async () => {
+        try {
+          await resetDataAndChangeCurrency(normalized);
+          await Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success,
+          ).catch(() => {});
+          showCurrencyToast(
+            `Primary currency switched to ${nextMeta.code} (${nextMeta.symbol})`,
+          );
+        } catch (err) {
+          Alert.alert(
+            "Unable to Change Currency",
+            err instanceof Error && err.message.trim()
+              ? err.message
+              : "Something went wrong while updating your currency.",
+          );
+        }
+      };
+
+      if (assets.length === 0 && transactions.length === 0) {
+        await applySwitch();
+        return;
+      }
+
+      Alert.alert(
+        `Change Currency to ${nextMeta.code} (${nextMeta.symbol})?`,
+        `WealthFlow tracks exact amounts without currency conversion. Switching to ${nextMeta.code} will permanently delete all existing Wallet cards, transactions, transfers, and saved receipts for this account so your totals stay accurate.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Clear Data & Switch",
+            style: "destructive",
+            onPress: () => {
+              void applySwitch();
+            },
+          },
+        ],
+      );
+    },
+    [
+      assets.length,
+      currency,
+      resetDataAndChangeCurrency,
+      showCurrencyToast,
+      transactions.length,
+    ],
+  );
+
+  const activeCurrencyMeta = getCurrencyMeta(currency);
 
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
   const pageBlurTargetRef = useRef<View | null>(null);
@@ -290,6 +378,54 @@ export default function AppPreferencesScreen() {
           }}
           showsVerticalScrollIndicator={false}
         >
+          {/* ── Primary Currency Section ────────────────────────────────── */}
+          <View className="mb-5">
+            <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6E6E73] dark:text-[#8E8E93] mb-2 pl-1">
+              Currency
+            </Text>
+
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setCurrencyPickerOpen(true);
+              }}
+              className="rounded-[22px] border p-4 bg-white dark:bg-[#1C1C1E] border-black/[0.04] dark:border-white/[0.08] flex-row items-center justify-between active:opacity-80"
+            >
+              <View className="flex-row items-center gap-3 flex-1 pr-2">
+                <View className="w-9 h-9 rounded-[11px] bg-[#007AFF]/12 items-center justify-center">
+                  <Globe size={18} color="#007AFF" />
+                </View>
+                <View className="flex-1">
+                  <Text
+                    style={{ color: textPrimary }}
+                    className="text-[15px] font-jakarta-bold"
+                  >
+                    Primary Currency
+                  </Text>
+                  <Text
+                    style={{ color: textMuted }}
+                    className="text-[12px] font-jakarta-regular mt-0.5"
+                    numberOfLines={1}
+                  >
+                    {activeCurrencyMeta.name}
+                  </Text>
+                </View>
+              </View>
+
+              <View className="flex-row items-center gap-1.5">
+                <Text className="text-[14px] font-jakarta-semibold text-[#007AFF]">
+                  {currency} ({currencySymbol})
+                </Text>
+                <ChevronRight size={16} color="#8E8E93" />
+              </View>
+            </Pressable>
+
+            <Text className="text-[12px] font-jakarta-regular text-[#6E6E73] dark:text-[#8E8E93] mt-2 px-1 leading-[17px]">
+              Changing currency clears existing wallets and transactions to
+              prevent mixed-currency totals.
+            </Text>
+          </View>
+
           {/* ── Wallet View Layout Selector ─────────────────────────────── */}
           <View className="mb-5">
             <Text className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] text-[#6E6E73] dark:text-[#8E8E93] mb-2 pl-1">
@@ -862,6 +998,36 @@ export default function AppPreferencesScreen() {
 
         <View className="w-10 h-10" />
       </View>
+
+      <CurrencyPickerSheet
+        visible={currencyPickerOpen}
+        selectedCode={currency}
+        isAutoDetected={false}
+        onClose={() => setCurrencyPickerOpen(false)}
+        onSelect={(code) => {
+          void handleSelectPrimaryCurrency(code);
+        }}
+      />
+
+      {currencyToast && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 20,
+            right: 20,
+            bottom: Math.max(insets.bottom, 20) + 12,
+            zIndex: 1200,
+          }}
+          className="items-center"
+        >
+          <View className="px-4 py-2.5 rounded-full bg-[#1C1C1E] dark:bg-white shadow-lg">
+            <Text className="text-[13px] font-jakarta-semibold text-white dark:text-black text-center">
+              {currencyToast}
+            </Text>
+          </View>
+        </View>
+      )}
     </GestureHandlerRootView>
   );
 }
