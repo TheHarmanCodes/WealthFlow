@@ -1,0 +1,882 @@
+import * as Haptics from "expo-haptics";
+import { Maximize2, X } from "lucide-react-native";
+import React, { useMemo, useState } from "react";
+import {
+  Modal,
+  Pressable,
+  Text,
+  View,
+  useColorScheme,
+  useWindowDimensions,
+} from "react-native";
+import {
+  BarChart,
+  LineChart,
+  type barDataItem,
+  type lineDataItem,
+} from "react-native-gifted-charts";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { StatsTrendPoint } from "@/db/database";
+import { formatCurrency, getCurrencySymbol } from "@/lib/currency";
+
+type ChartMode = "expense" | "in_out" | "trend";
+
+export interface StatsTrendChartProps {
+  points: StatsTrendPoint[];
+  granularity: "daily" | "monthly";
+  periodLabel?: string;
+  currency: string;
+  balancesHidden?: boolean;
+  defaultMode?: ChartMode;
+}
+
+interface CalloutInfo {
+  label: string;
+  valueText: string;
+  color: string;
+}
+
+function formatCompactYAxis(value: number, symbol: string): string {
+  const abs = Math.abs(value);
+  if (abs === 0) return `${symbol}0`;
+  if (abs >= 1_000_000) {
+    const m = abs / 1_000_000;
+    return `${symbol}${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
+  }
+  if (abs >= 1_000) {
+    const k = abs / 1_000;
+    return `${symbol}${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
+  }
+  return `${symbol}${Math.round(abs)}`;
+}
+
+function computeChartMetrics(
+  availableWidth: number,
+  bucketCount: number,
+  mode: ChartMode,
+  isFullscreen: boolean,
+) {
+  const n = Math.max(1, bucketCount);
+  const initialSpacing = 14;
+  const endSpacing = 16;
+  // Reserve ~42px for Y-axis + initial/end padding so rightmost labels never clip
+  const usableWidth = Math.max(140, availableWidth - 46 - initialSpacing - endSpacing);
+
+  if (mode === "in_out") {
+    const minSlot = isFullscreen ? 34 : 26;
+    const slot = Math.max(minSlot, Math.floor(usableWidth / n));
+    const innerGap = slot >= 34 ? 4 : 2;
+    const groupGap = Math.max(isFullscreen ? 12 : 8, Math.floor(slot * 0.34));
+    const barWidth = Math.min(
+      isFullscreen ? 20 : 14,
+      Math.max(5, Math.floor((slot - innerGap - groupGap) / 2)),
+    );
+    return {
+      initialSpacing,
+      endSpacing,
+      barWidth,
+      innerGap,
+      spacing: Math.max(isFullscreen ? 12 : 8, slot - barWidth * 2 - innerGap),
+      lineSpacing: Math.max(24, Math.floor(usableWidth / Math.max(1, n - 1))),
+    };
+  }
+
+  const minSlot = isFullscreen ? 24 : 16;
+  const slot = Math.max(minSlot, Math.floor(usableWidth / n));
+  const barWidth = Math.min(
+    isFullscreen ? 34 : 26,
+    Math.max(7, Math.floor(slot * 0.54)),
+  );
+  const spacing = Math.max(6, slot - barWidth);
+  const lineSpacing = Math.max(
+    isFullscreen ? 26 : 18,
+    Math.floor(usableWidth / Math.max(1, n - 1)),
+  );
+
+  return {
+    initialSpacing,
+    endSpacing,
+    barWidth,
+    innerGap: 4,
+    spacing,
+    lineSpacing,
+  };
+}
+
+function buildChartDatasets({
+  points,
+  mode,
+  labelInterval,
+  axisColor,
+  currency,
+  balancesHidden,
+  barWidth,
+  spacing,
+  innerGap,
+  onSelectCallout,
+}: {
+  points: StatsTrendPoint[];
+  mode: ChartMode;
+  labelInterval: number;
+  axisColor: string;
+  currency: string;
+  balancesHidden: boolean;
+  barWidth: number;
+  spacing: number;
+  innerGap: number;
+  onSelectCallout: (info: CalloutInfo) => void;
+}): { barData: barDataItem[]; lineData: lineDataItem[] } {
+  if (mode === "trend") {
+    const lineData: lineDataItem[] = points.map((pt, idx) => {
+      const showLabel = idx % labelInterval === 0 || idx === points.length - 1;
+      return {
+        value: pt.expense,
+        label: showLabel ? pt.label : "",
+        labelTextStyle: { color: axisColor, fontSize: 10 },
+        dataPointColor: "#007AFF",
+        onPress: () => {
+          Haptics.selectionAsync().catch(() => {});
+          onSelectCallout({
+            label: `${pt.fullLabel} · Expense`,
+            valueText: balancesHidden
+              ? "••••"
+              : formatCurrency(pt.expense, currency),
+            color: "#007AFF",
+          });
+        },
+      };
+    });
+    return { barData: [], lineData };
+  }
+
+  if (mode === "in_out") {
+    const grouped: barDataItem[] = [];
+    points.forEach((pt, idx) => {
+      const showLabel = idx % labelInterval === 0 || idx === points.length - 1;
+      grouped.push({
+        value: pt.income,
+        label: showLabel ? pt.label : "",
+        spacing: innerGap,
+        labelWidth: Math.max(30, barWidth * 2 + innerGap + 8),
+        labelTextStyle: { color: axisColor, fontSize: 10 },
+        frontColor: "#34C759",
+        barBorderTopLeftRadius: 6,
+        barBorderTopRightRadius: 6,
+        onPress: () => {
+          Haptics.selectionAsync().catch(() => {});
+          onSelectCallout({
+            label: `${pt.fullLabel} · Income`,
+            valueText: balancesHidden
+              ? "••••"
+              : formatCurrency(pt.income, currency),
+            color: "#34C759",
+          });
+        },
+      });
+      grouped.push({
+        value: pt.expense,
+        frontColor: "#007AFF",
+        spacing,
+        barBorderTopLeftRadius: 6,
+        barBorderTopRightRadius: 6,
+        onPress: () => {
+          Haptics.selectionAsync().catch(() => {});
+          onSelectCallout({
+            label: `${pt.fullLabel} · Expense`,
+            valueText: balancesHidden
+              ? "••••"
+              : formatCurrency(pt.expense, currency),
+            color: "#007AFF",
+          });
+        },
+      });
+    });
+    return { barData: grouped, lineData: [] };
+  }
+
+  const singleBars: barDataItem[] = points.map((pt, idx) => {
+    const showLabel = idx % labelInterval === 0 || idx === points.length - 1;
+    return {
+      value: pt.expense,
+      label: showLabel ? pt.label : "",
+      labelWidth: Math.max(34, barWidth + spacing),
+      labelTextStyle: { color: axisColor, fontSize: 10 },
+      frontColor: "#007AFF",
+      barBorderTopLeftRadius: 6,
+      barBorderTopRightRadius: 6,
+      onPress: () => {
+        Haptics.selectionAsync().catch(() => {});
+        onSelectCallout({
+          label: `${pt.fullLabel} · Expense`,
+          valueText: balancesHidden
+            ? "••••"
+            : formatCurrency(pt.expense, currency),
+          color: "#007AFF",
+        });
+      },
+    };
+  });
+
+  return { barData: singleBars, lineData: [] };
+}
+
+export function StatsTrendChart({
+  points,
+  granularity,
+  periodLabel,
+  currency,
+  balancesHidden = false,
+  defaultMode = "expense",
+}: StatsTrendChartProps) {
+  const isDark = useColorScheme() === "dark";
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+
+  const [mode, setMode] = useState<ChartMode>(defaultMode);
+  const [selectedCallout, setSelectedCallout] = useState<CalloutInfo | null>(
+    null,
+  );
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+
+  const symbol = getCurrencySymbol(currency);
+  const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
+  const borderColor = isDark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)";
+  const textPrimary = isDark ? "#FFFFFF" : "#000000";
+  const textSecondary = isDark ? "#8E8E93" : "#6E6E73";
+  const ruleColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
+  const axisColor = isDark ? "#98989D" : "#6E6E73";
+  const segBg = isDark ? "rgba(255,255,255,0.08)" : "#F2F2F7";
+  const segActiveBg = isDark ? "#2C2C2E" : "#FFFFFF";
+
+  // Card inner plot width: screenWidth - 40 (outer margin) - 36 (card padding) - 24 (safety)
+  const portraitChartWidth = Math.max(220, windowWidth - 102);
+
+  const hasActivity = useMemo(
+    () => points.some((p) => p.expense > 0 || p.income > 0),
+    [points],
+  );
+
+  const portraitLabelInterval = useMemo(() => {
+    if (points.length <= 8) return 1;
+    if (points.length <= 15) return 2;
+    if (points.length <= 25) return 4;
+    return 6;
+  }, [points.length]);
+
+  const portraitMetrics = useMemo(
+    () => computeChartMetrics(portraitChartWidth, points.length, mode, false),
+    [mode, points.length, portraitChartWidth],
+  );
+
+  const portraitDatasets = useMemo(
+    () =>
+      buildChartDatasets({
+        points,
+        mode,
+        labelInterval: portraitLabelInterval,
+        axisColor,
+        currency,
+        balancesHidden,
+        barWidth: portraitMetrics.barWidth,
+        spacing: portraitMetrics.spacing,
+        innerGap: portraitMetrics.innerGap,
+        onSelectCallout: setSelectedCallout,
+      }),
+    [
+      axisColor,
+      balancesHidden,
+      currency,
+      mode,
+      points,
+      portraitLabelInterval,
+      portraitMetrics,
+    ],
+  );
+
+  // Fullscreen rotated dimensions: swap screen height & width
+  const rotatedWidth = windowHeight;
+  const rotatedHeight = windowWidth;
+  const fsPadLeft = Math.max(insets.top, 20);
+  const fsPadRight = Math.max(insets.bottom, 20);
+  const fsPadTop = Math.max(insets.right, 16);
+  const fsPadBottom = Math.max(insets.left, 16);
+  const fsChartWidth = Math.max(
+    320,
+    rotatedWidth - fsPadLeft - fsPadRight - 64,
+  );
+  const fsChartHeight = Math.max(
+    140,
+    rotatedHeight - fsPadTop - fsPadBottom - 118,
+  );
+
+  const fsLabelInterval = useMemo(() => {
+    if (points.length <= 16) return 1;
+    if (points.length <= 32) return 2;
+    return 4;
+  }, [points.length]);
+
+  const fsMetrics = useMemo(
+    () => computeChartMetrics(fsChartWidth, points.length, mode, true),
+    [fsChartWidth, mode, points.length],
+  );
+
+  const fsDatasets = useMemo(
+    () =>
+      buildChartDatasets({
+        points,
+        mode,
+        labelInterval: fsLabelInterval,
+        axisColor,
+        currency,
+        balancesHidden,
+        barWidth: fsMetrics.barWidth,
+        spacing: fsMetrics.spacing,
+        innerGap: fsMetrics.innerGap,
+        onSelectCallout: setSelectedCallout,
+      }),
+    [
+      axisColor,
+      balancesHidden,
+      currency,
+      fsLabelInterval,
+      fsMetrics,
+      mode,
+      points,
+    ],
+  );
+
+  const handleSwitchMode = (nextMode: ChartMode) => {
+    Haptics.selectionAsync().catch(() => {});
+    setSelectedCallout(null);
+    setMode(nextMode);
+  };
+
+  return (
+    <>
+      <View
+        style={{
+          backgroundColor: cardBg,
+          borderColor,
+          borderWidth: 1,
+          borderCurve: "continuous",
+        }}
+        className="rounded-[24px] p-[18px] mb-4"
+      >
+        {/* Top Row: Title + Circular Expand Button */}
+        <View className="flex-row items-center justify-between gap-2 mb-3">
+          <View className="flex-1">
+            <Text
+              style={{ color: textPrimary }}
+              className="text-[16px] font-jakarta-bold tracking-[-0.2px]"
+            >
+              Cashflow Trend
+            </Text>
+            <Text
+              style={{ color: textSecondary }}
+              className="text-[12px] font-jakarta mt-0.5"
+            >
+              {granularity === "daily" ? "Daily breakdown" : "Monthly breakdown"}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+                () => {},
+              );
+              setFullscreenOpen(true);
+            }}
+            style={{
+              backgroundColor: isDark
+                ? "rgba(255,255,255,0.08)"
+                : "#F2F2F7",
+              borderColor: isDark
+                ? "rgba(255,255,255,0.12)"
+                : "rgba(0,0,0,0.06)",
+              borderWidth: 1,
+            }}
+            className="w-9 h-9 rounded-full items-center justify-center active:opacity-75"
+            accessibilityRole="button"
+            accessibilityLabel="Expand chart fullscreen"
+          >
+            <Maximize2 size={15} color={textPrimary} strokeWidth={2.2} />
+          </Pressable>
+        </View>
+
+        {/* Segmented Control */}
+        <View
+          style={{ backgroundColor: segBg, borderCurve: "continuous" }}
+          className="flex-row items-center p-[3px] rounded-xl mb-3"
+        >
+          {(
+            [
+              { key: "expense", label: "Expense" },
+              { key: "in_out", label: "In vs Out" },
+              { key: "trend", label: "Trend" },
+            ] as const
+          ).map((tab) => {
+            const active = mode === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => handleSwitchMode(tab.key)}
+                style={
+                  active
+                    ? { backgroundColor: segActiveBg, borderCurve: "continuous" }
+                    : undefined
+                }
+                className="flex-1 py-1.5 rounded-[9px] items-center"
+                accessibilityRole="button"
+              >
+                <Text
+                  style={{ color: active ? textPrimary : textSecondary }}
+                  className="text-[12px] font-jakarta-semibold"
+                >
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Legend & Floating Selected Value Callout Pill */}
+        <View className="flex-row items-center justify-between mb-3 min-h-[28px] gap-2">
+          <View className="flex-row items-center gap-3">
+            {mode === "in_out" && (
+              <View className="flex-row items-center gap-1.5">
+                <View className="w-2.5 h-2.5 rounded-full bg-[#34C759]" />
+                <Text
+                  style={{ color: textSecondary }}
+                  className="text-[11px] font-jakarta-semibold"
+                >
+                  Income
+                </Text>
+              </View>
+            )}
+            <View className="flex-row items-center gap-1.5">
+              <View className="w-2.5 h-2.5 rounded-full bg-[#007AFF]" />
+              <Text
+                style={{ color: textSecondary }}
+                className="text-[11px] font-jakarta-semibold"
+              >
+                Expense
+              </Text>
+            </View>
+          </View>
+
+          {selectedCallout ? (
+            <View
+              style={{
+                backgroundColor: isDark
+                  ? "rgba(0,122,255,0.18)"
+                  : "rgba(0,122,255,0.10)",
+                borderColor: "rgba(0,122,255,0.28)",
+                borderWidth: 1,
+                borderCurve: "continuous",
+              }}
+              className="flex-row items-center gap-2 px-2.5 py-1 rounded-full"
+            >
+              <View
+                style={{ backgroundColor: selectedCallout.color }}
+                className="w-2 h-2 rounded-full"
+              />
+              <Text
+                numberOfLines={1}
+                style={{ color: textSecondary }}
+                className="text-[11px] font-jakarta-medium max-w-[125px]"
+              >
+                {selectedCallout.label}
+              </Text>
+              <Text
+                style={{
+                  color: textPrimary,
+                  fontVariant: ["tabular-nums"],
+                }}
+                className="text-[11px] font-jakarta-bold"
+              >
+                {selectedCallout.valueText}
+              </Text>
+            </View>
+          ) : (
+            <Text
+              style={{ color: textSecondary }}
+              className="text-[11px] font-jakarta"
+            >
+              Tap {mode === "trend" ? "or scrub chart" : "bars to inspect"}
+            </Text>
+          )}
+        </View>
+
+        {/* Portrait Chart Canvas */}
+        {!hasActivity ? (
+          <View className="h-[156px] items-center justify-center rounded-2xl bg-black/[0.02] dark:bg-white/[0.03]">
+            <Text
+              style={{ color: textSecondary }}
+              className="text-[13px] font-jakarta-medium"
+            >
+              No cashflow activity recorded for this filter.
+            </Text>
+          </View>
+        ) : mode === "trend" ? (
+          <View className="overflow-hidden pt-2">
+            <LineChart
+              data={portraitDatasets.lineData}
+              width={portraitChartWidth}
+              height={165}
+              spacing={portraitMetrics.lineSpacing}
+              initialSpacing={portraitMetrics.initialSpacing}
+              endSpacing={portraitMetrics.endSpacing}
+              color="#007AFF"
+              thickness={2.6}
+              areaChart
+              curved
+              startFillColor="rgba(0, 122, 255, 0.28)"
+              endFillColor="rgba(0, 122, 255, 0.01)"
+              dataPointsRadius={points.length > 20 ? 2.5 : 4}
+              dataPointsColor="#007AFF"
+              noOfSections={4}
+              yAxisThickness={0}
+              xAxisThickness={1}
+              xAxisColor={ruleColor}
+              rulesColor={ruleColor}
+              yAxisTextStyle={{ color: axisColor, fontSize: 10 }}
+              formatYLabel={(lbl) =>
+                balancesHidden
+                  ? "••"
+                  : formatCompactYAxis(Number(lbl) || 0, symbol)
+              }
+              isAnimated
+              animationDuration={320}
+              pointerConfig={{
+                pointerStripHeight: 145,
+                pointerStripColor: ruleColor,
+                pointerStripWidth: 1.5,
+                pointerColor: "#007AFF",
+                radius: 5,
+                pointerLabelWidth: 120,
+                pointerLabelHeight: 46,
+                autoAdjustPointerLabelPosition: true,
+                pointerLabelComponent: (items: lineDataItem[]) => {
+                  const pt = items[0];
+                  if (!pt) return null;
+                  return (
+                    <View
+                      style={{
+                        backgroundColor: isDark ? "#2C2C2E" : "#1C1C1E",
+                        borderCurve: "continuous",
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl items-center"
+                    >
+                      <Text
+                        style={{ fontVariant: ["tabular-nums"] }}
+                        className="text-[11px] font-jakarta-bold text-white"
+                      >
+                        {balancesHidden
+                          ? "••••"
+                          : formatCurrency(Number(pt.value ?? 0), currency)}
+                      </Text>
+                    </View>
+                  );
+                },
+              }}
+            />
+          </View>
+        ) : (
+          <View className="overflow-hidden pt-2">
+            <BarChart
+              key={`portrait_${mode}_${points.length}_${portraitChartWidth}`}
+              data={portraitDatasets.barData}
+              width={portraitChartWidth}
+              height={165}
+              barWidth={portraitMetrics.barWidth}
+              spacing={portraitMetrics.spacing}
+              initialSpacing={portraitMetrics.initialSpacing}
+              endSpacing={portraitMetrics.endSpacing}
+              noOfSections={4}
+              yAxisThickness={0}
+              xAxisThickness={1}
+              xAxisColor={ruleColor}
+              rulesColor={ruleColor}
+              rulesType="solid"
+              yAxisTextStyle={{ color: axisColor, fontSize: 10 }}
+              formatYLabel={(lbl) =>
+                balancesHidden
+                  ? "••"
+                  : formatCompactYAxis(Number(lbl) || 0, symbol)
+              }
+              isAnimated
+              animationDuration={320}
+            />
+          </View>
+        )}
+      </View>
+
+      {/* ── Dedicated Rotated 90° Fullscreen Chart Modal ─────────────────── */}
+      <Modal
+        visible={fullscreenOpen}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setFullscreenOpen(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: isDark ? "#000000" : "#F2F2F7",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <View
+            style={{
+              width: rotatedWidth,
+              height: rotatedHeight,
+              transform: [{ rotate: "90deg" }],
+              paddingLeft: fsPadLeft,
+              paddingRight: fsPadRight,
+              paddingTop: fsPadTop,
+              paddingBottom: fsPadBottom,
+              backgroundColor: isDark ? "#000000" : "#F2F2F7",
+            }}
+            className="justify-between"
+          >
+            {/* Top Rotated Toolbar */}
+            <View className="flex-row items-center justify-between gap-3">
+              {/* Left: Title + Date Range Badge */}
+              <View className="flex-row items-center gap-2.5">
+                <Text
+                  style={{ color: textPrimary }}
+                  className="text-[18px] font-jakarta-bold tracking-[-0.3px]"
+                >
+                  Cashflow Trend
+                </Text>
+                {periodLabel && (
+                  <View
+                    style={{
+                      backgroundColor: cardBg,
+                      borderColor,
+                      borderWidth: 1,
+                    }}
+                    className="px-2.5 py-1 rounded-full"
+                  >
+                    <Text
+                      style={{ color: textSecondary }}
+                      className="text-[11px] font-jakarta-semibold"
+                    >
+                      {periodLabel}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Center: Segmented Switcher */}
+              <View
+                style={{ backgroundColor: segBg, borderCurve: "continuous" }}
+                className="flex-row items-center p-[3px] rounded-xl"
+              >
+                {(
+                  [
+                    { key: "expense", label: "Expense" },
+                    { key: "in_out", label: "In vs Out" },
+                    { key: "trend", label: "Trend" },
+                  ] as const
+                ).map((tab) => {
+                  const active = mode === tab.key;
+                  return (
+                    <Pressable
+                      key={tab.key}
+                      onPress={() => handleSwitchMode(tab.key)}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: segActiveBg,
+                              borderCurve: "continuous",
+                            }
+                          : undefined
+                      }
+                      className="px-3 py-1.5 rounded-[9px]"
+                    >
+                      <Text
+                        style={{ color: active ? textPrimary : textSecondary }}
+                        className="text-[12px] font-jakarta-semibold"
+                      >
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {/* Right: Live Callout Pill + Close Button */}
+              <View className="flex-row items-center gap-2.5">
+                {selectedCallout && (
+                  <View
+                    style={{
+                      backgroundColor: isDark
+                        ? "rgba(0,122,255,0.20)"
+                        : "rgba(0,122,255,0.12)",
+                      borderColor: "rgba(0,122,255,0.32)",
+                      borderWidth: 1,
+                    }}
+                    className="flex-row items-center gap-2 px-3 py-1.5 rounded-full"
+                  >
+                    <View
+                      style={{ backgroundColor: selectedCallout.color }}
+                      className="w-2 h-2 rounded-full"
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={{ color: textSecondary }}
+                      className="text-[11px] font-jakarta-medium max-w-[140px]"
+                    >
+                      {selectedCallout.label}
+                    </Text>
+                    <Text
+                      style={{
+                        color: textPrimary,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                      className="text-[12px] font-jakarta-bold"
+                    >
+                      {selectedCallout.valueText}
+                    </Text>
+                  </View>
+                )}
+
+                <Pressable
+                  onPress={() => {
+                    Haptics.impactAsync(
+                      Haptics.ImpactFeedbackStyle.Light,
+                    ).catch(() => {});
+                    setFullscreenOpen(false);
+                  }}
+                  style={{
+                    backgroundColor: cardBg,
+                    borderColor,
+                    borderWidth: 1,
+                  }}
+                  className="w-10 h-10 rounded-full items-center justify-center active:opacity-75"
+                  accessibilityRole="button"
+                  accessibilityLabel="Close fullscreen chart"
+                >
+                  <X size={18} color={textPrimary} strokeWidth={2.3} />
+                </Pressable>
+              </View>
+            </View>
+
+            {/* High-Precision Landscape Chart Container */}
+            <View
+              style={{
+                backgroundColor: cardBg,
+                borderColor,
+                borderWidth: 1,
+                borderCurve: "continuous",
+              }}
+              className="flex-1 mt-3 rounded-[24px] p-4 justify-center"
+            >
+              {!hasActivity ? (
+                <View className="flex-1 items-center justify-center">
+                  <Text
+                    style={{ color: textSecondary }}
+                    className="text-[14px] font-jakarta-medium"
+                  >
+                    No cashflow activity recorded for this filter.
+                  </Text>
+                </View>
+              ) : mode === "trend" ? (
+                <View className="overflow-hidden">
+                  <LineChart
+                    data={fsDatasets.lineData}
+                    width={fsChartWidth}
+                    height={fsChartHeight}
+                    spacing={fsMetrics.lineSpacing}
+                    initialSpacing={fsMetrics.initialSpacing}
+                    endSpacing={fsMetrics.endSpacing}
+                    color="#007AFF"
+                    thickness={3}
+                    areaChart
+                    curved
+                    startFillColor="rgba(0, 122, 255, 0.28)"
+                    endFillColor="rgba(0, 122, 255, 0.01)"
+                    dataPointsRadius={4.5}
+                    dataPointsColor="#007AFF"
+                    noOfSections={5}
+                    yAxisThickness={0}
+                    xAxisThickness={1}
+                    xAxisColor={ruleColor}
+                    rulesColor={ruleColor}
+                    yAxisTextStyle={{ color: axisColor, fontSize: 11 }}
+                    formatYLabel={(lbl) =>
+                      balancesHidden
+                        ? "••"
+                        : formatCompactYAxis(Number(lbl) || 0, symbol)
+                    }
+                    pointerConfig={{
+                      pointerStripHeight: fsChartHeight - 10,
+                      pointerStripColor: ruleColor,
+                      pointerStripWidth: 1.5,
+                      pointerColor: "#007AFF",
+                      radius: 5.5,
+                      pointerLabelWidth: 120,
+                      pointerLabelHeight: 44,
+                      autoAdjustPointerLabelPosition: true,
+                      pointerLabelComponent: (items: lineDataItem[]) => {
+                        const pt = items[0];
+                        if (!pt) return null;
+                        return (
+                          <View
+                            style={{
+                              backgroundColor: isDark ? "#2C2C2E" : "#1C1C1E",
+                              borderCurve: "continuous",
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl items-center"
+                          >
+                            <Text
+                              style={{ fontVariant: ["tabular-nums"] }}
+                              className="text-[12px] font-jakarta-bold text-white"
+                            >
+                              {balancesHidden
+                                ? "••••"
+                                : formatCurrency(
+                                    Number(pt.value ?? 0),
+                                    currency,
+                                  )}
+                            </Text>
+                          </View>
+                        );
+                      },
+                    }}
+                  />
+                </View>
+              ) : (
+                <View className="overflow-hidden">
+                  <BarChart
+                    key={`fs_${mode}_${points.length}_${fsChartWidth}`}
+                    data={fsDatasets.barData}
+                    width={fsChartWidth}
+                    height={fsChartHeight}
+                    barWidth={fsMetrics.barWidth}
+                    spacing={fsMetrics.spacing}
+                    initialSpacing={fsMetrics.initialSpacing}
+                    endSpacing={fsMetrics.endSpacing}
+                    noOfSections={5}
+                    yAxisThickness={0}
+                    xAxisThickness={1}
+                    xAxisColor={ruleColor}
+                    rulesColor={ruleColor}
+                    rulesType="solid"
+                    yAxisTextStyle={{ color: axisColor, fontSize: 11 }}
+                    formatYLabel={(lbl) =>
+                      balancesHidden
+                        ? "••"
+                        : formatCompactYAxis(Number(lbl) || 0, symbol)
+                    }
+                  />
+                </View>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}

@@ -1,7 +1,9 @@
+import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -12,13 +14,15 @@ import {
   useColorScheme,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, Line, RadialGradient, Rect, Stop } from "react-native-svg";
 import {
-  ChevronDown,
-  ChevronUp,
+  Check,
+  Copy,
   FileSpreadsheet,
   FileText,
   Pencil,
   Receipt,
+  Sparkles,
   Tag,
   Trash2,
   X,
@@ -30,13 +34,14 @@ import {
   getCategoryById,
   getPaymentMethodLabel,
 } from "@/lib/categories";
+import { formatCurrency } from "@/lib/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import { usePreferences } from "@/lib/preferences";
 import {
   formatAttachmentSize,
   type TransactionAttachment,
 } from "@/lib/transaction-schema";
-import { WALLET_THEMES, formatMoney } from "@/lib/wallet-constants";
+import { WALLET_THEMES } from "@/lib/wallet-constants";
 import { AttachmentPreviewModal } from "./AttachmentPreviewModal";
 import { CategoryBadge } from "./CategoryBadge";
 
@@ -57,7 +62,8 @@ export function TransactionDetailSheet({
     <Modal
       visible={visible && Boolean(transaction)}
       animationType="slide"
-      presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+      presentationStyle="fullScreen"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
       {visible && transaction ? (
@@ -69,6 +75,24 @@ export function TransactionDetailSheet({
         />
       ) : null}
     </Modal>
+  );
+}
+
+function DashedReceiptDivider({ color }: { color: string }) {
+  return (
+    <View className="px-4 my-2">
+      <Svg width="100%" height={2}>
+        <Line
+          x1="0"
+          y1="1"
+          x2="100%"
+          y2="1"
+          stroke={color}
+          strokeWidth="1.2"
+          strokeDasharray="4, 4"
+        />
+      </Svg>
+    </View>
   );
 }
 
@@ -92,11 +116,18 @@ function TransactionDetailBody({
     deleteTransaction,
   } = useFinanceStore();
 
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [receiptExpanded, setReceiptExpanded] = useState(false);
+  const [webConfirmDelete, setWebConfirmDelete] = useState(false);
+  const [copiedRef, setCopiedRef] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<TransactionAttachment | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const liveTx = useMemo(
     () => transactions.find((t) => t.id === transaction.id) ?? transaction,
@@ -120,14 +151,30 @@ function TransactionDetailBody({
 
   const bgColor = isDark ? "#000000" : "#F2F2F7";
   const groupBg = isDark ? "#1C1C1E" : "#FFFFFF";
-  const borderColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.04)";
+  const borderColor = isDark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)";
   const dividerColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textMuted = isDark ? "#8E8E93" : "#6E6E73";
 
-  const amountColor = isIncome ? "#30D158" : isDark ? "#FF453A" : "#FF3B30";
+  const amountColor = isIncome ? "#34C759" : textPrimary;
 
-  const handleConfirmDelete = async () => {
+  const sourceBadgeLabel =
+    liveTx.sourceType === "ai_receipt"
+      ? "Logged via Aura AI Receipt"
+      : liveTx.sourceType === "ai_statement"
+        ? "Imported from Statement"
+        : null;
+
+  const handleCopyRef = async () => {
+    if (!liveTx.referenceId) return;
+    await Clipboard.setStringAsync(liveTx.referenceId).catch(() => {});
+    Haptics.selectionAsync().catch(() => {});
+    setCopiedRef(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedRef(false), 2000);
+  };
+
+  const executeDelete = async () => {
     if (deleting) return;
     setDeleting(true);
     try {
@@ -141,30 +188,63 @@ function TransactionDetailBody({
     }
   };
 
+  const handlePressDelete = () => {
+    Haptics.selectionAsync().catch(() => {});
+    if (Platform.OS === "web") {
+      setWebConfirmDelete((v) => !v);
+      return;
+    }
+    Alert.alert(
+      `Delete “${liveTx.title}”?`,
+      `This will reverse ${formatCurrency(liveTx.amount, currencyCode)} on ${
+        linkedAsset?.name ?? "your linked card"
+      } and permanently remove any attached receipts.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void executeDelete();
+          },
+        },
+      ],
+    );
+  };
+
+  const imageAttachments = liveTx.attachments.filter(
+    (a) => a.kind === "image",
+  );
+  const docAttachments = liveTx.attachments.filter((a) => a.kind !== "image");
+
   return (
     <View style={{ flex: 1, backgroundColor: bgColor }}>
-      {/* Top Header */}
+      {/* Sticky Full-Bleed Safe-Area Header */}
       <View
         style={{
-          paddingTop: Platform.OS === "ios" ? 16 : Math.max(insets.top, 16) + 6,
+          paddingTop: Math.max(insets.top, 16) + 4,
+          backgroundColor: bgColor,
           borderBottomColor: dividerColor,
           borderBottomWidth: StyleSheet.hairlineWidth,
         }}
-        className="flex-row items-center justify-between px-5 pb-3.5 gap-3"
+        className="flex-row items-center justify-between px-4 pb-3 gap-3"
       >
         <Pressable
-          onPress={onClose}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            onClose();
+          }}
           hitSlop={10}
           style={{
             backgroundColor: isDark
-              ? "rgba(255,255,255,0.10)"
+              ? "rgba(255,255,255,0.12)"
               : "rgba(0,0,0,0.06)",
           }}
-          className="w-8 h-8 rounded-full items-center justify-center"
+          className="w-9 h-9 rounded-full items-center justify-center active:opacity-75"
           accessibilityRole="button"
           accessibilityLabel="Close transaction details"
         >
-          <X size={16} color={textPrimary} />
+          <X size={17} color={textPrimary} strokeWidth={2.3} />
         </Pressable>
 
         <Text
@@ -181,7 +261,7 @@ function TransactionDetailBody({
             setTimeout(() => onEdit(liveTx), 220);
           }}
           hitSlop={10}
-          className="flex-row items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#007AFF] active:opacity-80"
+          className="flex-row items-center gap-1 px-3.5 h-9 rounded-full bg-[#007AFF] active:opacity-80"
           accessibilityRole="button"
           accessibilityLabel="Edit transaction"
         >
@@ -193,14 +273,14 @@ function TransactionDetailBody({
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingTop: 20,
-          paddingBottom: Math.max(insets.bottom, 24) + 36,
-          gap: 20,
+          paddingHorizontal: 16,
+          paddingTop: 18,
+          paddingBottom: Math.max(insets.bottom, 24) + 32,
+          gap: 18,
         }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero Card */}
+        {/* 1. Apple Wallet–Style Merchant & Amount Hero Card */}
         <View
           style={{
             backgroundColor: groupBg,
@@ -208,21 +288,65 @@ function TransactionDetailBody({
             borderWidth: 1,
             borderCurve: "continuous",
           }}
-          className="rounded-3xl p-5 items-center gap-3"
+          className="rounded-[28px] p-6 items-center overflow-hidden"
         >
-          <CategoryBadge category={category} size={56} borderRadius={18} />
-
-          <View className="items-center gap-1">
-            <Text
-              selectable
-              style={{ color: textPrimary }}
-              className="text-[20px] font-jakarta-bold tracking-[-0.4px] text-center"
+          {/* Ambient radial halo behind icon */}
+          <View className="relative items-center justify-center mb-3.5">
+            <View
+              pointerEvents="none"
+              style={{ width: 120, height: 120, position: "absolute" }}
             >
-              {liveTx.title}
-            </Text>
+              <Svg width={120} height={120}>
+                <Defs>
+                  <RadialGradient id="heroIconHalo" cx="50%" cy="50%" r="50%">
+                    <Stop
+                      offset="0%"
+                      stopColor={category.color}
+                      stopOpacity={isDark ? 0.34 : 0.22}
+                    />
+                    <Stop
+                      offset="100%"
+                      stopColor={category.color}
+                      stopOpacity={0}
+                    />
+                  </RadialGradient>
+                </Defs>
+                <Rect
+                  x="0"
+                  y="0"
+                  width="120"
+                  height="120"
+                  fill="url(#heroIconHalo)"
+                />
+              </Svg>
+            </View>
+            <CategoryBadge category={category} size={64} borderRadius={20} />
+          </View>
+
+          <Text
+            selectable
+            style={{ color: textPrimary }}
+            className="text-[22px] font-jakarta-bold tracking-[-0.4px] text-center"
+          >
+            {liveTx.title}
+          </Text>
+
+          <View
+            style={{
+              backgroundColor: isDark
+                ? "rgba(255,255,255,0.08)"
+                : "#F2F2F7",
+              borderCurve: "continuous",
+            }}
+            className="flex-row items-center gap-1.5 px-3 py-1 rounded-full mt-2"
+          >
+            <View
+              style={{ backgroundColor: category.color }}
+              className="w-2 h-2 rounded-full"
+            />
             <Text
               style={{ color: textMuted }}
-              className="text-[13px] font-jakarta-medium"
+              className="text-[12px] font-jakarta-semibold"
             >
               {category.label} · {isIncome ? "Income" : "Expense"}
             </Text>
@@ -230,21 +354,32 @@ function TransactionDetailBody({
 
           <Text
             selectable
+            numberOfLines={1}
+            adjustsFontSizeToFit
             style={{ color: amountColor, fontVariant: ["tabular-nums"] }}
-            className="text-[36px] font-jakarta-bold tracking-[-1px]"
+            className="text-[36px] font-jakarta-bold tracking-[-1px] mt-3.5"
           >
             {isIncome ? "+" : "-"}
-            {formatMoney(liveTx.amount, currencyCode)}
+            {formatCurrency(liveTx.amount, currencyCode)}
           </Text>
+
+          {sourceBadgeLabel && (
+            <View className="flex-row items-center gap-1.5 mt-3 px-3 py-1 rounded-full bg-[#007AFF]/12">
+              <Sparkles size={12} color="#007AFF" strokeWidth={2.2} />
+              <Text className="text-[11px] font-jakarta-semibold text-[#007AFF]">
+                {sourceBadgeLabel}
+              </Text>
+            </View>
+          )}
         </View>
 
-        {/* Metadata Grouped Card */}
+        {/* 2. iOS Inset Grouped Details Card */}
         <View>
           <Text
             style={{ color: textMuted }}
-            className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
+            className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-2"
           >
-            Summary
+            Details
           </Text>
           <View
             style={{
@@ -253,7 +388,7 @@ function TransactionDetailBody({
               borderWidth: 1,
               borderCurve: "continuous",
             }}
-            className="rounded-2xl overflow-hidden"
+            className="rounded-[22px] overflow-hidden"
           >
             {/* Date */}
             <View className="flex-row items-center justify-between px-4 py-3.5">
@@ -273,7 +408,7 @@ function TransactionDetailBody({
               </Text>
             </View>
 
-            {/* Time (when recorded or preference enabled) */}
+            {/* Time */}
             {showTime && !Number.isNaN(occurredDate.getTime()) && (
               <>
                 <View
@@ -308,7 +443,7 @@ function TransactionDetailBody({
               className="mx-4"
             />
 
-            {/* Linked Account */}
+            {/* Paid With / Deposited To */}
             <View className="flex-row items-center justify-between px-4 py-3.5 gap-3">
               <Text
                 style={{ color: textMuted }}
@@ -333,13 +468,13 @@ function TransactionDetailBody({
                   className="text-[14px] font-jakarta-semibold"
                 >
                   {linkedAsset
-                    ? `${linkedAsset.name}${linkedAsset.cardNumberLast4 ? ` ••${linkedAsset.cardNumberLast4}` : ""}`
+                    ? `${linkedAsset.name}${linkedAsset.cardNumberLast4 ? ` •••• ${linkedAsset.cardNumberLast4}` : ""}`
                     : "Removed Account"}
                 </Text>
               </View>
             </View>
 
-            {/* Payment Mode */}
+            {/* Payment Mode Pill */}
             {liveTx.paymentMethod && (
               <>
                 <View
@@ -349,24 +484,34 @@ function TransactionDetailBody({
                   }}
                   className="mx-4"
                 />
-                <View className="flex-row items-center justify-between px-4 py-3.5">
+                <View className="flex-row items-center justify-between px-4 py-3">
                   <Text
                     style={{ color: textMuted }}
                     className="text-[14px] font-jakarta-medium"
                   >
                     Payment Mode
                   </Text>
-                  <Text
-                    style={{ color: textPrimary }}
-                    className="text-[14px] font-jakarta-semibold"
+                  <View
+                    style={{
+                      backgroundColor: isDark
+                        ? "rgba(255,255,255,0.08)"
+                        : "#F2F2F7",
+                      borderCurve: "continuous",
+                    }}
+                    className="px-2.5 py-1 rounded-full"
                   >
-                    {getPaymentMethodLabel(liveTx.paymentMethod)}
-                  </Text>
+                    <Text
+                      style={{ color: textPrimary }}
+                      className="text-[12px] font-jakarta-semibold"
+                    >
+                      {getPaymentMethodLabel(liveTx.paymentMethod)}
+                    </Text>
+                  </View>
                 </View>
               </>
             )}
 
-            {/* Reference ID / UTR / Order ID */}
+            {/* Reference ID with Copy */}
             {liveTx.referenceId ? (
               <>
                 <View
@@ -376,33 +521,60 @@ function TransactionDetailBody({
                   }}
                   className="mx-4"
                 />
-                <View className="flex-row items-center justify-between px-4 py-3.5 gap-3">
+                <View className="flex-row items-center justify-between px-4 py-3 gap-3">
                   <Text
                     style={{ color: textMuted }}
                     className="text-[14px] font-jakarta-medium"
                   >
                     Reference ID
                   </Text>
-                  <Text
-                    selectable
-                    numberOfLines={1}
-                    style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
-                    className="text-[13px] font-jakarta-semibold flex-1 text-right"
+                  <Pressable
+                    onPress={() => void handleCopyRef()}
+                    className="flex-row items-center gap-1.5 flex-1 justify-end active:opacity-70"
+                    accessibilityRole="button"
+                    accessibilityLabel="Copy reference ID"
                   >
-                    {liveTx.referenceId}
-                  </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        color: textPrimary,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                      className="text-[13px] font-jakarta-semibold flex-shrink text-right"
+                    >
+                      {liveTx.referenceId}
+                    </Text>
+                    <View
+                      className={`flex-row items-center gap-1 px-2 py-0.5 rounded-full ${
+                        copiedRef
+                          ? "bg-[#34C759]/15"
+                          : "bg-black/[0.05] dark:bg-white/[0.09]"
+                      }`}
+                    >
+                      {copiedRef ? (
+                        <>
+                          <Check size={11} color="#34C759" strokeWidth={2.5} />
+                          <Text className="text-[10px] font-jakarta-bold text-[#34C759]">
+                            Copied
+                          </Text>
+                        </>
+                      ) : (
+                        <Copy size={11} color={textMuted} strokeWidth={2.2} />
+                      )}
+                    </View>
+                  </Pressable>
                 </View>
               </>
             ) : null}
           </View>
         </View>
 
-        {/* Expandable Itemized Receipt Breakdown */}
+        {/* 3. Receipt-Style Itemized Breakdown Card */}
         {liveTx.lineItems.length > 0 && (
           <View>
             <Text
               style={{ color: textMuted }}
-              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
+              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-2"
             >
               Receipt Breakdown
             </Text>
@@ -413,181 +585,159 @@ function TransactionDetailBody({
                 borderWidth: 1,
                 borderCurve: "continuous",
               }}
-              className="rounded-2xl overflow-hidden"
+              className="rounded-[22px] py-4 overflow-hidden"
             >
-              <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setReceiptExpanded((v) => !v);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Toggle itemized receipt, ${liveTx.lineItems.length} items`}
-                className="flex-row items-center justify-between px-4 py-3.5 active:opacity-75"
-              >
-                <View className="flex-row items-center gap-2.5">
-                  <View className="w-8 h-8 rounded-xl bg-[#007AFF]/12 items-center justify-center">
-                    <Receipt size={16} color="#007AFF" />
-                  </View>
-                  <View>
+              <View className="flex-row items-center gap-2.5 px-4 pb-3">
+                <View className="w-8 h-8 rounded-xl bg-[#007AFF]/12 items-center justify-center">
+                  <Receipt size={16} color="#007AFF" />
+                </View>
+                <View className="flex-1">
+                  <Text
+                    style={{ color: textPrimary }}
+                    className="text-[14px] font-jakarta-bold"
+                  >
+                    Itemized Receipt · {liveTx.lineItems.length}{" "}
+                    {liveTx.lineItems.length === 1 ? "item" : "items"}
+                  </Text>
+                  {liveTx.merchantName ? (
                     <Text
-                      style={{ color: textPrimary }}
-                      className="text-[14px] font-jakarta-semibold"
+                      style={{ color: textMuted }}
+                      className="text-[12px] font-jakarta mt-0.5"
                     >
-                      Itemized Receipt ({liveTx.lineItems.length}{" "}
-                      {liveTx.lineItems.length === 1 ? "item" : "items"})
+                      {liveTx.merchantName}
                     </Text>
-                    {liveTx.merchantName ? (
-                      <Text
-                        style={{ color: textMuted }}
-                        className="text-[12px] font-jakarta mt-0.5"
-                      >
-                        {liveTx.merchantName}
-                      </Text>
-                    ) : null}
-                  </View>
+                  ) : null}
                 </View>
-                {receiptExpanded ? (
-                  <ChevronUp size={18} color={textMuted} />
-                ) : (
-                  <ChevronDown size={18} color={textMuted} />
-                )}
-              </Pressable>
+              </View>
 
-              {receiptExpanded && (
-                <View>
+              <DashedReceiptDivider color={dividerColor} />
+
+              <View className="px-4 py-1.5 gap-2.5">
+                {liveTx.lineItems.map((item, idx) => (
                   <View
-                    style={{
-                      height: StyleSheet.hairlineWidth,
-                      backgroundColor: dividerColor,
-                    }}
-                    className="mx-4"
-                  />
-                  <View className="px-4 py-3 gap-2.5">
-                    {liveTx.lineItems.map((item, idx) => (
-                      <View
-                        key={`${item.name}-${idx}`}
-                        className="flex-row items-start justify-between gap-3"
+                    key={`${item.name}-${idx}`}
+                    className="flex-row items-start justify-between gap-3"
+                  >
+                    <View className="flex-1">
+                      <Text
+                        selectable
+                        style={{ color: textPrimary }}
+                        className="text-[13px] font-jakarta-semibold"
                       >
-                        <View className="flex-1">
-                          <Text
-                            selectable
-                            style={{ color: textPrimary }}
-                            className="text-[13px] font-jakarta-medium"
-                          >
-                            {item.name}
-                          </Text>
-                          <Text
-                            style={{
-                              color: textMuted,
-                              fontVariant: ["tabular-nums"],
-                            }}
-                            className="text-[11px] font-jakarta mt-0.5"
-                          >
-                            Qty {item.qty} ×{" "}
-                            {formatMoney(item.unitPrice, currencyCode)}
-                          </Text>
-                        </View>
-                        <Text
-                          selectable
-                          style={{
-                            color: textPrimary,
-                            fontVariant: ["tabular-nums"],
-                          }}
-                          className="text-[13px] font-jakarta-semibold"
-                        >
-                          {formatMoney(item.totalPrice, currencyCode)}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-
-                  {(liveTx.subTotal !== undefined ||
-                    liveTx.taxAmount !== undefined ||
-                    liveTx.discountAmount !== undefined) && (
-                    <>
-                      <View
+                        {item.qty} × {item.name}
+                      </Text>
+                      <Text
                         style={{
-                          height: StyleSheet.hairlineWidth,
-                          backgroundColor: dividerColor,
+                          color: textMuted,
+                          fontVariant: ["tabular-nums"],
                         }}
-                        className="mx-4"
-                      />
-                      <View className="px-4 py-3 gap-1.5">
-                        {liveTx.subTotal !== undefined && (
-                          <View className="flex-row items-center justify-between">
-                            <Text
-                              style={{ color: textMuted }}
-                              className="text-[12px] font-jakarta-medium"
-                            >
-                              Subtotal
-                            </Text>
-                            <Text
-                              style={{
-                                color: textPrimary,
-                                fontVariant: ["tabular-nums"],
-                              }}
-                              className="text-[12px] font-jakarta-semibold"
-                            >
-                              {formatMoney(liveTx.subTotal, currencyCode)}
-                            </Text>
-                          </View>
-                        )}
-                        {liveTx.taxAmount !== undefined && (
-                          <View className="flex-row items-center justify-between">
-                            <Text
-                              style={{ color: textMuted }}
-                              className="text-[12px] font-jakarta-medium"
-                            >
-                              Tax
-                            </Text>
-                            <Text
-                              style={{
-                                color: textPrimary,
-                                fontVariant: ["tabular-nums"],
-                              }}
-                              className="text-[12px] font-jakarta-semibold"
-                            >
-                              {formatMoney(liveTx.taxAmount, currencyCode)}
-                            </Text>
-                          </View>
-                        )}
-                        {liveTx.discountAmount !== undefined &&
-                          liveTx.discountAmount > 0 && (
-                            <View className="flex-row items-center justify-between">
-                              <Text
-                                style={{ color: "#30D158" }}
-                                className="text-[12px] font-jakarta-medium"
-                              >
-                                Discount
-                              </Text>
-                              <Text
-                                style={{
-                                  color: "#30D158",
-                                  fontVariant: ["tabular-nums"],
-                                }}
-                                className="text-[12px] font-jakarta-semibold"
-                              >
-                                -{formatMoney(liveTx.discountAmount, currencyCode)}
-                              </Text>
-                            </View>
-                          )}
-                      </View>
-                    </>
+                        className="text-[11px] font-jakarta mt-0.5"
+                      >
+                        {formatCurrency(item.unitPrice, currencyCode)} each
+                      </Text>
+                    </View>
+                    <Text
+                      selectable
+                      style={{
+                        color: textPrimary,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                      className="text-[13px] font-jakarta-bold"
+                    >
+                      {formatCurrency(item.totalPrice, currencyCode)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <DashedReceiptDivider color={dividerColor} />
+
+              <View className="px-4 pt-1 gap-1.5">
+                {liveTx.subTotal !== undefined && (
+                  <View className="flex-row items-center justify-between">
+                    <Text
+                      style={{ color: textMuted }}
+                      className="text-[13px] font-jakarta-medium"
+                    >
+                      Subtotal
+                    </Text>
+                    <Text
+                      style={{
+                        color: textPrimary,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                      className="text-[13px] font-jakarta-semibold"
+                    >
+                      {formatCurrency(liveTx.subTotal, currencyCode)}
+                    </Text>
+                  </View>
+                )}
+
+                {liveTx.taxAmount !== undefined && (
+                  <View className="flex-row items-center justify-between">
+                    <Text
+                      style={{ color: textMuted }}
+                      className="text-[13px] font-jakarta-medium"
+                    >
+                      Tax
+                    </Text>
+                    <Text
+                      style={{
+                        color: textPrimary,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                      className="text-[13px] font-jakarta-semibold"
+                    >
+                      {formatCurrency(liveTx.taxAmount, currencyCode)}
+                    </Text>
+                  </View>
+                )}
+
+                {liveTx.discountAmount !== undefined &&
+                  liveTx.discountAmount > 0 && (
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-[13px] font-jakarta-medium text-[#34C759]">
+                        Discount
+                      </Text>
+                      <Text
+                        style={{ fontVariant: ["tabular-nums"] }}
+                        className="text-[13px] font-jakarta-semibold text-[#34C759]"
+                      >
+                        -{formatCurrency(liveTx.discountAmount, currencyCode)}
+                      </Text>
+                    </View>
                   )}
+
+                <View className="flex-row items-center justify-between pt-1">
+                  <Text
+                    style={{ color: textPrimary }}
+                    className="text-[14px] font-jakarta-bold"
+                  >
+                    Total
+                  </Text>
+                  <Text
+                    style={{
+                      color: textPrimary,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                    className="text-[15px] font-jakarta-bold"
+                  >
+                    {formatCurrency(liveTx.amount, currencyCode)}
+                  </Text>
                 </View>
-              )}
+              </View>
             </View>
           </View>
         )}
 
-        {/* Notes */}
-        {liveTx.notes ? (
+        {/* 4. Notes & Tags Card */}
+        {(liveTx.notes || liveTx.tags.length > 0) && (
           <View>
             <Text
               style={{ color: textMuted }}
-              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
+              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-2"
             >
-              Notes
+              Notes &amp; Tags
             </Text>
             <View
               style={{
@@ -596,145 +746,190 @@ function TransactionDetailBody({
                 borderWidth: 1,
                 borderCurve: "continuous",
               }}
-              className="rounded-2xl px-4 py-3.5"
+              className="rounded-[22px] p-4 gap-3"
             >
-              <Text
-                selectable
-                style={{ color: textPrimary }}
-                className="text-[14px] font-jakarta-regular leading-[20px]"
-              >
-                {liveTx.notes}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-
-        {/* Tags */}
-        {liveTx.tags.length > 0 && (
-          <View>
-            <Text
-              style={{ color: textMuted }}
-              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
-            >
-              Tags
-            </Text>
-            <View className="flex-row flex-wrap gap-2">
-              {liveTx.tags.map((tag) => (
-                <View
-                  key={tag}
-                  style={{
-                    backgroundColor: groupBg,
-                    borderColor,
-                    borderWidth: 1,
-                  }}
-                  className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full"
+              {liveTx.notes ? (
+                <Text
+                  selectable
+                  style={{ color: textPrimary }}
+                  className="text-[14px] font-jakarta leading-[20px]"
                 >
-                  <Tag size={12} color="#007AFF" />
-                  <Text
-                    style={{ color: textPrimary }}
-                    className="text-[12px] font-jakarta-semibold"
-                  >
-                    {tag}
-                  </Text>
+                  {liveTx.notes}
+                </Text>
+              ) : null}
+
+              {liveTx.notes && liveTx.tags.length > 0 && (
+                <View
+                  style={{
+                    height: StyleSheet.hairlineWidth,
+                    backgroundColor: dividerColor,
+                  }}
+                />
+              )}
+
+              {liveTx.tags.length > 0 && (
+                <View className="flex-row flex-wrap gap-2">
+                  {liveTx.tags.map((tag) => (
+                    <View
+                      key={tag}
+                      style={{
+                        backgroundColor: isDark
+                          ? "rgba(255,255,255,0.08)"
+                          : "#F2F2F7",
+                        borderCurve: "continuous",
+                      }}
+                      className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full"
+                    >
+                      <Tag size={11} color="#007AFF" />
+                      <Text
+                        style={{ color: textPrimary }}
+                        className="text-[12px] font-jakarta-semibold"
+                      >
+                        #{tag}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
+              )}
             </View>
           </View>
         )}
 
-        {/* Receipts & Documents */}
+        {/* 5. Attachment Previews (Images + Documents) */}
         {liveTx.attachments.length > 0 && (
           <View>
             <Text
               style={{ color: textMuted }}
-              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-1"
+              className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px] mb-2 pl-2"
             >
               Receipts &amp; Attachments
             </Text>
-            <View className="gap-2.5">
-              {liveTx.attachments.map((att) => {
-                const isImage = att.kind === "image";
-                const isCsv = att.mimeType === "text/csv";
-                return (
-                  <Pressable
-                    key={att.id}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setPreviewAttachment(att);
-                    }}
-                    style={{
-                      backgroundColor: groupBg,
-                      borderColor,
-                      borderWidth: 1,
-                      borderCurve: "continuous",
-                    }}
-                    className="flex-row items-center gap-3 p-3 rounded-2xl active:opacity-80"
-                  >
-                    {isImage ? (
+            <View
+              style={{
+                backgroundColor: groupBg,
+                borderColor,
+                borderWidth: 1,
+                borderCurve: "continuous",
+              }}
+              className="rounded-[22px] overflow-hidden"
+            >
+              {imageAttachments.length > 0 && (
+                <View className="p-3.5 gap-3">
+                  {imageAttachments.map((att) => (
+                    <Pressable
+                      key={att.id}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setPreviewAttachment(att);
+                      }}
+                      style={{ borderCurve: "continuous" }}
+                      className="rounded-2xl overflow-hidden active:opacity-85"
+                    >
                       <Image
                         source={{ uri: att.uri }}
-                        style={{ width: 48, height: 48, borderRadius: 12 }}
+                        style={{ width: "100%", height: 180 }}
                         contentFit="cover"
                       />
-                    ) : (
-                      <View className="w-12 h-12 rounded-xl bg-[#007AFF]/12 items-center justify-center">
+                      <View className="flex-row items-center justify-between px-3 py-2 bg-black/[0.04] dark:bg-white/[0.06]">
+                        <Text
+                          numberOfLines={1}
+                          style={{ color: textPrimary }}
+                          className="text-[13px] font-jakarta-semibold flex-1 pr-2"
+                        >
+                          {att.name}
+                        </Text>
+                        <Text className="text-[11px] font-jakarta-semibold text-[#007AFF]">
+                          Tap to zoom
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
+              {imageAttachments.length > 0 && docAttachments.length > 0 && (
+                <View
+                  style={{
+                    height: StyleSheet.hairlineWidth,
+                    backgroundColor: dividerColor,
+                  }}
+                  className="mx-4"
+                />
+              )}
+
+              {docAttachments.map((att, idx) => {
+                const isCsv = att.mimeType === "text/csv";
+                return (
+                  <View key={att.id}>
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setPreviewAttachment(att);
+                      }}
+                      className="flex-row items-center gap-3 px-4 py-3.5 active:opacity-75"
+                    >
+                      <View className="w-10 h-10 rounded-xl bg-[#007AFF]/12 items-center justify-center">
                         {isCsv ? (
-                          <FileSpreadsheet size={22} color="#007AFF" />
+                          <FileSpreadsheet size={20} color="#007AFF" />
                         ) : (
-                          <FileText size={22} color="#007AFF" />
+                          <FileText size={20} color="#007AFF" />
                         )}
                       </View>
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          numberOfLines={1}
+                          style={{ color: textPrimary }}
+                          className="text-[14px] font-jakarta-semibold"
+                        >
+                          {att.name}
+                        </Text>
+                        <Text
+                          style={{ color: textMuted }}
+                          className="text-[12px] font-jakarta-medium mt-0.5"
+                        >
+                          {isCsv ? "CSV" : "PDF"} ·{" "}
+                          {formatAttachmentSize(att.size)} · Tap to open
+                        </Text>
+                      </View>
+                    </Pressable>
+                    {idx < docAttachments.length - 1 && (
+                      <View
+                        style={{
+                          height: StyleSheet.hairlineWidth,
+                          backgroundColor: dividerColor,
+                        }}
+                        className="mx-4"
+                      />
                     )}
-
-                    <View className="flex-1 min-w-0">
-                      <Text
-                        numberOfLines={1}
-                        style={{ color: textPrimary }}
-                        className="text-[14px] font-jakarta-semibold"
-                      >
-                        {att.name}
-                      </Text>
-                      <Text
-                        style={{ color: textMuted }}
-                        className="text-[12px] font-jakarta-medium mt-0.5"
-                      >
-                        {isImage ? "Receipt Photo" : isCsv ? "CSV" : "PDF"} ·{" "}
-                        {formatAttachmentSize(att.size)} · Tap to view
-                      </Text>
-                    </View>
-                  </Pressable>
+                  </View>
                 );
               })}
             </View>
           </View>
         )}
 
-        {/* Delete Transaction Action + Confirmation */}
-        <View className="gap-3 pt-1">
+        {/* 6. iOS Destructive Delete Row */}
+        <View className="pt-1 gap-2.5">
           <Pressable
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setConfirmDelete((v) => !v);
-            }}
+            onPress={handlePressDelete}
+            disabled={deleting}
             style={{
               backgroundColor: groupBg,
-              borderColor: confirmDelete
-                ? "rgba(255, 59, 48, 0.45)"
-                : borderColor,
+              borderColor,
               borderWidth: 1,
               borderCurve: "continuous",
             }}
-            className="h-12 rounded-2xl flex-row items-center justify-center gap-2 active:opacity-75"
+            className="h-14 rounded-[22px] flex-row items-center justify-center gap-2 active:opacity-75"
             accessibilityRole="button"
             accessibilityLabel="Delete transaction"
           >
             <Trash2 size={16} color="#FF3B30" />
-            <Text className="text-[14px] font-jakarta-bold text-[#FF3B30]">
-              Delete Transaction
+            <Text className="text-[15px] font-jakarta-bold text-[#FF3B30]">
+              {deleting ? "Deleting..." : "Delete Transaction"}
             </Text>
           </Pressable>
 
-          {confirmDelete && (
+          {Platform.OS === "web" && webConfirmDelete && (
             <View
               style={{
                 backgroundColor: isDark
@@ -744,7 +939,7 @@ function TransactionDetailBody({
                 borderWidth: 1,
                 borderCurve: "continuous",
               }}
-              className="rounded-2xl p-4 gap-3"
+              className="rounded-[22px] p-4 gap-3"
             >
               <Text
                 style={{ color: textPrimary }}
@@ -752,18 +947,9 @@ function TransactionDetailBody({
               >
                 Delete &ldquo;{liveTx.title}&rdquo;?
               </Text>
-              <Text
-                style={{ color: textMuted }}
-                className="text-[12px] font-jakarta leading-[17px]"
-              >
-                This will reverse{" "}
-                {formatMoney(liveTx.amount, currencyCode)} on{" "}
-                {linkedAsset?.name ?? "your linked card"} and remove any attached
-                receipts from this device.
-              </Text>
               <View className="flex-row gap-2.5">
                 <Pressable
-                  onPress={() => setConfirmDelete(false)}
+                  onPress={() => setWebConfirmDelete(false)}
                   style={{
                     backgroundColor: groupBg,
                     borderColor,
@@ -779,12 +965,12 @@ function TransactionDetailBody({
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => void handleConfirmDelete()}
+                  onPress={() => void executeDelete()}
                   disabled={deleting}
                   className="flex-1 h-10 rounded-xl bg-[#FF3B30] items-center justify-center"
                 >
                   <Text className="text-[13px] font-jakarta-bold text-white">
-                    {deleting ? "Deleting..." : "Confirm Delete"}
+                    Confirm Delete
                   </Text>
                 </Pressable>
               </View>

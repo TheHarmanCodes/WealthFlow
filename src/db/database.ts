@@ -10,10 +10,12 @@ import {
   type ChatAttachment,
   type TransactionLineItem,
 } from "@/lib/ai-chat-schema";
+import type { LucideIcon } from "lucide-react-native";
 import {
   getCategoryById,
   getOtherCategoryId,
   getPaymentMethodLabel,
+  type CategoryMeta,
   type CustomCategoryRecord,
   type PaymentMethodId,
   type TransactionType,
@@ -1898,6 +1900,709 @@ export function getSpendingAnalyticsSummary(
     topMerchants,
     paymentMethods,
     monthlySeries,
+  };
+}
+
+export interface CalendarDayIndicator {
+  hasExpense: boolean;
+  hasIncome: boolean;
+}
+
+export function getCalendarDayIndicators(
+  userId: string,
+  startDate: Date | string,
+  endDate: Date | string,
+): Record<string, CalendarDayIndicator> {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+
+  const rawStart = typeof startDate === "string" ? new Date(startDate) : startDate;
+  const rawEnd = typeof endDate === "string" ? new Date(endDate) : endDate;
+  const startDay = new Date(
+    rawStart.getFullYear(),
+    rawStart.getMonth(),
+    rawStart.getDate(),
+  );
+  const endDay = new Date(
+    rawEnd.getFullYear(),
+    rawEnd.getMonth(),
+    rawEnd.getDate(),
+  );
+
+  const startKey = getLocalDateKey(startDay);
+  const endKey = getLocalDateKey(endDay);
+
+  // Pad index scan by +/- 1 day so local-date conversion catches midnight edge rows
+  const queryStart = new Date(startDay.getTime() - 86_400_000).toISOString();
+  const queryEnd = new Date(endDay.getTime() + 2 * 86_400_000 - 1).toISOString();
+
+  const rows = db.getAllSync<{
+    dayKey: string | null;
+    hasExpense: number;
+    hasIncome: number;
+  }>(
+    `SELECT
+       CASE
+         WHEN length(occurred_at) > 10 THEN COALESCE(date(occurred_at, 'localtime'), substr(occurred_at, 1, 10))
+         ELSE substr(occurred_at, 1, 10)
+       END AS dayKey,
+       MAX(CASE WHEN type = 'expense' THEN 1 ELSE 0 END) AS hasExpense,
+       MAX(CASE WHEN type = 'income' THEN 1 ELSE 0 END) AS hasIncome
+     FROM transactions
+     WHERE user_id = ? AND occurred_at >= ? AND occurred_at <= ?
+     GROUP BY dayKey`,
+    [uid, queryStart, queryEnd],
+  );
+
+  const map: Record<string, CalendarDayIndicator> = {};
+  for (const row of rows) {
+    if (!row.dayKey) continue;
+    if (row.dayKey < startKey || row.dayKey > endKey) continue;
+    map[row.dayKey] = {
+      hasExpense: row.hasExpense === 1,
+      hasIncome: row.hasIncome === 1,
+    };
+  }
+  return map;
+}
+
+export type StatsSortBy = "newest" | "oldest" | "highest" | "lowest";
+export type StatsTypeFilter = "all" | "expense" | "income";
+
+export interface StatsDashboardFilters {
+  startDate: Date | string;
+  endDate: Date | string;
+  isAllTime?: boolean;
+  typeFilter: StatsTypeFilter;
+  assetId: string | "all";
+  categoryId: string | "all";
+  sortBy: StatsSortBy;
+  searchQuery: string;
+}
+
+export interface StatsSummaryKpis {
+  totalSpent: number;
+  totalIncome: number;
+  netSavings: number;
+  savingsRatePct: number;
+  avgDailySpend: number;
+  transactionCount: number;
+  rangeDays: number;
+  previousPeriodSpent: number;
+  previousPeriodIncome: number;
+  previousPeriodDeltaPct: number | null;
+}
+
+export interface StatsTrendPoint {
+  label: string;
+  fullLabel: string;
+  dateKey: string;
+  expense: number;
+  income: number;
+}
+
+export interface StatsCategoryItem {
+  categoryId: string;
+  type: TransactionType;
+  name: string;
+  color: string;
+  icon: LucideIcon;
+  customIconUri?: string;
+  categoryMeta: CategoryMeta;
+  total: number;
+  percentage: number;
+  count: number;
+}
+
+export interface StatsAssetBreakdownItem {
+  assetId: string;
+  assetName: string;
+  assetType: WalletAssetType | "unknown";
+  themeId: string;
+  color: string;
+  spent: number;
+  income: number;
+  activeAmount: number;
+  sharePct: number;
+  count: number;
+}
+
+export interface StatsPaymentBreakdownItem {
+  method: PaymentMethodId | "unspecified";
+  label: string;
+  spent: number;
+  income: number;
+  activeAmount: number;
+  sharePct: number;
+  count: number;
+}
+
+export interface StatsHighlights {
+  highestExpense: TransactionRecord | null;
+  topMerchant: { name: string; amount: number; count: number } | null;
+  mostFrequentCategory: {
+    categoryId: string;
+    name: string;
+    count: number;
+    total: number;
+    percentage: number;
+    categoryMeta: CategoryMeta;
+  } | null;
+  activeSpendDays: number;
+}
+
+export interface StatsTransactionItem extends TransactionRecord {
+  assetName: string;
+  categoryMeta: CategoryMeta;
+}
+
+export interface StatsDashboardData {
+  summary: StatsSummaryKpis;
+  trendGranularity: "daily" | "monthly";
+  trendPoints: StatsTrendPoint[];
+  categoryBreakdownType: TransactionType;
+  categoryBreakdown: StatsCategoryItem[];
+  assetBreakdown: StatsAssetBreakdownItem[];
+  paymentMethodBreakdown: StatsPaymentBreakdownItem[];
+  highlights: StatsHighlights;
+  transactions: StatsTransactionItem[];
+}
+
+function parseRangeDayStart(value: Date | string): Date {
+  const d = typeof value === "string" ? new Date(value) : new Date(value.getTime());
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+}
+
+function parseRangeDayEnd(value: Date | string): Date {
+  const d = typeof value === "string" ? new Date(value) : new Date(value.getTime());
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+}
+
+export function getStatsDashboardData(
+  userId: string,
+  filters: StatsDashboardFilters,
+): StatsDashboardData {
+  const uid = assertUserId(userId);
+  const db = getDatabase();
+
+  const assets = getWalletAssets(uid);
+  const customCategories = getCustomCategories(uid);
+  const assetMap = new Map(assets.map((a) => [a.id, a]));
+
+  const startDay = parseRangeDayStart(filters.startDate);
+  const endDay = parseRangeDayEnd(filters.endDate);
+  const startMs = startDay.getTime();
+  const endMs = endDay.getTime();
+
+  const rawRows = filters.isAllTime
+    ? db.getAllSync<TransactionRow>(
+        `SELECT * FROM transactions WHERE user_id = ? ORDER BY occurred_at DESC, created_at DESC`,
+        [uid],
+      )
+    : db.getAllSync<TransactionRow>(
+        `SELECT * FROM transactions
+         WHERE user_id = ? AND occurred_at >= ? AND occurred_at <= ?
+         ORDER BY occurred_at DESC, created_at DESC`,
+        [
+          uid,
+          new Date(startMs - 86_400_000).toISOString(),
+          new Date(endMs + 86_400_000).toISOString(),
+        ],
+      );
+
+  const periodAllTxs = rawRows.map(mapTransactionRow).filter((tx) => {
+    if (filters.isAllTime) return true;
+    const ms = new Date(tx.occurredAt).getTime();
+    return Number.isFinite(ms) && ms >= startMs && ms <= endMs;
+  });
+
+  const search = filters.searchQuery.trim().toLowerCase();
+  const matchesSearch = (tx: TransactionRecord): boolean => {
+    if (!search) return true;
+    const assetName = assetMap.get(tx.assetId)?.name ?? "";
+    const catMeta = getCategoryById(tx.categoryId, tx.type, customCategories);
+    const hay = [
+      tx.title,
+      tx.merchantName ?? "",
+      tx.notes ?? "",
+      assetName,
+      catMeta.label,
+      tx.referenceId ?? "",
+      ...tx.tags,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(search);
+  };
+
+  // Base scope: date range + typeFilter + searchQuery (used for asset cross-filter)
+  const typeAndSearchScoped = periodAllTxs.filter((tx) => {
+    if (filters.typeFilter !== "all" && tx.type !== filters.typeFilter) {
+      return false;
+    }
+    return matchesSearch(tx);
+  });
+
+  // Category-breakdown scope: also applies assetId filter, but NOT categoryId so user can switch categories
+  const assetScoped = typeAndSearchScoped.filter((tx) => {
+    if (filters.assetId !== "all" && tx.assetId !== filters.assetId) {
+      return false;
+    }
+    return true;
+  });
+
+  // Full filtered scope: applies categoryId too
+  const fullFiltered = assetScoped.filter((tx) => {
+    if (filters.categoryId !== "all" && tx.categoryId !== filters.categoryId) {
+      return false;
+    }
+    return true;
+  });
+
+  // ── 1. Summary KPIs ──────────────────────────────────────────────────────
+  let totalSpent = 0;
+  let totalIncome = 0;
+  const activeSpendDaysSet = new Set<string>();
+  let highestExpense: TransactionRecord | null = null;
+  const merchantTotals = new Map<string, { amount: number; count: number }>();
+
+  for (const tx of fullFiltered) {
+    if (tx.type === "expense") {
+      totalSpent = roundMoney(totalSpent + tx.amount);
+      const dt = new Date(tx.occurredAt);
+      if (!Number.isNaN(dt.getTime())) {
+        activeSpendDaysSet.add(getLocalDateKey(dt));
+      }
+      if (!highestExpense || tx.amount > highestExpense.amount) {
+        highestExpense = tx;
+      }
+      const merchKey = (tx.merchantName || tx.title).trim();
+      if (merchKey) {
+        const entry = merchantTotals.get(merchKey) ?? { amount: 0, count: 0 };
+        entry.amount = roundMoney(entry.amount + tx.amount);
+        entry.count += 1;
+        merchantTotals.set(merchKey, entry);
+      }
+    } else {
+      totalIncome = roundMoney(totalIncome + tx.amount);
+    }
+  }
+
+  let effectiveStartMs = startMs;
+  if (filters.isAllTime && fullFiltered.length > 0) {
+    let minMs = endMs;
+    for (const tx of fullFiltered) {
+      const ms = new Date(tx.occurredAt).getTime();
+      if (Number.isFinite(ms) && ms < minMs) minMs = ms;
+    }
+    effectiveStartMs = parseRangeDayStart(new Date(minMs)).getTime();
+  }
+
+  const rangeDays = Math.max(
+    1,
+    Math.round((parseRangeDayStart(new Date(endMs)).getTime() - effectiveStartMs) / 86_400_000) + 1,
+  );
+  const netSavings = roundMoney(totalIncome - totalSpent);
+  const savingsRatePct =
+    totalIncome > 0 ? Math.round((netSavings / totalIncome) * 1000) / 10 : 0;
+  const avgDailySpend = roundMoney(totalSpent / rangeDays);
+
+  // Previous equal-length window comparison (skipped for All Time)
+  let previousPeriodSpent = 0;
+  let previousPeriodIncome = 0;
+  let previousPeriodDeltaPct: number | null = null;
+
+  if (!filters.isAllTime) {
+    const windowDurationMs = endMs - startMs + 1;
+    const prevEndMs = startMs - 1;
+    const prevStartMs = prevEndMs - windowDurationMs + 1;
+
+    const prevRows = db.getAllSync<TransactionRow>(
+      `SELECT * FROM transactions
+       WHERE user_id = ? AND occurred_at >= ? AND occurred_at <= ?`,
+      [
+        uid,
+        new Date(prevStartMs - 86_400_000).toISOString(),
+        new Date(prevEndMs + 86_400_000).toISOString(),
+      ],
+    );
+
+    const prevFiltered = prevRows.map(mapTransactionRow).filter((tx) => {
+      const ms = new Date(tx.occurredAt).getTime();
+      if (!Number.isFinite(ms) || ms < prevStartMs || ms > prevEndMs) {
+        return false;
+      }
+      if (filters.typeFilter !== "all" && tx.type !== filters.typeFilter) {
+        return false;
+      }
+      if (filters.assetId !== "all" && tx.assetId !== filters.assetId) {
+        return false;
+      }
+      if (filters.categoryId !== "all" && tx.categoryId !== filters.categoryId) {
+        return false;
+      }
+      return matchesSearch(tx);
+    });
+
+    for (const tx of prevFiltered) {
+      if (tx.type === "expense") {
+        previousPeriodSpent = roundMoney(previousPeriodSpent + tx.amount);
+      } else {
+        previousPeriodIncome = roundMoney(previousPeriodIncome + tx.amount);
+      }
+    }
+
+    const currMetric =
+      filters.typeFilter === "income" ? totalIncome : totalSpent;
+    const prevMetric =
+      filters.typeFilter === "income"
+        ? previousPeriodIncome
+        : previousPeriodSpent;
+    if (prevMetric > 0) {
+      previousPeriodDeltaPct =
+        Math.round(((currMetric - prevMetric) / prevMetric) * 1000) / 10;
+    }
+  }
+
+  // ── 2. Time-Series Trend Points (<=45 days daily, >45 days monthly) ─────
+  const trendGranularity: "daily" | "monthly" =
+    rangeDays <= 45 ? "daily" : "monthly";
+  const bucketMap = new Map<
+    string,
+    { label: string; fullLabel: string; expense: number; income: number }
+  >();
+
+  if (trendGranularity === "daily") {
+    const startCursor = parseRangeDayStart(new Date(effectiveStartMs));
+    for (let i = 0; i < rangeDays && i < 60; i += 1) {
+      const d = new Date(
+        startCursor.getFullYear(),
+        startCursor.getMonth(),
+        startCursor.getDate() + i,
+      );
+      const key = getLocalDateKey(d);
+      const shortLbl =
+        rangeDays <= 10
+          ? d.toLocaleDateString("en-US", { weekday: "short" })
+          : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const fullLbl = d.toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      });
+      bucketMap.set(key, {
+        label: shortLbl,
+        fullLabel: fullLbl,
+        expense: 0,
+        income: 0,
+      });
+    }
+    for (const tx of fullFiltered) {
+      const dt = new Date(tx.occurredAt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const key = getLocalDateKey(dt);
+      let bucket = bucketMap.get(key);
+      if (!bucket) {
+        bucket = {
+          label: dt.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          }),
+          fullLabel: dt.toLocaleDateString("en-US", {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          }),
+          expense: 0,
+          income: 0,
+        };
+        bucketMap.set(key, bucket);
+      }
+      if (tx.type === "expense") {
+        bucket.expense = roundMoney(bucket.expense + tx.amount);
+      } else {
+        bucket.income = roundMoney(bucket.income + tx.amount);
+      }
+    }
+  } else {
+    const startCursor = new Date(effectiveStartMs);
+    const endCursor = new Date(endMs);
+    const cursor = new Date(startCursor.getFullYear(), startCursor.getMonth(), 1);
+    const endMonthStart = new Date(endCursor.getFullYear(), endCursor.getMonth(), 1);
+    let safety = 0;
+    while (cursor <= endMonthStart && safety < 36) {
+      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
+      bucketMap.set(key, {
+        label: cursor.toLocaleDateString("en-US", { month: "short" }),
+        fullLabel: cursor.toLocaleDateString("en-US", {
+          month: "long",
+          year: "numeric",
+        }),
+        expense: 0,
+        income: 0,
+      });
+      cursor.setMonth(cursor.getMonth() + 1);
+      safety += 1;
+    }
+    for (const tx of fullFiltered) {
+      const dt = new Date(tx.occurredAt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+      let bucket = bucketMap.get(key);
+      if (!bucket) {
+        bucket = {
+          label: dt.toLocaleDateString("en-US", { month: "short" }),
+          fullLabel: dt.toLocaleDateString("en-US", {
+            month: "long",
+            year: "numeric",
+          }),
+          expense: 0,
+          income: 0,
+        };
+        bucketMap.set(key, bucket);
+      }
+      if (tx.type === "expense") {
+        bucket.expense = roundMoney(bucket.expense + tx.amount);
+      } else {
+        bucket.income = roundMoney(bucket.income + tx.amount);
+      }
+    }
+  }
+
+  const trendPoints: StatsTrendPoint[] = Array.from(bucketMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dateKey, val]) => ({
+      dateKey,
+      label: val.label,
+      fullLabel: val.fullLabel,
+      expense: val.expense,
+      income: val.income,
+    }));
+
+  // ── 3. Category Breakdown ────────────────────────────────────────────────
+  const hasAnyExpenseInScope = assetScoped.some((tx) => tx.type === "expense");
+  const categoryBreakdownType: TransactionType =
+    filters.typeFilter === "income"
+      ? "income"
+      : filters.typeFilter === "expense"
+        ? "expense"
+        : hasAnyExpenseInScope
+          ? "expense"
+          : "income";
+
+  const catTotals = new Map<string, { total: number; count: number }>();
+  let catDenominator = 0;
+  for (const tx of assetScoped) {
+    if (tx.type !== categoryBreakdownType) continue;
+    catDenominator = roundMoney(catDenominator + tx.amount);
+    const entry = catTotals.get(tx.categoryId) ?? { total: 0, count: 0 };
+    entry.total = roundMoney(entry.total + tx.amount);
+    entry.count += 1;
+    catTotals.set(tx.categoryId, entry);
+  }
+
+  const categoryBreakdown: StatsCategoryItem[] = Array.from(catTotals.entries())
+    .map(([categoryId, data]) => {
+      const meta = getCategoryById(
+        categoryId,
+        categoryBreakdownType,
+        customCategories,
+      );
+      return {
+        categoryId,
+        type: categoryBreakdownType,
+        name: meta.label,
+        color: meta.color,
+        icon: meta.icon,
+        customIconUri: meta.customImageUri,
+        categoryMeta: meta,
+        total: data.total,
+        percentage:
+          catDenominator > 0
+            ? Math.round((data.total / catDenominator) * 1000) / 10
+            : 0,
+        count: data.count,
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+
+  // ── 4. Asset & Payment Method Breakdown ──────────────────────────────────
+  const assetAgg = new Map<
+    string,
+    { spent: number; income: number; count: number }
+  >();
+  for (const tx of typeAndSearchScoped) {
+    if (filters.categoryId !== "all" && tx.categoryId !== filters.categoryId) {
+      continue;
+    }
+    const entry = assetAgg.get(tx.assetId) ?? { spent: 0, income: 0, count: 0 };
+    if (tx.type === "expense") {
+      entry.spent = roundMoney(entry.spent + tx.amount);
+    } else {
+      entry.income = roundMoney(entry.income + tx.amount);
+    }
+    entry.count += 1;
+    assetAgg.set(tx.assetId, entry);
+  }
+
+  const assetMetricFor = (s: number, inc: number) =>
+    filters.typeFilter === "income"
+      ? inc
+      : filters.typeFilter === "expense"
+        ? s
+        : s > 0
+          ? s
+          : inc;
+
+  const rawAssetList = Array.from(assetAgg.entries()).map(([assetId, agg]) => {
+    const asset = assetMap.get(assetId);
+    const theme = asset ? WALLET_THEMES[asset.themeId] : null;
+    const activeAmount = assetMetricFor(agg.spent, agg.income);
+    return {
+      assetId,
+      assetName: asset?.name ?? "Deleted Account",
+      assetType: asset?.type ?? ("unknown" as const),
+      themeId: asset?.themeId ?? "appleTitanium",
+      color: theme?.swatchColor ?? "#007AFF",
+      spent: agg.spent,
+      income: agg.income,
+      activeAmount,
+      count: agg.count,
+    };
+  });
+  const totalAssetActive = rawAssetList.reduce(
+    (sum, item) => sum + item.activeAmount,
+    0,
+  );
+  const assetBreakdown: StatsAssetBreakdownItem[] = rawAssetList
+    .map((item) => ({
+      ...item,
+      sharePct:
+        totalAssetActive > 0
+          ? Math.round((item.activeAmount / totalAssetActive) * 1000) / 10
+          : 0,
+    }))
+    .sort((a, b) => b.activeAmount - a.activeAmount);
+
+  const pmAgg = new Map<
+    PaymentMethodId | "unspecified",
+    { spent: number; income: number; count: number }
+  >();
+  for (const tx of fullFiltered) {
+    const methodKey = tx.paymentMethod ?? "unspecified";
+    const entry = pmAgg.get(methodKey) ?? { spent: 0, income: 0, count: 0 };
+    if (tx.type === "expense") {
+      entry.spent = roundMoney(entry.spent + tx.amount);
+    } else {
+      entry.income = roundMoney(entry.income + tx.amount);
+    }
+    entry.count += 1;
+    pmAgg.set(methodKey, entry);
+  }
+
+  const rawPmList = Array.from(pmAgg.entries()).map(([method, agg]) => ({
+    method,
+    label:
+      method === "unspecified" ? "Other / Unset" : getPaymentMethodLabel(method),
+    spent: agg.spent,
+    income: agg.income,
+    activeAmount: assetMetricFor(agg.spent, agg.income),
+    count: agg.count,
+  }));
+  const totalPmActive = rawPmList.reduce(
+    (sum, item) => sum + item.activeAmount,
+    0,
+  );
+  const paymentMethodBreakdown: StatsPaymentBreakdownItem[] = rawPmList
+    .map((item) => ({
+      ...item,
+      sharePct:
+        totalPmActive > 0
+          ? Math.round((item.activeAmount / totalPmActive) * 1000) / 10
+          : 0,
+    }))
+    .sort((a, b) => b.activeAmount - a.activeAmount);
+
+  // ── 5. Smart Highlights ──────────────────────────────────────────────────
+  let topMerchant: { name: string; amount: number; count: number } | null = null;
+  for (const [name, val] of merchantTotals.entries()) {
+    if (!topMerchant || val.amount > topMerchant.amount) {
+      topMerchant = { name, amount: val.amount, count: val.count };
+    }
+  }
+
+  const topCatByFrequency =
+    categoryBreakdown.length > 0
+      ? [...categoryBreakdown].sort((a, b) => {
+          if (b.count !== a.count) return b.count - a.count;
+          return b.total - a.total;
+        })[0]
+      : null;
+
+  const highlights: StatsHighlights = {
+    highestExpense,
+    topMerchant,
+    mostFrequentCategory: topCatByFrequency
+      ? {
+          categoryId: topCatByFrequency.categoryId,
+          name: topCatByFrequency.name,
+          count: topCatByFrequency.count,
+          total: topCatByFrequency.total,
+          percentage: topCatByFrequency.percentage,
+          categoryMeta: topCatByFrequency.categoryMeta,
+        }
+      : null,
+    activeSpendDays: activeSpendDaysSet.size,
+  };
+
+  // ── 6. Sorted Hydrated Transactions List ─────────────────────────────────
+  const sorted = [...fullFiltered].sort((a, b) => {
+    switch (filters.sortBy) {
+      case "oldest": {
+        const diff =
+          new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime();
+        return diff !== 0 ? diff : a.createdAt.localeCompare(b.createdAt);
+      }
+      case "highest":
+        return b.amount - a.amount;
+      case "lowest":
+        return a.amount - b.amount;
+      case "newest":
+      default: {
+        const diff =
+          new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime();
+        return diff !== 0 ? diff : b.createdAt.localeCompare(a.createdAt);
+      }
+    }
+  });
+
+  const transactions: StatsTransactionItem[] = sorted.map((tx) => ({
+    ...tx,
+    assetName: assetMap.get(tx.assetId)?.name ?? "Deleted Account",
+    categoryMeta: getCategoryById(tx.categoryId, tx.type, customCategories),
+  }));
+
+  return {
+    summary: {
+      totalSpent,
+      totalIncome,
+      netSavings,
+      savingsRatePct,
+      avgDailySpend,
+      transactionCount: fullFiltered.length,
+      rangeDays,
+      previousPeriodSpent,
+      previousPeriodIncome,
+      previousPeriodDeltaPct,
+    },
+    trendGranularity,
+    trendPoints,
+    categoryBreakdownType,
+    categoryBreakdown,
+    assetBreakdown,
+    paymentMethodBreakdown,
+    highlights,
+    transactions,
   };
 }
 

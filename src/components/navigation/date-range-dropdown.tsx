@@ -8,12 +8,15 @@ import React, {
 import {
   BackHandler,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
   useColorScheme,
 } from "react-native";
 import { AlertCircle, ChevronLeft, ChevronRight } from "lucide-react-native";
+import { getCalendarDayIndicators, getLocalDateKey } from "@/db/database";
+import { useFinanceStore } from "@/lib/finance-store";
 import { LiquidGlassSurface } from "./liquid-glass-circle-button";
 import Animated, {
   Easing,
@@ -172,6 +175,7 @@ function DateRangeDropdownBody({
   onClose,
 }: Omit<DateRangeDropdownProps, "visible">) {
   const isDark = useColorScheme() === "dark";
+  const { userId, transactions } = useFinanceStore();
   const today = useMemo(() => startOfDay(new Date()), []);
 
   const [viewYear, setViewYear] = useState(value.end.getFullYear());
@@ -248,6 +252,15 @@ function DateRangeDropdownBody({
     return cells;
   }, [viewYear, viewMonth]);
 
+  const dayIndicators = useMemo(() => {
+    if (!userId) return {};
+    const monthStart = new Date(viewYear, viewMonth, 1);
+    const monthEnd = new Date(viewYear, viewMonth + 1, 0);
+    return getCalendarDayIndicators(userId, monthStart, monthEnd);
+    // Recompute whenever transactions change or visible month changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, viewYear, viewMonth, transactions]);
+
   const canGoNextMonth =
     viewYear < today.getFullYear() ||
     (viewYear === today.getFullYear() && viewMonth < today.getMonth());
@@ -306,7 +319,7 @@ function DateRangeDropdownBody({
     setValidationError(null);
   }
 
-  function applyPreset(preset: "week" | "month" | "30d" | "all") {
+  function applyPreset(preset: "week" | "month" | "30d" | "6m" | "all") {
     const end = today;
     if (preset === "all") {
       setDraftAllTime(true);
@@ -329,6 +342,8 @@ function DateRangeDropdownBody({
       );
     } else if (preset === "month") {
       start = new Date(today.getFullYear(), today.getMonth(), 1);
+    } else if (preset === "6m") {
+      start = new Date(today.getFullYear(), today.getMonth() - 5, 1);
     } else {
       start = new Date(
         today.getFullYear(),
@@ -394,12 +409,18 @@ function DateRangeDropdownBody({
               />
 
               {/* Quick Presets */}
-              <View style={styles.presetRow}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.presetRow}
+                className="mb-3"
+              >
                 {(
                   [
                     { key: "week", label: "This Week" },
                     { key: "month", label: "This Month" },
                     { key: "30d", label: "Last 30D" },
+                    { key: "6m", label: "Last 6M" },
                     { key: "all", label: "All Time" },
                   ] as const
                 ).map((p) => {
@@ -419,6 +440,7 @@ function DateRangeDropdownBody({
                       accessibilityRole="button"
                     >
                       <Text
+                        numberOfLines={1}
                         style={[
                           styles.presetText,
                           { color: isActivePreset ? "#FFFFFF" : textPrimary },
@@ -429,7 +451,7 @@ function DateRangeDropdownBody({
                     </Pressable>
                   );
                 })}
-              </View>
+              </ScrollView>
 
               {/* Selected Start / End Summary */}
               <View style={styles.summaryRow}>
@@ -520,6 +542,10 @@ function DateRangeDropdownBody({
                     cell.getTime() > draftStart.getTime() &&
                     cell.getTime() < draftEnd.getTime();
                   const isToday = isSameDay(cell, today);
+                  const dayKey = getLocalDateKey(cell);
+                  const indicator = dayIndicators[dayKey];
+                  const hasExp = Boolean(indicator?.hasExpense);
+                  const hasInc = Boolean(indicator?.hasIncome);
 
                   return (
                     <Pressable
@@ -563,6 +589,24 @@ function DateRangeDropdownBody({
                         >
                           {cell.getDate()}
                         </Text>
+                        <View className="h-[6px] flex-row items-center justify-center gap-1 mt-[1px]">
+                          {hasExp && (
+                            <View
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isSelected ? "bg-white" : "bg-[#007AFF]"
+                              }`}
+                            />
+                          )}
+                          {hasInc && (
+                            <View
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isSelected
+                                  ? "bg-[#4ADE80] border border-white/80"
+                                  : "bg-[#34C759]"
+                              }`}
+                            />
+                          )}
+                        </View>
                       </View>
                     </Pressable>
                   );
@@ -626,10 +670,10 @@ const styles = StyleSheet.create({
   presetRow: {
     flexDirection: "row",
     gap: 8,
-    marginBottom: 12,
+    paddingRight: 4,
   },
   presetChip: {
-    flex: 1,
+    paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 12,
     alignItems: "center",
@@ -685,14 +729,14 @@ const styles = StyleSheet.create({
   },
   dayCell: {
     width: "14.2857%",
-    height: 36,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
   },
   dayInner: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
   },
