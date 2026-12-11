@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +11,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { BlurTargetView } from "expo-blur";
+import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -59,6 +62,13 @@ import { TransactionFormSheet } from "@/components/transactions/TransactionFormS
 import { GlassCard } from "@/components/ui/glass-card";
 import type { TransactionRecord } from "@/db/database";
 import {
+  chatAttachmentSchema,
+  copyAiAttachmentToUploads,
+  normalizeMimeType,
+  resolvePickerAssetSize,
+} from "@/lib/ai-chat-schema";
+import { setPendingAiHandoff } from "@/lib/ai-handoff-store";
+import {
   getCategoryById,
   type CategoryMeta,
   type TransactionType,
@@ -103,15 +113,16 @@ export default function HomeScreen() {
   } = useFinanceStore();
 
   const blurTargetRef = useRef<View | null>(null);
+  const scanBusyRef = useRef(false);
   const { setTabBlurTarget } = useTabBlurTarget();
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
 
   useFocusEffect(
     useCallback(() => {
-      if (blurTargetRef.current) {
+      if (hydrated && blurTargetRef.current) {
         setTabBlurTarget(blurTargetRef);
       }
-    }, [setTabBlurTarget]),
+    }, [hydrated, setTabBlurTarget]),
   );
 
   // Default to Last 30 Days (e.g. Nov 10 – Dec 9)
@@ -139,13 +150,12 @@ export default function HomeScreen() {
   // Transaction Form & Detail Sheets
   const [formOpen, setFormOpen] = useState(false);
   const [formType, setFormType] = useState<TransactionType>("expense");
-  const [formAutoScan, setFormAutoScan] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
   const [detailTx, setDetailTx] = useState<TransactionRecord | null>(null);
   const [currencyOnboardingOpen, setCurrencyOnboardingOpen] = useState(false);
 
   const openNewTransaction = useCallback(
-    (mode: TransactionType, autoScan = false) => {
+    (mode: TransactionType) => {
       Haptics.selectionAsync().catch(() => {});
       if (!hasConfirmedCurrency) {
         setCurrencyOnboardingOpen(true);
@@ -153,7 +163,6 @@ export default function HomeScreen() {
       }
       setEditingTx(null);
       setFormType(mode);
-      setFormAutoScan(autoScan);
       setFormOpen(true);
     },
     [hasConfirmedCurrency],
@@ -163,9 +172,118 @@ export default function HomeScreen() {
     Haptics.selectionAsync().catch(() => {});
     setEditingTx(tx);
     setFormType(tx.type);
-    setFormAutoScan(false);
     setFormOpen(true);
   }, []);
+
+  const handleScanReceipt = useCallback(async () => {
+    if (scanBusyRef.current) return;
+    Haptics.selectionAsync().catch(() => {});
+    if (!hasConfirmedCurrency) {
+      setCurrencyOnboardingOpen(true);
+      return;
+    }
+    if (!user?.id) return;
+
+    scanBusyRef.current = true;
+    try {
+      let perm = await ImagePicker.getCameraPermissionsAsync();
+      if (!perm.granted) {
+        perm = await ImagePicker.requestCameraPermissionsAsync();
+      }
+      if (!perm.granted) {
+        Alert.alert(
+          "Camera Access Required",
+          "Camera access is needed to scan receipts and financial documents.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Open Settings",
+              onPress: () => {
+                void Linking.openSettings();
+              },
+            },
+          ],
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.85,
+        allowsEditing: false,
+      });
+
+      if (result.canceled || !result.assets?.[0]) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      const segment = asset.uri.split("/").pop()?.split("?")[0];
+      const resolvedName =
+        asset.fileName?.trim() ||
+        (segment && segment.trim().length > 0 ? segment : "receipt.jpg");
+      const resolvedMime = normalizeMimeType(
+        asset.mimeType,
+        resolvedName,
+        asset.uri,
+      );
+      const resolvedSize = await resolvePickerAssetSize(
+        asset.uri,
+        asset.fileSize,
+      );
+
+      const parsed = chatAttachmentSchema.safeParse({
+        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        kind: "image",
+        uri: asset.uri,
+        name: resolvedName,
+        mimeType: resolvedMime,
+        size: resolvedSize,
+      });
+
+      if (!parsed.success) {
+        const msg =
+          parsed.error.issues[0]?.message ??
+          "Please capture a valid JPG, PNG, WebP, or HEIC image (5 MB max).";
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+          () => {},
+        );
+        Alert.alert("Unable to Attach Image", msg);
+        return;
+      }
+
+      const persisted = await copyAiAttachmentToUploads(parsed.data, user.id);
+
+      setPendingAiHandoff({
+        attachment: persisted,
+        suggestedPrompt:
+          "I uploaded a receipt/document image. Please scan it, extract all required values, and add it as an expense or income as per the document.",
+        quickSuggestions: [
+          "Scan & add as Expense",
+          "Scan & add as Income",
+          "Extract itemized bill details",
+        ],
+        createdAt: Date.now(),
+      });
+
+      Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      ).catch(() => {});
+      router.navigate("/(tabs)/ai");
+    } catch (err) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+        () => {},
+      );
+      Alert.alert(
+        "Scan Failed",
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "Could not capture receipt image. Please try again.",
+      );
+    } finally {
+      scanBusyRef.current = false;
+    }
+  }, [hasConfirmedCurrency, router, user]);
 
   const assetMap = useMemo(
     () => new Map(assets.map((a) => [a.id, a])),
@@ -517,7 +635,7 @@ export default function HomeScreen() {
               label="Expense"
               isDark={isDark}
               accent
-              onPress={() => openNewTransaction("expense", false)}
+              onPress={() => openNewTransaction("expense")}
             />
             <ActionBtn
               icon={
@@ -529,7 +647,7 @@ export default function HomeScreen() {
               }
               label="Income"
               isDark={isDark}
-              onPress={() => openNewTransaction("income", false)}
+              onPress={() => openNewTransaction("income")}
             />
             <ActionBtn
               icon={
@@ -558,7 +676,7 @@ export default function HomeScreen() {
               }
               label="Scan"
               isDark={isDark}
-              onPress={() => openNewTransaction("expense", true)}
+              onPress={() => void handleScanReceipt()}
             />
           </View>
 
@@ -823,7 +941,7 @@ export default function HomeScreen() {
                 breakdown automatically.
               </Text>
               <Pressable
-                onPress={() => openNewTransaction("expense", false)}
+                onPress={() => openNewTransaction("expense")}
                 className="mt-4 flex-row items-center gap-1.5 px-4 h-10 rounded-full bg-[#007AFF] active:opacity-85"
               >
                 <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
@@ -1066,11 +1184,9 @@ export default function HomeScreen() {
         visible={formOpen}
         initialType={formType}
         editingTransaction={editingTx}
-        autoTriggerScanReceipt={formAutoScan}
         onClose={() => {
           setFormOpen(false);
           setEditingTx(null);
-          setFormAutoScan(false);
         }}
       />
 
