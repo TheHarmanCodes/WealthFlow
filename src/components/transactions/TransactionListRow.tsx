@@ -242,7 +242,11 @@ export function TransactionListRow({
               }
         }
         accessibilityRole="button"
-        accessibilityLabel={`${tx.title} ${isIncome ? "+" : "-"}${formattedAmount}`}
+        accessibilityLabel={
+          balancesHidden
+            ? `${tx.title}, amount hidden`
+            : `${tx.title} ${isIncome ? "+" : "-"}${formattedAmount}`
+        }
         style={styles.rowInner}
       >
         <CategoryBadge category={category} size={42} borderRadius={14} />

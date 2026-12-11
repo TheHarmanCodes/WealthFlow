@@ -16,7 +16,7 @@ import {
   type lineDataItem,
 } from "react-native-gifted-charts";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { StatsTrendPoint } from "@/db/database";
+import type { StatsTrendPoint, StatsTypeFilter } from "@/db/database";
 import { formatCurrency, getCurrencySymbol } from "@/lib/currency";
 
 type ChartMode = "expense" | "in_out" | "trend";
@@ -25,15 +25,15 @@ export interface StatsTrendChartProps {
   points: StatsTrendPoint[];
   granularity: "daily" | "monthly";
   periodLabel?: string;
+  typeFilter?: StatsTypeFilter;
   currency: string;
   balancesHidden?: boolean;
   defaultMode?: ChartMode;
 }
 
-interface CalloutInfo {
-  label: string;
-  valueText: string;
-  color: string;
+interface SelectedBucket {
+  dateKey: string;
+  series: "expense" | "income";
 }
 
 function formatCompactYAxis(value: number, symbol: string): string {
@@ -106,42 +106,41 @@ function computeChartMetrics(
 function buildChartDatasets({
   points,
   mode,
+  primarySeries,
   labelInterval,
   axisColor,
-  currency,
-  balancesHidden,
   barWidth,
   spacing,
   innerGap,
-  onSelectCallout,
+  onSelectBucket,
 }: {
   points: StatsTrendPoint[];
   mode: ChartMode;
+  primarySeries: "expense" | "income";
   labelInterval: number;
   axisColor: string;
-  currency: string;
-  balancesHidden: boolean;
   barWidth: number;
   spacing: number;
   innerGap: number;
-  onSelectCallout: (info: CalloutInfo) => void;
+  onSelectBucket: (bucket: SelectedBucket) => void;
 }): { barData: barDataItem[]; lineData: lineDataItem[] } {
+  const isIncomePrimary = primarySeries === "income";
+  const primaryColor = isIncomePrimary ? "#34C759" : "#007AFF";
+
   if (mode === "trend") {
     const lineData: lineDataItem[] = points.map((pt, idx) => {
       const showLabel = idx % labelInterval === 0 || idx === points.length - 1;
+      const val = isIncomePrimary ? pt.income : pt.expense;
       return {
-        value: pt.expense,
+        value: val,
         label: showLabel ? pt.label : "",
         labelTextStyle: { color: axisColor, fontSize: 10 },
-        dataPointColor: "#007AFF",
+        dataPointColor: primaryColor,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
-          onSelectCallout({
-            label: `${pt.fullLabel} · Expense`,
-            valueText: balancesHidden
-              ? "••••"
-              : formatCurrency(pt.expense, currency),
-            color: "#007AFF",
+          onSelectBucket({
+            dateKey: pt.dateKey,
+            series: primarySeries,
           });
         },
       };
@@ -164,12 +163,9 @@ function buildChartDatasets({
         barBorderTopRightRadius: 6,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
-          onSelectCallout({
-            label: `${pt.fullLabel} · Income`,
-            valueText: balancesHidden
-              ? "••••"
-              : formatCurrency(pt.income, currency),
-            color: "#34C759",
+          onSelectBucket({
+            dateKey: pt.dateKey,
+            series: "income",
           });
         },
       });
@@ -181,12 +177,9 @@ function buildChartDatasets({
         barBorderTopRightRadius: 6,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
-          onSelectCallout({
-            label: `${pt.fullLabel} · Expense`,
-            valueText: balancesHidden
-              ? "••••"
-              : formatCurrency(pt.expense, currency),
-            color: "#007AFF",
+          onSelectBucket({
+            dateKey: pt.dateKey,
+            series: "expense",
           });
         },
       });
@@ -196,22 +189,20 @@ function buildChartDatasets({
 
   const singleBars: barDataItem[] = points.map((pt, idx) => {
     const showLabel = idx % labelInterval === 0 || idx === points.length - 1;
+    const val = isIncomePrimary ? pt.income : pt.expense;
     return {
-      value: pt.expense,
+      value: val,
       label: showLabel ? pt.label : "",
       labelWidth: Math.max(34, barWidth + spacing),
       labelTextStyle: { color: axisColor, fontSize: 10 },
-      frontColor: "#007AFF",
+      frontColor: primaryColor,
       barBorderTopLeftRadius: 6,
       barBorderTopRightRadius: 6,
       onPress: () => {
         Haptics.selectionAsync().catch(() => {});
-        onSelectCallout({
-          label: `${pt.fullLabel} · Expense`,
-          valueText: balancesHidden
-            ? "••••"
-            : formatCurrency(pt.expense, currency),
-          color: "#007AFF",
+        onSelectBucket({
+          dateKey: pt.dateKey,
+          series: primarySeries,
         });
       },
     };
@@ -224,6 +215,7 @@ export function StatsTrendChart({
   points,
   granularity,
   periodLabel,
+  typeFilter = "all",
   currency,
   balancesHidden = false,
   defaultMode = "expense",
@@ -233,10 +225,58 @@ export function StatsTrendChart({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [mode, setMode] = useState<ChartMode>(defaultMode);
-  const [selectedCallout, setSelectedCallout] = useState<CalloutInfo | null>(
+  const [selectedBucket, setSelectedBucket] = useState<SelectedBucket | null>(
     null,
   );
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+
+  const isIncomeOnly = typeFilter === "income";
+  const primarySeries: "expense" | "income" = isIncomeOnly
+    ? "income"
+    : "expense";
+  const primaryColor = isIncomeOnly ? "#34C759" : "#007AFF";
+  const primaryFillStart = isIncomeOnly
+    ? "rgba(52, 199, 89, 0.28)"
+    : "rgba(0, 122, 255, 0.28)";
+  const primaryFillEnd = isIncomeOnly
+    ? "rgba(52, 199, 89, 0.01)"
+    : "rgba(0, 122, 255, 0.01)";
+
+  const effectiveMode: ChartMode =
+    isIncomeOnly && mode === "in_out" ? "expense" : mode;
+
+  const availableTabs = useMemo(() => {
+    if (isIncomeOnly) {
+      return [
+        { key: "expense" as const, label: "Income" },
+        { key: "trend" as const, label: "Trend" },
+      ];
+    }
+    return [
+      { key: "expense" as const, label: "Expense" },
+      { key: "in_out" as const, label: "In vs Out" },
+      { key: "trend" as const, label: "Trend" },
+    ];
+  }, [isIncomeOnly]);
+
+  const selectedCallout = useMemo(() => {
+    if (!selectedBucket) return null;
+    if (typeFilter === "income" && selectedBucket.series === "expense") {
+      return null;
+    }
+    if (typeFilter === "expense" && selectedBucket.series === "income") {
+      return null;
+    }
+    const pt = points.find((p) => p.dateKey === selectedBucket.dateKey);
+    if (!pt) return null;
+    const isInc = selectedBucket.series === "income";
+    const amount = isInc ? pt.income : pt.expense;
+    return {
+      label: `${pt.fullLabel} · ${isInc ? "Income" : "Expense"}`,
+      valueText: balancesHidden ? "••••" : formatCurrency(amount, currency),
+      color: isInc ? "#34C759" : "#007AFF",
+    };
+  }, [balancesHidden, currency, points, selectedBucket, typeFilter]);
 
   const symbol = getCurrencySymbol(currency);
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
@@ -264,32 +304,36 @@ export function StatsTrendChart({
   }, [points.length]);
 
   const portraitMetrics = useMemo(
-    () => computeChartMetrics(portraitChartWidth, points.length, mode, false),
-    [mode, points.length, portraitChartWidth],
+    () =>
+      computeChartMetrics(
+        portraitChartWidth,
+        points.length,
+        effectiveMode,
+        false,
+      ),
+    [effectiveMode, points.length, portraitChartWidth],
   );
 
   const portraitDatasets = useMemo(
     () =>
       buildChartDatasets({
         points,
-        mode,
+        mode: effectiveMode,
+        primarySeries,
         labelInterval: portraitLabelInterval,
         axisColor,
-        currency,
-        balancesHidden,
         barWidth: portraitMetrics.barWidth,
         spacing: portraitMetrics.spacing,
         innerGap: portraitMetrics.innerGap,
-        onSelectCallout: setSelectedCallout,
+        onSelectBucket: setSelectedBucket,
       }),
     [
       axisColor,
-      balancesHidden,
-      currency,
-      mode,
+      effectiveMode,
       points,
       portraitLabelInterval,
       portraitMetrics,
+      primarySeries,
     ],
   );
 
@@ -316,38 +360,36 @@ export function StatsTrendChart({
   }, [points.length]);
 
   const fsMetrics = useMemo(
-    () => computeChartMetrics(fsChartWidth, points.length, mode, true),
-    [fsChartWidth, mode, points.length],
+    () => computeChartMetrics(fsChartWidth, points.length, effectiveMode, true),
+    [effectiveMode, fsChartWidth, points.length],
   );
 
   const fsDatasets = useMemo(
     () =>
       buildChartDatasets({
         points,
-        mode,
+        mode: effectiveMode,
+        primarySeries,
         labelInterval: fsLabelInterval,
         axisColor,
-        currency,
-        balancesHidden,
         barWidth: fsMetrics.barWidth,
         spacing: fsMetrics.spacing,
         innerGap: fsMetrics.innerGap,
-        onSelectCallout: setSelectedCallout,
+        onSelectBucket: setSelectedBucket,
       }),
     [
       axisColor,
-      balancesHidden,
-      currency,
+      effectiveMode,
       fsLabelInterval,
       fsMetrics,
-      mode,
       points,
+      primarySeries,
     ],
   );
 
   const handleSwitchMode = (nextMode: ChartMode) => {
     Haptics.selectionAsync().catch(() => {});
-    setSelectedCallout(null);
+    setSelectedBucket(null);
     setMode(nextMode);
   };
 
@@ -408,14 +450,8 @@ export function StatsTrendChart({
           style={{ backgroundColor: segBg, borderCurve: "continuous" }}
           className="flex-row items-center p-[3px] rounded-xl mb-3"
         >
-          {(
-            [
-              { key: "expense", label: "Expense" },
-              { key: "in_out", label: "In vs Out" },
-              { key: "trend", label: "Trend" },
-            ] as const
-          ).map((tab) => {
-            const active = mode === tab.key;
+          {availableTabs.map((tab) => {
+            const active = effectiveMode === tab.key;
             return (
               <Pressable
                 key={tab.key}
@@ -442,7 +478,7 @@ export function StatsTrendChart({
         {/* Legend & Floating Selected Value Callout Pill */}
         <View className="flex-row items-center justify-between mb-3 min-h-[28px] gap-2">
           <View className="flex-row items-center gap-3">
-            {mode === "in_out" && (
+            {(effectiveMode === "in_out" || isIncomeOnly) && (
               <View className="flex-row items-center gap-1.5">
                 <View className="w-2.5 h-2.5 rounded-full bg-[#34C759]" />
                 <Text
@@ -453,15 +489,17 @@ export function StatsTrendChart({
                 </Text>
               </View>
             )}
-            <View className="flex-row items-center gap-1.5">
-              <View className="w-2.5 h-2.5 rounded-full bg-[#007AFF]" />
-              <Text
-                style={{ color: textSecondary }}
-                className="text-[11px] font-jakarta-semibold"
-              >
-                Expense
-              </Text>
-            </View>
+            {!isIncomeOnly && (
+              <View className="flex-row items-center gap-1.5">
+                <View className="w-2.5 h-2.5 rounded-full bg-[#007AFF]" />
+                <Text
+                  style={{ color: textSecondary }}
+                  className="text-[11px] font-jakarta-semibold"
+                >
+                  Expense
+                </Text>
+              </View>
+            )}
           </View>
 
           {selectedCallout ? (
@@ -502,7 +540,7 @@ export function StatsTrendChart({
               style={{ color: textSecondary }}
               className="text-[11px] font-jakarta"
             >
-              Tap {mode === "trend" ? "or scrub chart" : "bars to inspect"}
+              Tap {effectiveMode === "trend" ? "or scrub chart" : "bars to inspect"}
             </Text>
           )}
         </View>
@@ -517,7 +555,7 @@ export function StatsTrendChart({
               No cashflow activity recorded for this filter.
             </Text>
           </View>
-        ) : mode === "trend" ? (
+        ) : effectiveMode === "trend" ? (
           <View className="overflow-hidden pt-2">
             <LineChart
               data={portraitDatasets.lineData}
@@ -526,14 +564,14 @@ export function StatsTrendChart({
               spacing={portraitMetrics.lineSpacing}
               initialSpacing={portraitMetrics.initialSpacing}
               endSpacing={portraitMetrics.endSpacing}
-              color="#007AFF"
+              color={primaryColor}
               thickness={2.6}
               areaChart
               curved
-              startFillColor="rgba(0, 122, 255, 0.28)"
-              endFillColor="rgba(0, 122, 255, 0.01)"
+              startFillColor={primaryFillStart}
+              endFillColor={primaryFillEnd}
               dataPointsRadius={points.length > 20 ? 2.5 : 4}
-              dataPointsColor="#007AFF"
+              dataPointsColor={primaryColor}
               noOfSections={4}
               yAxisThickness={0}
               xAxisThickness={1}
@@ -551,7 +589,7 @@ export function StatsTrendChart({
                 pointerStripHeight: 145,
                 pointerStripColor: ruleColor,
                 pointerStripWidth: 1.5,
-                pointerColor: "#007AFF",
+                pointerColor: primaryColor,
                 radius: 5,
                 pointerLabelWidth: 120,
                 pointerLabelHeight: 46,
@@ -584,7 +622,7 @@ export function StatsTrendChart({
         ) : (
           <View className="overflow-hidden pt-2">
             <BarChart
-              key={`portrait_${mode}_${points.length}_${portraitChartWidth}`}
+              key={`portrait_${effectiveMode}_${primarySeries}_${points.length}_${portraitChartWidth}`}
               data={portraitDatasets.barData}
               width={portraitChartWidth}
               height={165}
@@ -673,14 +711,8 @@ export function StatsTrendChart({
                 style={{ backgroundColor: segBg, borderCurve: "continuous" }}
                 className="flex-row items-center p-[3px] rounded-xl"
               >
-                {(
-                  [
-                    { key: "expense", label: "Expense" },
-                    { key: "in_out", label: "In vs Out" },
-                    { key: "trend", label: "Trend" },
-                  ] as const
-                ).map((tab) => {
-                  const active = mode === tab.key;
+                {availableTabs.map((tab) => {
+                  const active = effectiveMode === tab.key;
                   return (
                     <Pressable
                       key={tab.key}
@@ -782,7 +814,7 @@ export function StatsTrendChart({
                     No cashflow activity recorded for this filter.
                   </Text>
                 </View>
-              ) : mode === "trend" ? (
+              ) : effectiveMode === "trend" ? (
                 <View className="overflow-hidden">
                   <LineChart
                     data={fsDatasets.lineData}
@@ -791,14 +823,14 @@ export function StatsTrendChart({
                     spacing={fsMetrics.lineSpacing}
                     initialSpacing={fsMetrics.initialSpacing}
                     endSpacing={fsMetrics.endSpacing}
-                    color="#007AFF"
+                    color={primaryColor}
                     thickness={3}
                     areaChart
                     curved
-                    startFillColor="rgba(0, 122, 255, 0.28)"
-                    endFillColor="rgba(0, 122, 255, 0.01)"
+                    startFillColor={primaryFillStart}
+                    endFillColor={primaryFillEnd}
                     dataPointsRadius={4.5}
-                    dataPointsColor="#007AFF"
+                    dataPointsColor={primaryColor}
                     noOfSections={5}
                     yAxisThickness={0}
                     xAxisThickness={1}
@@ -814,7 +846,7 @@ export function StatsTrendChart({
                       pointerStripHeight: fsChartHeight - 10,
                       pointerStripColor: ruleColor,
                       pointerStripWidth: 1.5,
-                      pointerColor: "#007AFF",
+                      pointerColor: primaryColor,
                       radius: 5.5,
                       pointerLabelWidth: 120,
                       pointerLabelHeight: 44,
@@ -850,7 +882,7 @@ export function StatsTrendChart({
               ) : (
                 <View className="overflow-hidden">
                   <BarChart
-                    key={`fs_${mode}_${points.length}_${fsChartWidth}`}
+                    key={`fs_${effectiveMode}_${primarySeries}_${points.length}_${fsChartWidth}`}
                     data={fsDatasets.barData}
                     width={fsChartWidth}
                     height={fsChartHeight}

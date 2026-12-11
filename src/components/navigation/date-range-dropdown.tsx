@@ -546,6 +546,14 @@ function DateRangeDropdownBody({
                   const indicator = dayIndicators[dayKey];
                   const hasExp = Boolean(indicator?.hasExpense);
                   const hasInc = Boolean(indicator?.hasIncome);
+                  const baseLabel = `${MONTH_NAMES[cell.getMonth()]} ${cell.getDate()}`;
+                  const activityLabels: string[] = [];
+                  if (hasExp) activityLabels.push("has expenses");
+                  if (hasInc) activityLabels.push("has income");
+                  const dayAccessibilityLabel =
+                    activityLabels.length > 0
+                      ? `${baseLabel}, ${activityLabels.join(" and ")}`
+                      : baseLabel;
 
                   return (
                     <Pressable
@@ -553,7 +561,7 @@ function DateRangeDropdownBody({
                       onPress={() => handleDayPress(cell)}
                       style={styles.dayCell}
                       accessibilityRole="button"
-                      accessibilityLabel={`${MONTH_NAMES[cell.getMonth()]} ${cell.getDate()}`}
+                      accessibilityLabel={dayAccessibilityLabel}
                     >
                       <View
                         style={[

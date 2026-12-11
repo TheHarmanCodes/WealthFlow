@@ -12,6 +12,7 @@ import {
 } from "@/lib/ai-chat-schema";
 import type { LucideIcon } from "lucide-react-native";
 import {
+  getCategoriesByType,
   getCategoryById,
   getOtherCategoryId,
   getPaymentMethodLabel,
@@ -2327,44 +2328,125 @@ export function getStatsDashboardData(
   } else {
     const startCursor = new Date(effectiveStartMs);
     const endCursor = new Date(endMs);
-    const cursor = new Date(startCursor.getFullYear(), startCursor.getMonth(), 1);
-    const endMonthStart = new Date(endCursor.getFullYear(), endCursor.getMonth(), 1);
-    let safety = 0;
-    while (cursor <= endMonthStart && safety < 36) {
-      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
-      bucketMap.set(key, {
-        label: cursor.toLocaleDateString("en-US", { month: "short" }),
-        fullLabel: cursor.toLocaleDateString("en-US", {
-          month: "long",
-          year: "numeric",
-        }),
-        expense: 0,
-        income: 0,
-      });
-      cursor.setMonth(cursor.getMonth() + 1);
-      safety += 1;
-    }
-    for (const tx of fullFiltered) {
-      const dt = new Date(tx.occurredAt);
-      if (Number.isNaN(dt.getTime())) continue;
-      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
-      let bucket = bucketMap.get(key);
-      if (!bucket) {
-        bucket = {
-          label: dt.toLocaleDateString("en-US", { month: "short" }),
-          fullLabel: dt.toLocaleDateString("en-US", {
+    const monthSpan =
+      (endCursor.getFullYear() - startCursor.getFullYear()) * 12 +
+      (endCursor.getMonth() - startCursor.getMonth()) +
+      1;
+
+    if (monthSpan <= 36) {
+      const cursor = new Date(
+        startCursor.getFullYear(),
+        startCursor.getMonth(),
+        1,
+      );
+      const endMonthStart = new Date(
+        endCursor.getFullYear(),
+        endCursor.getMonth(),
+        1,
+      );
+      while (cursor <= endMonthStart) {
+        const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
+        bucketMap.set(key, {
+          label: cursor.toLocaleDateString("en-US", { month: "short" }),
+          fullLabel: cursor.toLocaleDateString("en-US", {
             month: "long",
             year: "numeric",
           }),
           expense: 0,
           income: 0,
-        };
-        bucketMap.set(key, bucket);
+        });
+        cursor.setMonth(cursor.getMonth() + 1);
       }
-      if (tx.type === "expense") {
-        bucket.expense = roundMoney(bucket.expense + tx.amount);
-      } else {
-        bucket.income = roundMoney(bucket.income + tx.amount);
+      for (const tx of fullFiltered) {
+        const dt = new Date(tx.occurredAt);
+        if (Number.isNaN(dt.getTime())) continue;
+        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+        let bucket = bucketMap.get(key);
+        if (!bucket) {
+          bucket = {
+            label: dt.toLocaleDateString("en-US", { month: "short" }),
+            fullLabel: dt.toLocaleDateString("en-US", {
+              month: "long",
+              year: "numeric",
+            }),
+            expense: 0,
+            income: 0,
+          };
+          bucketMap.set(key, bucket);
+        }
+        if (tx.type === "expense") {
+          bucket.expense = roundMoney(bucket.expense + tx.amount);
+        } else {
+          bucket.income = roundMoney(bucket.income + tx.amount);
+        }
+      }
+    } else if (monthSpan <= 144) {
+      // Long range (3-12 years): quarterly buckets preserving all empty quarters
+      let qYear = startCursor.getFullYear();
+      let qNum = Math.floor(startCursor.getMonth() / 3) + 1;
+      const endYear = endCursor.getFullYear();
+      const endQ = Math.floor(endCursor.getMonth() / 3) + 1;
+      while (qYear < endYear || (qYear === endYear && qNum <= endQ)) {
+        const key = `${qYear}-Q${qNum}`;
+        bucketMap.set(key, {
+          label: `Q${qNum} '${String(qYear).slice(-2)}`,
+          fullLabel: `Q${qNum} ${qYear}`,
+          expense: 0,
+          income: 0,
+        });
+        qNum += 1;
+        if (qNum > 4) {
+          qNum = 1;
+          qYear += 1;
+        }
+      }
+      for (const tx of fullFiltered) {
+        const dt = new Date(tx.occurredAt);
+        if (Number.isNaN(dt.getTime())) continue;
+        const yr = dt.getFullYear();
+        const q = Math.floor(dt.getMonth() / 3) + 1;
+        const key = `${yr}-Q${q}`;
+        let bucket = bucketMap.get(key);
+        if (!bucket) {
+          bucket = {
+            label: `Q${q} '${String(yr).slice(-2)}`,
+            fullLabel: `Q${q} ${yr}`,
+            expense: 0,
+            income: 0,
+          };
+          bucketMap.set(key, bucket);
+        }
+        if (tx.type === "expense") {
+          bucket.expense = roundMoney(bucket.expense + tx.amount);
+        } else {
+          bucket.income = roundMoney(bucket.income + tx.amount);
+        }
+      }
+    } else {
+      // Very long range (>12 years): yearly buckets preserving all empty years
+      for (let yr = startCursor.getFullYear(); yr <= endCursor.getFullYear(); yr += 1) {
+        const key = String(yr);
+        bucketMap.set(key, {
+          label: key,
+          fullLabel: key,
+          expense: 0,
+          income: 0,
+        });
+      }
+      for (const tx of fullFiltered) {
+        const dt = new Date(tx.occurredAt);
+        if (Number.isNaN(dt.getTime())) continue;
+        const key = String(dt.getFullYear());
+        let bucket = bucketMap.get(key);
+        if (!bucket) {
+          bucket = { label: key, fullLabel: key, expense: 0, income: 0 };
+          bucketMap.set(key, bucket);
+        }
+        if (tx.type === "expense") {
+          bucket.expense = roundMoney(bucket.expense + tx.amount);
+        } else {
+          bucket.income = roundMoney(bucket.income + tx.amount);
+        }
       }
     }
   }
@@ -2381,14 +2463,31 @@ export function getStatsDashboardData(
 
   // ── 3. Category Breakdown ────────────────────────────────────────────────
   const hasAnyExpenseInScope = assetScoped.some((tx) => tx.type === "expense");
+  const selectedCategoryType: TransactionType | null = (() => {
+    if (filters.categoryId === "all") return null;
+    if (
+      getCategoriesByType("income", customCategories).some(
+        (c) => c.id === filters.categoryId,
+      )
+    ) {
+      return "income";
+    }
+    if (
+      getCategoriesByType("expense", customCategories).some(
+        (c) => c.id === filters.categoryId,
+      )
+    ) {
+      return "expense";
+    }
+    return null;
+  })();
+
   const categoryBreakdownType: TransactionType =
     filters.typeFilter === "income"
       ? "income"
       : filters.typeFilter === "expense"
         ? "expense"
-        : hasAnyExpenseInScope
-          ? "expense"
-          : "income";
+        : selectedCategoryType ?? (hasAnyExpenseInScope ? "expense" : "income");
 
   const catTotals = new Map<string, { total: number; count: number }>();
   let catDenominator = 0;
@@ -2450,9 +2549,7 @@ export function getStatsDashboardData(
       ? inc
       : filters.typeFilter === "expense"
         ? s
-        : s > 0
-          ? s
-          : inc;
+        : roundMoney(s + inc);
 
   const rawAssetList = Array.from(assetAgg.entries()).map(([assetId, agg]) => {
     const asset = assetMap.get(assetId);
@@ -2531,13 +2628,62 @@ export function getStatsDashboardData(
     }
   }
 
-  const topCatByFrequency =
-    categoryBreakdown.length > 0
-      ? [...categoryBreakdown].sort((a, b) => {
+  const filteredCatCounts = new Map<
+    string,
+    { categoryId: string; type: TransactionType; total: number; count: number }
+  >();
+  let filteredCatExpenseTotal = 0;
+  let filteredCatIncomeTotal = 0;
+  for (const tx of fullFiltered) {
+    if (tx.type === "expense") {
+      filteredCatExpenseTotal = roundMoney(filteredCatExpenseTotal + tx.amount);
+    } else {
+      filteredCatIncomeTotal = roundMoney(filteredCatIncomeTotal + tx.amount);
+    }
+    const key = `${tx.type}:${tx.categoryId}`;
+    const entry = filteredCatCounts.get(key) ?? {
+      categoryId: tx.categoryId,
+      type: tx.type,
+      total: 0,
+      count: 0,
+    };
+    entry.total = roundMoney(entry.total + tx.amount);
+    entry.count += 1;
+    filteredCatCounts.set(key, entry);
+  }
+
+  const topFilteredCat =
+    filteredCatCounts.size > 0
+      ? Array.from(filteredCatCounts.values()).sort((a, b) => {
           if (b.count !== a.count) return b.count - a.count;
           return b.total - a.total;
         })[0]
       : null;
+
+  const topCatByFrequency = topFilteredCat
+    ? (() => {
+        const denom =
+          topFilteredCat.type === "expense"
+            ? filteredCatExpenseTotal
+            : filteredCatIncomeTotal;
+        const meta = getCategoryById(
+          topFilteredCat.categoryId,
+          topFilteredCat.type,
+          customCategories,
+        );
+        return {
+          categoryId: topFilteredCat.categoryId,
+          name: meta.label,
+          count: topFilteredCat.count,
+          total: topFilteredCat.total,
+          percentage:
+            denom > 0
+              ? Math.round((topFilteredCat.total / denom) * 1000) / 10
+              : 0,
+          categoryMeta: meta,
+        };
+      })()
+    : null;
 
   const highlights: StatsHighlights = {
     highestExpense,

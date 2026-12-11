@@ -119,6 +119,7 @@ function TransactionDetailBody({
   const [deleting, setDeleting] = useState(false);
   const [webConfirmDelete, setWebConfirmDelete] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<TransactionAttachment | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -167,11 +168,28 @@ function TransactionDetailBody({
 
   const handleCopyRef = async () => {
     if (!liveTx.referenceId) return;
-    await Clipboard.setStringAsync(liveTx.referenceId).catch(() => {});
-    Haptics.selectionAsync().catch(() => {});
-    setCopiedRef(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = setTimeout(() => setCopiedRef(false), 2000);
+    setCopyError(false);
+    try {
+      const ok = await Clipboard.setStringAsync(liveTx.referenceId);
+      if (ok === true) {
+        Haptics.selectionAsync().catch(() => {});
+        setCopiedRef(true);
+        copyTimerRef.current = setTimeout(() => setCopiedRef(false), 2000);
+      } else {
+        setCopiedRef(false);
+        setCopyError(true);
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Error,
+        ).catch(() => {});
+      }
+    } catch {
+      setCopiedRef(false);
+      setCopyError(true);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+        () => {},
+      );
+    }
   };
 
   const executeDelete = async () => {
@@ -198,7 +216,7 @@ function TransactionDetailBody({
       `Delete “${liveTx.title}”?`,
       `This will reverse ${formatCurrency(liveTx.amount, currencyCode)} on ${
         linkedAsset?.name ?? "your linked card"
-      } and permanently remove any attached receipts.`,
+      } and attempt to clean up any attached receipt files from this device.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -548,7 +566,9 @@ function TransactionDetailBody({
                       className={`flex-row items-center gap-1 px-2 py-0.5 rounded-full ${
                         copiedRef
                           ? "bg-[#34C759]/15"
-                          : "bg-black/[0.05] dark:bg-white/[0.09]"
+                          : copyError
+                            ? "bg-[#FF3B30]/15"
+                            : "bg-black/[0.05] dark:bg-white/[0.09]"
                       }`}
                     >
                       {copiedRef ? (
@@ -558,6 +578,10 @@ function TransactionDetailBody({
                             Copied
                           </Text>
                         </>
+                      ) : copyError ? (
+                        <Text className="text-[10px] font-jakarta-bold text-[#FF3B30]">
+                          Failed · Retry
+                        </Text>
                       ) : (
                         <Copy size={11} color={textMuted} strokeWidth={2.2} />
                       )}

@@ -5,6 +5,7 @@ import { Pressable, Text, View, useColorScheme } from "react-native";
 import type {
   StatsAssetBreakdownItem,
   StatsPaymentBreakdownItem,
+  StatsTypeFilter,
 } from "@/db/database";
 import { formatCurrency } from "@/lib/currency";
 
@@ -14,6 +15,7 @@ export interface StatsAssetBreakdownProps {
   assetBreakdown: StatsAssetBreakdownItem[];
   paymentBreakdown: StatsPaymentBreakdownItem[];
   selectedAssetId: string | "all";
+  typeFilter?: StatsTypeFilter;
   currency: string;
   balancesHidden?: boolean;
   onToggleAsset: (assetId: string) => void;
@@ -32,6 +34,7 @@ export function StatsAssetBreakdown({
   assetBreakdown,
   paymentBreakdown,
   selectedAssetId,
+  typeFilter = "all",
   currency,
   balancesHidden = false,
   onToggleAsset,
@@ -71,8 +74,16 @@ export function StatsAssetBreakdown({
             className="text-[12px] font-jakarta mt-0.5"
           >
             {activeTab === "asset"
-              ? "Tap an account to filter by card"
-              : "Distribution by payment rail"}
+              ? typeFilter === "all"
+                ? "Volume (spent + income) · Tap to filter"
+                : typeFilter === "income"
+                  ? "Income by card · Tap to filter"
+                  : "Spent by card · Tap to filter"
+              : typeFilter === "all"
+                ? "Volume (spent + income) by payment mode"
+                : typeFilter === "income"
+                  ? "Income by payment mode"
+                  : "Spent by payment mode"}
           </Text>
         </View>
 

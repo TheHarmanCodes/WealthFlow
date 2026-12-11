@@ -66,6 +66,7 @@ import { TransactionListRow } from "@/components/transactions/TransactionListRow
 import {
   getLocalDateKey,
   getStatsDashboardData,
+  type StatsDashboardData,
   type StatsSortBy,
   type StatsTransactionItem,
   type StatsTypeFilter,
@@ -121,7 +122,8 @@ const SORT_OPTIONS: { key: StatsSortBy; label: string; shortLabel: string }[] = 
 ];
 
 function csvEscape(value: string): string {
-  const safe = value.replace(/"/g, '""');
+  const neutralized = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  const safe = neutralized.replace(/"/g, '""');
   return `"${safe}"`;
 }
 
@@ -173,11 +175,26 @@ export default function StatsScreen() {
   const [detailTx, setDetailTx] = useState<TransactionRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
+  const [analyticsRetryNonce, setAnalyticsRetryNonce] = useState(0);
 
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textSecondary = isDark ? "#8E8E93" : "#6E6E73";
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
   const borderColor = isDark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)";
+
+  const pickerCategories = useMemo(() => {
+    const exp = getCategoriesByType("expense", customCategories);
+    const inc = getCategoriesByType("income", customCategories);
+    if (typeFilter === "expense") return exp;
+    if (typeFilter === "income") return inc;
+    // Combine distinct categories when viewing All
+    const seen = new Set<string>();
+    return [...exp, ...inc].filter((cat) => {
+      if (seen.has(cat.id)) return false;
+      seen.add(cat.id);
+      return true;
+    });
+  }, [customCategories, typeFilter]);
 
   // Reset assetId / categoryId if deleted from SQLite underneath
   const safeAssetId = useMemo(() => {
@@ -185,18 +202,41 @@ export default function StatsScreen() {
     return assets.some((a) => a.id === assetId) ? assetId : "all";
   }, [assetId, assets]);
 
-  const statsData = useMemo(() => {
-    if (!userId || !hydrated) return null;
-    return getStatsDashboardData(userId, {
-      startDate: dateRange.start,
-      endDate: dateRange.end,
-      isAllTime: dateRange.isAllTime,
-      typeFilter,
-      assetId: safeAssetId,
-      categoryId,
-      sortBy,
-      searchQuery,
-    });
+  const safeCategoryId = useMemo(() => {
+    if (categoryId === "all") return "all";
+    return pickerCategories.some((c) => c.id === categoryId)
+      ? categoryId
+      : "all";
+  }, [categoryId, pickerCategories]);
+
+  const { statsData, statsError } = useMemo<{
+    statsData: StatsDashboardData | null;
+    statsError: string | null;
+  }>(() => {
+    if (!userId || !hydrated) {
+      return { statsData: null, statsError: null };
+    }
+    try {
+      const data = getStatsDashboardData(userId, {
+        startDate: dateRange.start,
+        endDate: dateRange.end,
+        isAllTime: dateRange.isAllTime,
+        typeFilter,
+        assetId: safeAssetId,
+        categoryId: safeCategoryId,
+        sortBy,
+        searchQuery,
+      });
+      return { statsData: data, statsError: null };
+    } catch (err) {
+      return {
+        statsData: null,
+        statsError:
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : "Unable to load analytics from local storage.",
+      };
+    }
     // Include `transactions` and `customCategories` so store mutations recompute immediately
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -205,17 +245,18 @@ export default function StatsScreen() {
     dateRange,
     typeFilter,
     safeAssetId,
-    categoryId,
+    safeCategoryId,
     sortBy,
     searchQuery,
     transactions,
     customCategories,
+    analyticsRetryNonce,
   ]);
 
   const hasNonDefaultFilters =
     typeFilter !== "all" ||
     safeAssetId !== "all" ||
-    categoryId !== "all" ||
+    safeCategoryId !== "all" ||
     searchQuery.trim().length > 0;
 
   const resetFilters = useCallback(() => {
@@ -226,13 +267,21 @@ export default function StatsScreen() {
     setSearchQuery("");
   }, []);
 
-  const handleToggleCategoryFilter = useCallback((catId: string) => {
-    setCategoryId((prev) => (prev === catId ? "all" : catId));
-  }, []);
+  const handleToggleCategoryFilter = useCallback(
+    (catId: string) => {
+      setCategoryId(safeCategoryId === catId ? "all" : catId);
+    },
+    [safeCategoryId],
+  );
 
   const handleToggleAssetFilter = useCallback((nextAssetId: string) => {
     setAssetId((prev) => (prev === nextAssetId ? "all" : nextAssetId));
   }, []);
+
+  const assetMap = useMemo(
+    () => new Map(assets.map((a) => [a.id, a])),
+    [assets],
+  );
 
   const handleExportCsv = useCallback(async () => {
     if (!statsData) return;
@@ -275,6 +324,7 @@ export default function StatsScreen() {
           : "";
       const signedAmount =
         tx.type === "income" ? tx.amount.toFixed(2) : (-tx.amount).toFixed(2);
+      const rowCurrency = assetMap.get(tx.assetId)?.currency ?? currency;
       return [
         csvEscape(dateStr),
         csvEscape(timeStr),
@@ -282,8 +332,8 @@ export default function StatsScreen() {
         csvEscape(tx.merchantName ?? ""),
         csvEscape(tx.type),
         csvEscape(tx.categoryMeta.label),
-        csvEscape(signedAmount),
-        csvEscape(currency),
+        signedAmount,
+        csvEscape(rowCurrency),
         csvEscape(tx.assetName),
         csvEscape(getPaymentMethodLabel(tx.paymentMethod)),
         csvEscape(tx.referenceId ?? ""),
@@ -351,7 +401,7 @@ export default function StatsScreen() {
           : "Could not export CSV report.",
       );
     }
-  }, [currency, dateRange, statsData]);
+  }, [assetMap, currency, dateRange, statsData]);
 
   const statsMenuItems: HeaderMenuItem[] = useMemo(
     () => [
@@ -380,25 +430,11 @@ export default function StatsScreen() {
   );
 
   const selectedCategoryMeta = useMemo(() => {
-    if (categoryId === "all") return null;
+    if (safeCategoryId === "all") return null;
     const txTypeForMeta: TransactionType =
       typeFilter === "income" ? "income" : "expense";
-    return getCategoryById(categoryId, txTypeForMeta, customCategories);
-  }, [categoryId, customCategories, typeFilter]);
-
-  const pickerCategories = useMemo(() => {
-    const exp = getCategoriesByType("expense", customCategories);
-    const inc = getCategoriesByType("income", customCategories);
-    if (typeFilter === "expense") return exp;
-    if (typeFilter === "income") return inc;
-    // Combine distinct categories when viewing All
-    const seen = new Set<string>();
-    return [...exp, ...inc].filter((cat) => {
-      if (seen.has(cat.id)) return false;
-      seen.add(cat.id);
-      return true;
-    });
-  }, [customCategories, typeFilter]);
+    return getCategoryById(safeCategoryId, txTypeForMeta, customCategories);
+  }, [safeCategoryId, customCategories, typeFilter]);
 
   const activeSortOption =
     SORT_OPTIONS.find((s) => s.key === sortBy) ?? SORT_OPTIONS[0];
@@ -412,13 +448,10 @@ export default function StatsScreen() {
     prefs.transactionGrouping === "grouped" &&
     (sortBy === "newest" || sortBy === "oldest");
 
-  const assetMap = useMemo(
-    () => new Map(assets.map((a) => [a.id, a])),
-    [assets],
-  );
+  const activeError = loadError ?? statsError;
 
   // Error State
-  if (isLoaded && user?.id && loadError) {
+  if (isLoaded && user?.id && activeError) {
     return (
       <TabScreenWrapper
         title="Stats"
@@ -443,13 +476,16 @@ export default function StatsScreen() {
               style={{ color: textSecondary }}
               className="text-[14px] font-jakarta text-center leading-[20px] max-w-[280px]"
             >
-              {loadError}
+              {activeError}
             </Text>
           </View>
           <Pressable
             onPress={() => {
               Haptics.selectionAsync().catch(() => {});
-              retryHydration();
+              if (loadError) {
+                retryHydration();
+              }
+              setAnalyticsRetryNonce((n) => n + 1);
             }}
             className="flex-row items-center gap-2 px-5 h-11 rounded-full bg-[#007AFF] active:opacity-85"
           >
@@ -722,7 +758,7 @@ export default function StatsScreen() {
                       setCategoryPickerOpen(false);
                     }}
                     className={`flex-row items-center justify-between px-3.5 py-3 rounded-2xl ${
-                      categoryId === "all" ? "bg-[#007AFF]/12" : ""
+                      safeCategoryId === "all" ? "bg-[#007AFF]/12" : ""
                     }`}
                   >
                     <Text
@@ -731,7 +767,7 @@ export default function StatsScreen() {
                     >
                       All Categories
                     </Text>
-                    {categoryId === "all" && (
+                    {safeCategoryId === "all" && (
                       <Text className="text-[12px] font-jakarta-bold text-[#007AFF]">
                         Active
                       </Text>
@@ -739,7 +775,7 @@ export default function StatsScreen() {
                   </Pressable>
 
                   {pickerCategories.map((cat) => {
-                    const active = categoryId === cat.id;
+                    const active = safeCategoryId === cat.id;
                     return (
                       <Pressable
                         key={cat.id}
@@ -990,8 +1026,8 @@ export default function StatsScreen() {
           }}
           style={{
             backgroundColor:
-              categoryId !== "all" ? "rgba(0,122,255,0.12)" : cardBg,
-            borderColor: categoryId !== "all" ? "#007AFF" : borderColor,
+              safeCategoryId !== "all" ? "rgba(0,122,255,0.12)" : cardBg,
+            borderColor: safeCategoryId !== "all" ? "#007AFF" : borderColor,
             borderWidth: 1,
             borderCurve: "continuous",
           }}
@@ -1008,7 +1044,7 @@ export default function StatsScreen() {
           <Text
             numberOfLines={1}
             style={{
-              color: categoryId !== "all" ? "#007AFF" : textPrimary,
+              color: safeCategoryId !== "all" ? "#007AFF" : textPrimary,
             }}
             className="text-[12px] font-jakarta-semibold max-w-[130px]"
           >
@@ -1016,7 +1052,7 @@ export default function StatsScreen() {
           </Text>
           <ChevronDown
             size={13}
-            color={categoryId !== "all" ? "#007AFF" : textSecondary}
+            color={safeCategoryId !== "all" ? "#007AFF" : textSecondary}
           />
         </Pressable>
 
@@ -1309,6 +1345,7 @@ export default function StatsScreen() {
         points={statsData.trendPoints}
         granularity={statsData.trendGranularity}
         periodLabel={periodLabel}
+        typeFilter={typeFilter}
         currency={currency}
         balancesHidden={balancesHidden}
         defaultMode={typeFilter === "all" ? "in_out" : "expense"}
@@ -1318,7 +1355,7 @@ export default function StatsScreen() {
       <StatsCategoryCard
         categories={statsData.categoryBreakdown}
         breakdownType={statsData.categoryBreakdownType}
-        selectedCategoryId={categoryId}
+        selectedCategoryId={safeCategoryId}
         currency={currency}
         balancesHidden={balancesHidden}
         onToggleCategory={handleToggleCategoryFilter}
@@ -1329,6 +1366,7 @@ export default function StatsScreen() {
         assetBreakdown={statsData.assetBreakdown}
         paymentBreakdown={statsData.paymentMethodBreakdown}
         selectedAssetId={safeAssetId}
+        typeFilter={typeFilter}
         currency={currency}
         balancesHidden={balancesHidden}
         onToggleAsset={handleToggleAssetFilter}
@@ -1526,8 +1564,9 @@ export default function StatsScreen() {
                 }}
                 className="text-[11px] font-jakarta mt-0.5"
               >
-                {highlights.activeSpendDays} active{" "}
-                {highlights.activeSpendDays === 1 ? "day" : "days"}
+                {typeFilter === "income"
+                  ? `Over ${summary.rangeDays}d window`
+                  : `${highlights.activeSpendDays} spending ${highlights.activeSpendDays === 1 ? "day" : "days"}`}
               </Text>
             </View>
           </View>
