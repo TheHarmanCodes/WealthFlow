@@ -11,6 +11,7 @@ import {
 } from "lucide-react-native";
 import React, { useMemo, useRef, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -42,6 +43,7 @@ import {
   type AgeGroup,
   type CapitalGainAssetType,
   type CapitalGainHoldingPeriod,
+  type FreelanceExpenseMode,
 } from "@/lib/tax-engine";
 
 type FreelanceGainsMode = "freelance" | "capital_gains";
@@ -49,11 +51,13 @@ type FreelanceGainsMode = "freelance" | "capital_gains";
 interface FreelanceGainsPayload {
   grossReceipts?: number;
   expenseRatePct?: number;
+  expenseMode?: FreelanceExpenseMode;
   ageGroup?: AgeGroup;
   assetType?: CapitalGainAssetType;
   holdingPeriod?: CapitalGainHoldingPeriod;
   buyValue?: number;
   sellValue?: number;
+  priorEquityLtcg?: number;
   otherStcgRatePct?: number;
 }
 
@@ -139,6 +143,9 @@ function FreelanceAndCapitalGainsBody({
       ? String(initialPayload.expenseRatePct)
       : "50",
   );
+  const [expenseMode, setExpenseMode] = useState<FreelanceExpenseMode>(() =>
+    initialPayload?.expenseMode === "actual" ? "actual" : "44ada",
+  );
   const [ageGroup, setAgeGroup] = useState<AgeGroup>(() => {
     const g = initialPayload?.ageGroup;
     return g === "senior60to80" || g === "super80plus" ? g : "under60";
@@ -179,6 +186,16 @@ function FreelanceAndCapitalGainsBody({
     }
     return formatLiveNumericInput("825000", displayCurrency);
   });
+  const [priorEquityLtcgText, setPriorEquityLtcgText] = useState<string>(() =>
+    initialScenario?.calculatorType === "capital_gains" &&
+    typeof initialPayload?.priorEquityLtcg === "number" &&
+    initialPayload.priorEquityLtcg > 0
+      ? formatLiveNumericInput(
+          String(initialPayload.priorEquityLtcg),
+          displayCurrency,
+        )
+      : "",
+  );
   const [otherStcgRateText, setOtherStcgRateText] = useState<string>(() =>
     initialScenario?.calculatorType === "capital_gains" &&
     typeof initialPayload?.otherStcgRatePct === "number"
@@ -192,8 +209,9 @@ function FreelanceAndCapitalGainsBody({
   const [txSheetOpen, setTxSheetOpen] = useState<boolean>(false);
 
   const grossReceipts = parseLiveNumericInput(grossReceiptsText);
+  const maxAllowedExpenseRate = expenseMode === "44ada" ? 50 : 90;
   const expenseRatePct = Math.min(
-    90,
+    maxAllowedExpenseRate,
     Math.max(0, parseLiveNumericInput(expensePctText)),
   );
 
@@ -202,6 +220,7 @@ function FreelanceAndCapitalGainsBody({
       calculateFreelance44Ada({
         grossReceipts,
         expenseRatePct: expensePctText.trim() === "" ? 50 : expenseRatePct,
+        expenseMode,
         ageGroup,
         deductions: {
           section80C: 0,
@@ -212,7 +231,14 @@ function FreelanceAndCapitalGainsBody({
         },
         currency: displayCurrency,
       }),
-    [ageGroup, displayCurrency, expensePctText, expenseRatePct, grossReceipts],
+    [
+      ageGroup,
+      displayCurrency,
+      expenseMode,
+      expensePctText,
+      expenseRatePct,
+      grossReceipts,
+    ],
   );
 
   const freelanceBestResult = useMemo(() => {
@@ -223,7 +249,11 @@ function FreelanceAndCapitalGainsBody({
 
   const buyValue = parseLiveNumericInput(buyValueText);
   const sellValue = parseLiveNumericInput(sellValueText);
-  const otherStcgRatePct = parseLiveNumericInput(otherStcgRateText) || 20;
+  const priorEquityLtcg = parseLiveNumericInput(priorEquityLtcgText);
+  const otherStcgRatePct =
+    otherStcgRateText.trim() === ""
+      ? 20
+      : parseLiveNumericInput(otherStcgRateText);
 
   const capGainsResult = useMemo(
     () =>
@@ -232,29 +262,103 @@ function FreelanceAndCapitalGainsBody({
         holdingPeriod,
         buyValue,
         sellValue,
+        priorEquityLtcg,
         otherStcgRatePct,
         currency: displayCurrency,
       }),
-    [assetType, buyValue, displayCurrency, holdingPeriod, otherStcgRatePct, sellValue],
+    [
+      assetType,
+      buyValue,
+      displayCurrency,
+      holdingPeriod,
+      otherStcgRatePct,
+      priorEquityLtcg,
+      sellValue,
+    ],
   );
 
   const handleSyncFreelanceRecords = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const bounds = getFinancialYearBounds(CURRENT_FINANCIAL_YEAR);
     const prefill = getFinancialYearTaxPrefill(bounds.startIso, bounds.endIso);
-    const total =
-      (prefill?.freelanceIncome ?? 0) + (prefill?.businessIncome ?? 0);
-    if (!prefill || total <= 0) {
+    const freelanceTotal = prefill?.freelanceIncome ?? 0;
+    const businessTotal = prefill?.businessIncome ?? 0;
+
+    if (!prefill || (freelanceTotal <= 0 && businessTotal <= 0)) {
       setSyncNotice(
         `No Freelance or Business income found in ${CURRENT_FINANCIAL_YEAR_LABEL}.`,
       );
       return;
     }
-    setGrossReceiptsText(
-      formatLiveNumericInput(String(total), displayCurrency),
-    );
-    setSyncNotice(
-      `Synced ${formatCurrency(total, displayCurrency, { decimals: 0 })} from Freelance & Business records.`,
+
+    if (businessTotal <= 0) {
+      setGrossReceiptsText(
+        formatLiveNumericInput(String(freelanceTotal), displayCurrency),
+      );
+      setSyncNotice(
+        `Synced ${formatCurrency(freelanceTotal, displayCurrency, { decimals: 0 })} from Freelance records (Sec 44ADA eligible).`,
+      );
+      return;
+    }
+
+    const formattedBusiness = formatCurrency(businessTotal, displayCurrency, {
+      decimals: 0,
+    });
+    const formattedFreelance = formatCurrency(freelanceTotal, displayCurrency, {
+      decimals: 0,
+    });
+
+    if (freelanceTotal > 0) {
+      Alert.alert(
+        "Confirm Sec 44ADA Eligibility",
+        `Found ${formattedFreelance} in Freelance income and ${formattedBusiness} in general Business income. Only specified professional receipts qualify for Sec 44ADA; general business receipts are separate.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Freelance Only",
+            onPress: () => {
+              setGrossReceiptsText(
+                formatLiveNumericInput(String(freelanceTotal), displayCurrency),
+              );
+              setSyncNotice(
+                `Synced ${formattedFreelance} from Freelance records (${formattedBusiness} Business kept separate).`,
+              );
+            },
+          },
+          {
+            text: "Include Business",
+            onPress: () => {
+              const combined = freelanceTotal + businessTotal;
+              setGrossReceiptsText(
+                formatLiveNumericInput(String(combined), displayCurrency),
+              );
+              setSyncNotice(
+                `Synced ${formatCurrency(combined, displayCurrency, { decimals: 0 })} (Freelance + confirmed Business receipts) for Sec 44ADA.`,
+              );
+            },
+          },
+        ],
+      );
+      return;
+    }
+
+    Alert.alert(
+      "Confirm Sec 44ADA Eligibility",
+      `Found ${formattedBusiness} in general Business records, which do not establish Sec 44ADA professional eligibility. Confirm to sync these receipts as 44ADA gross receipts.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Confirm & Sync",
+          onPress: () => {
+            setGrossReceiptsText(
+              formatLiveNumericInput(String(businessTotal), displayCurrency),
+            );
+            setSyncNotice(
+              `Synced ${formattedBusiness} from Business records (confirmed eligible for Sec 44ADA).`,
+            );
+          },
+        },
+      ],
     );
   };
 
@@ -266,7 +370,7 @@ function FreelanceAndCapitalGainsBody({
         if (grossReceipts <= 0) return;
         const c = freelanceResult.comparison;
         await saveTaxCalculation({
-          title: `44ADA · ${formatCurrency(grossReceipts, displayCurrency, { compact: true })}`,
+          title: `${expenseMode === "44ada" ? "44ADA" : "Freelance"} · ${formatCurrency(grossReceipts, displayCurrency, { compact: true })}`,
           calculatorType: "freelance",
           financialYear: CURRENT_FINANCIAL_YEAR,
           grossAmount: grossReceipts,
@@ -281,6 +385,7 @@ function FreelanceAndCapitalGainsBody({
           payload: {
             grossReceipts,
             expenseRatePct: expensePctText.trim() === "" ? 50 : expenseRatePct,
+            expenseMode,
             ageGroup,
           },
         });
@@ -300,6 +405,7 @@ function FreelanceAndCapitalGainsBody({
             holdingPeriod,
             buyValue,
             sellValue,
+            priorEquityLtcg,
             otherStcgRatePct,
           },
         });
@@ -437,6 +543,29 @@ function FreelanceAndCapitalGainsBody({
                   }}
                   className="rounded-[22px] overflow-hidden"
                 >
+                  <View
+                    style={{
+                      borderBottomColor: dividerColor,
+                      borderBottomWidth: StyleSheet.hairlineWidth,
+                    }}
+                    className="p-4 gap-2.5"
+                  >
+                    <Text
+                      style={{ color: textPrimary }}
+                      className="text-[14px] font-jakarta-semibold"
+                    >
+                      Deduction Mode
+                    </Text>
+                    <TaxSegmentedControl<FreelanceExpenseMode>
+                      compact
+                      value={expenseMode}
+                      onChange={setExpenseMode}
+                      options={[
+                        { value: "44ada", label: "Sec 44ADA (Max 50%)" },
+                        { value: "actual", label: "Actual Expenses" },
+                      ]}
+                    />
+                  </View>
                   <TaxAmountField
                     label="Gross Receipts"
                     helperText="Annual freelance / professional billing"
@@ -446,9 +575,19 @@ function FreelanceAndCapitalGainsBody({
                     showDivider
                   />
                   <TaxAmountField
-                    label="Business Expense %"
-                    capLabel="44ADA = 50%"
-                    helperText="Presumptive expense deduction rate"
+                    label={
+                      expenseMode === "44ada"
+                        ? "Presumptive Expense %"
+                        : "Actual Expense %"
+                    }
+                    capLabel={
+                      expenseMode === "44ada" ? "44ADA Max 50%" : "Max 90%"
+                    }
+                    helperText={
+                      expenseMode === "44ada"
+                        ? "Sec 44ADA presumptive deduction is capped at 50%"
+                        : "Actual business expense estimate (books u/s 44AA)"
+                    }
                     valueText={expensePctText}
                     onChangeText={setExpensePctText}
                     currency={displayCurrency}
@@ -496,7 +635,9 @@ function FreelanceAndCapitalGainsBody({
                         style={{ color: textPrimary }}
                         className="text-[16px] font-jakarta-bold"
                       >
-                        Sec 44ADA Profit Summary
+                        {freelanceResult.isPresumptive44Ada
+                          ? "Sec 44ADA Profit Summary"
+                          : "Actual Expense Profit Summary"}
                       </Text>
                     </View>
 
@@ -512,7 +653,9 @@ function FreelanceAndCapitalGainsBody({
                       style={{ color: textSecondary }}
                       className="text-[13px] font-jakarta-medium"
                     >
-                      Presumptive Expense Deduction
+                      {freelanceResult.isPresumptive44Ada
+                        ? "Presumptive Expense Deduction"
+                        : "Actual Expense Deduction"}
                     </Text>
                     <Text
                       selectable
@@ -688,9 +831,24 @@ function FreelanceAndCapitalGainsBody({
                     onChangeText={setSellValueText}
                     currency={displayCurrency}
                     showDivider={
-                      assetType === "other" && holdingPeriod === "short"
+                      (assetType === "other" && holdingPeriod === "short") ||
+                      (isInr &&
+                        assetType === "equity_mf" &&
+                        holdingPeriod === "long")
                     }
                   />
+                  {isInr &&
+                    assetType === "equity_mf" &&
+                    holdingPeriod === "long" && (
+                      <TaxAmountField
+                        label="Prior Equity LTCG (This FY)"
+                        capLabel={`${formatCurrency(LTCG_EQUITY_ANNUAL_EXEMPTION, displayCurrency, { compact: true })} Limit`}
+                        helperText="Earlier eligible LTCG realized this year"
+                        valueText={priorEquityLtcgText}
+                        onChangeText={setPriorEquityLtcgText}
+                        currency={displayCurrency}
+                      />
+                    )}
                   {assetType === "other" && holdingPeriod === "short" && (
                     <TaxAmountField
                       label="STCG Tax Rate"
@@ -798,9 +956,9 @@ function FreelanceAndCapitalGainsBody({
                             style={{ color: textSecondary }}
                             className="text-[14px] font-jakarta-medium"
                           >
-                            Annual LTCG Exemption (
+                            Remaining LTCG Exemption (
                             {formatCurrency(
-                              LTCG_EQUITY_ANNUAL_EXEMPTION,
+                              capGainsResult.exemptionLimit,
                               displayCurrency,
                               { compact: true },
                             )}

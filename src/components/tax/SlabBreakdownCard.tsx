@@ -354,6 +354,31 @@ export function SlabBreakdownCard({
               </View>
             )}
 
+            {activeResult.surcharge > 0 && (
+              <View className="flex-row items-center justify-between">
+                <Text
+                  style={{ color: textSecondary }}
+                  className="text-[12px] font-jakarta-medium"
+                >
+                  Surcharge ({activeResult.surchargeRatePct}%
+                  {activeResult.surchargeMarginalRelief > 0
+                    ? " · net of relief"
+                    : ""}
+                  )
+                </Text>
+                <Text
+                  selectable
+                  style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
+                  className="text-[13px] font-jakarta-semibold"
+                >
+                  +
+                  {formatCurrency(activeResult.surcharge, currency, {
+                    decimals: 0,
+                  })}
+                </Text>
+              </View>
+            )}
+
             <View className="flex-row items-center justify-between">
               <Text
                 style={{ color: textSecondary }}

@@ -45,6 +45,9 @@ export interface RegimeTaxResult {
   rebate87A: number;
   marginalRelief: number;
   taxAfterRebate: number;
+  surcharge: number;
+  surchargeRatePct: number;
+  surchargeMarginalRelief: number;
   cess: number;
   totalTax: number;
   monthlyTds: number;
@@ -97,9 +100,12 @@ export interface GstCalculationResult {
   grossAmount: number;
 }
 
+export type FreelanceExpenseMode = "44ada" | "actual";
+
 export interface Freelance44AdaInput {
   grossReceipts: number;
   expenseRatePct?: number;
+  expenseMode?: FreelanceExpenseMode;
   otherIncome?: number;
   ageGroup: AgeGroup;
   deductions: OldRegimeDeductionsInput;
@@ -109,6 +115,8 @@ export interface Freelance44AdaInput {
 
 export interface Freelance44AdaResult {
   grossReceipts: number;
+  expenseMode: FreelanceExpenseMode;
+  isPresumptive44Ada: boolean;
   expenseRatePct: number;
   presumptiveExpense: number;
   netTaxableProfit: number;
@@ -123,6 +131,7 @@ export interface CapitalGainsInput {
   holdingPeriod: CapitalGainHoldingPeriod;
   buyValue: number;
   sellValue: number;
+  priorEquityLtcg?: number;
   otherStcgRatePct?: number;
   currency?: string;
 }
@@ -319,6 +328,66 @@ function computeProgressiveSlabs(
   };
 }
 
+function computeSurchargeWithRelief(
+  taxableIncome: number,
+  taxAfterRebate: number,
+  slabDefs: readonly SlabDef[],
+  isNewRegime: boolean,
+): {
+  surcharge: number;
+  surchargeRatePct: number;
+  surchargeMarginalRelief: number;
+} {
+  if (taxableIncome <= 5_000_000 || taxAfterRebate <= 0) {
+    return {
+      surcharge: 0,
+      surchargeRatePct: 0,
+      surchargeMarginalRelief: 0,
+    };
+  }
+
+  let threshold = 5_000_000;
+  let rate = 0.1;
+  let prevRate = 0;
+
+  if (taxableIncome > 50_000_000 && !isNewRegime) {
+    threshold = 50_000_000;
+    rate = 0.37;
+    prevRate = 0.25;
+  } else if (taxableIncome > 20_000_000) {
+    threshold = 20_000_000;
+    rate = 0.25;
+    prevRate = 0.15;
+  } else if (taxableIncome > 10_000_000) {
+    threshold = 10_000_000;
+    rate = 0.15;
+    prevRate = 0.1;
+  }
+
+  const taxAtThreshold = computeProgressiveSlabs(threshold, slabDefs).slabTax;
+  const taxPlusPrevSurchargeAtThreshold = taxAtThreshold * (1 + prevRate);
+  const rawSurcharge = taxAfterRebate * rate;
+  const rawTotalBeforeCess = taxAfterRebate + rawSurcharge;
+  const maxAllowedTotalBeforeCess =
+    taxPlusPrevSurchargeAtThreshold + (taxableIncome - threshold);
+
+  let surcharge = round2(rawSurcharge);
+  let surchargeMarginalRelief = 0;
+
+  if (rawTotalBeforeCess > maxAllowedTotalBeforeCess) {
+    surchargeMarginalRelief = round2(
+      rawTotalBeforeCess - maxAllowedTotalBeforeCess,
+    );
+    surcharge = round2(Math.max(0, maxAllowedTotalBeforeCess - taxAfterRebate));
+  }
+
+  return {
+    surcharge,
+    surchargeRatePct: round2(rate * 100),
+    surchargeMarginalRelief,
+  };
+}
+
 export function capOldRegimeDeductions(
   deductions: OldRegimeDeductionsInput,
   ageGroup: AgeGroup,
@@ -387,8 +456,17 @@ export function calculateNewRegimeTax(
   const taxAfterRebate = round2(
     Math.max(0, slabTax - rebate87A - marginalRelief),
   );
-  const cess = round2(taxAfterRebate * HEALTH_AND_EDUCATION_CESS_RATE);
-  const totalTax = round2(taxAfterRebate + cess);
+  const { surcharge, surchargeRatePct, surchargeMarginalRelief } =
+    computeSurchargeWithRelief(
+      taxableIncome,
+      taxAfterRebate,
+      NEW_REGIME_SLABS_FY26_27,
+      true,
+    );
+  const cess = round2(
+    (taxAfterRebate + surcharge) * HEALTH_AND_EDUCATION_CESS_RATE,
+  );
+  const totalTax = round2(taxAfterRebate + surcharge + cess);
   const monthlyTds = round2(totalTax / 12);
   const effectiveRatePct =
     grossTotalIncome > 0
@@ -407,6 +485,9 @@ export function calculateNewRegimeTax(
     rebate87A,
     marginalRelief,
     taxAfterRebate,
+    surcharge,
+    surchargeRatePct,
+    surchargeMarginalRelief,
     cess,
     totalTax,
     monthlyTds,
@@ -438,17 +519,19 @@ export function calculateOldRegimeTax(
   const totalDeductions = round2(Math.min(grossTotalIncome, rawTotalDeductions));
   const taxableIncome = round2(Math.max(0, grossTotalIncome - totalDeductions));
 
-  const { slabTax, slabs } = computeProgressiveSlabs(
-    taxableIncome,
-    getOldRegimeSlabs(ageGroup),
-  );
+  const oldSlabs = getOldRegimeSlabs(ageGroup);
+  const { slabTax, slabs } = computeProgressiveSlabs(taxableIncome, oldSlabs);
 
   const rebate87A =
     taxableIncome <= 500_000 ? round2(Math.min(slabTax, 12_500)) : 0;
 
   const taxAfterRebate = round2(Math.max(0, slabTax - rebate87A));
-  const cess = round2(taxAfterRebate * HEALTH_AND_EDUCATION_CESS_RATE);
-  const totalTax = round2(taxAfterRebate + cess);
+  const { surcharge, surchargeRatePct, surchargeMarginalRelief } =
+    computeSurchargeWithRelief(taxableIncome, taxAfterRebate, oldSlabs, false);
+  const cess = round2(
+    (taxAfterRebate + surcharge) * HEALTH_AND_EDUCATION_CESS_RATE,
+  );
+  const totalTax = round2(taxAfterRebate + surcharge + cess);
   const monthlyTds = round2(totalTax / 12);
   const effectiveRatePct =
     grossTotalIncome > 0
@@ -467,6 +550,9 @@ export function calculateOldRegimeTax(
     rebate87A,
     marginalRelief: 0,
     taxAfterRebate,
+    surcharge,
+    surchargeRatePct,
+    surchargeMarginalRelief,
     cess,
     totalTax,
     monthlyTds,
@@ -507,6 +593,9 @@ export function calculateCustomFlatTax(
     rebate87A: 0,
     marginalRelief: 0,
     taxAfterRebate: totalTax,
+    surcharge: 0,
+    surchargeRatePct: 0,
+    surchargeMarginalRelief: 0,
     cess: 0,
     totalTax,
     monthlyTds,
@@ -645,15 +734,26 @@ export function calculateGst(input: GstCalculationInput): GstCalculationResult {
 }
 
 /**
- * Freelance Sec 44ADA Presumptive Taxation (50% default or custom expense %).
+ * Freelance Sec 44ADA Presumptive Taxation (50% max/default under 44ADA) or
+ * separate Actual Expense mode (up to 90%).
  */
 export function calculateFreelance44Ada(
   input: Freelance44AdaInput,
 ): Freelance44AdaResult {
   const grossReceipts = round2(clampPositive(input.grossReceipts));
+  const expenseMode: FreelanceExpenseMode =
+    input.expenseMode === "actual" ? "actual" : "44ada";
+  const isPresumptive44Ada = expenseMode === "44ada";
+  const maxRate = isPresumptive44Ada ? 50 : 90;
   const expenseRatePct = Math.min(
-    90,
-    Math.max(0, Number.isFinite(input.expenseRatePct) ? input.expenseRatePct! : 50),
+    maxRate,
+    Math.max(
+      0,
+      typeof input.expenseRatePct === "number" &&
+        Number.isFinite(input.expenseRatePct)
+        ? input.expenseRatePct
+        : 50,
+    ),
   );
   const presumptiveExpense = round2(grossReceipts * (expenseRatePct / 100));
   const netTaxableProfit = round2(Math.max(0, grossReceipts - presumptiveExpense));
@@ -670,6 +770,8 @@ export function calculateFreelance44Ada(
 
   return {
     grossReceipts,
+    expenseMode,
+    isPresumptive44Ada,
     expenseRatePct,
     presumptiveExpense,
     netTaxableProfit,
@@ -693,7 +795,11 @@ export function calculateCapitalGains(
   const isEquityLongTerm =
     input.assetType === "equity_mf" && input.holdingPeriod === "long";
 
-  const exemptionLimit = isInr && isEquityLongTerm ? LTCG_EQUITY_ANNUAL_EXEMPTION : 0;
+  const priorUsed = clampPositive(input.priorEquityLtcg ?? 0);
+  const exemptionLimit =
+    isInr && isEquityLongTerm
+      ? round2(Math.max(0, LTCG_EQUITY_ANNUAL_EXEMPTION - priorUsed))
+      : 0;
 
   let baseRatePct = 20;
   let ruleLabel = "STCG u/s 111A (20% + 4% Cess)";

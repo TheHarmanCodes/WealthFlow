@@ -80,7 +80,7 @@ export default function TaxStudioHubScreen() {
       deductions: {
         section80C: fyPrefill?.section80CInvestments ?? 0,
         section80D: fyPrefill?.healthInsurance ?? 0,
-        hraExemption: fyPrefill?.rentPaid ?? 0,
+        hraExemption: 0,
         homeLoanInterest24b: 0,
         nps80CCD1B: fyPrefill?.npsContribution ?? 0,
       },

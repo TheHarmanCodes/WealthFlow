@@ -202,7 +202,10 @@ function SalaryTaxBody({
   const hraExemption = parseLiveNumericInput(hraText);
   const homeLoanInterest24b = parseLiveNumericInput(sec24bText);
   const nps80CCD1B = parseLiveNumericInput(npsText);
-  const customFlatRatePct = parseLiveNumericInput(customFlatRateText) || 20;
+  const customFlatRatePct =
+    customFlatRateText.trim() === ""
+      ? 20
+      : parseLiveNumericInput(customFlatRateText);
 
   const comparison = useMemo(
     () =>
@@ -259,7 +262,7 @@ function SalaryTaxBody({
     const totalOther =
       prefill.freelanceIncome + prefill.businessIncome + prefill.otherIncome;
     const eightyCCombined =
-      prefill.section80CInvestments + prefill.educationExpenses;
+      prefill.section80CInvestments + prefill.eligibleTuitionExpenses;
 
     setGrossSalaryText(
       prefill.salaryIncome > 0
@@ -281,21 +284,21 @@ function SalaryTaxBody({
         ? formatLiveNumericInput(String(prefill.healthInsurance), displayCurrency)
         : "",
     );
-    setHraText(
-      prefill.rentPaid > 0
-        ? formatLiveNumericInput(String(prefill.rentPaid), displayCurrency)
-        : "",
-    );
+    setHraText("");
     setNpsText(
       prefill.npsContribution > 0
         ? formatLiveNumericInput(String(prefill.npsContribution), displayCurrency)
         : "",
     );
     setSavedNotice(false);
+    const rentNote =
+      prefill.rentPaid > 0
+        ? ` Recorded rent: ${formatCurrency(prefill.rentPaid, displayCurrency, { decimals: 0 })} (enter eligible HRA exemption separately).`
+        : "";
     setSyncNotice(
       `Synced from ${prefill.transactionCount} ${CURRENT_FINANCIAL_YEAR_LABEL} ${
         prefill.transactionCount === 1 ? "record" : "records"
-      }. Edit any field for What-If simulation.`,
+      }.${rentNote} Edit any field for What-If simulation.`,
     );
   };
 

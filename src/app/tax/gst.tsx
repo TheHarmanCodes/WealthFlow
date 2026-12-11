@@ -536,14 +536,20 @@ function SmartGstBody({
 
                 <Pressable
                   onPress={() => {
+                    if (result.totalTax <= 0) return;
                     Haptics.impactAsync(
                       Haptics.ImpactFeedbackStyle.Light,
                     ).catch(() => {});
                     setTxSheetOpen(true);
                   }}
+                  disabled={result.totalTax <= 0}
                   accessibilityRole="button"
                   accessibilityLabel="Log GST as Expense"
-                  style={{ borderCurve: "continuous" }}
+                  accessibilityState={{ disabled: result.totalTax <= 0 }}
+                  style={{
+                    borderCurve: "continuous",
+                    opacity: result.totalTax <= 0 ? 0.45 : 1,
+                  }}
                   className="flex-1 h-12 rounded-2xl bg-[#34C759] flex-row items-center justify-center gap-2 active:opacity-85"
                 >
                   <PlusCircle size={16} color="#FFFFFF" strokeWidth={2.2} />
@@ -568,8 +574,7 @@ function SmartGstBody({
           initialType="expense"
           initialDraft={{
             type: "expense",
-            amount:
-              result.totalTax > 0 ? result.totalTax : result.grossAmount,
+            amount: result.totalTax,
             subTotal: result.baseAmount,
             taxAmount: result.totalTax,
             title: `GST (${ratePct}%) Payment`,

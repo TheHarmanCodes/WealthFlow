@@ -4014,12 +4014,14 @@ export interface FinancialYearTaxPrefill {
   freelanceIncome: number;
   businessIncome: number;
   otherIncome: number;
+  exemptGifts: number;
   totalIncome: number;
   rentPaid: number;
   healthInsurance: number;
   section80CInvestments: number;
   npsContribution: number;
   educationExpenses: number;
+  eligibleTuitionExpenses: number;
   estimatedTaxPaid: number;
 }
 
@@ -4171,11 +4173,13 @@ export function getFinancialYearTaxPrefill(
   let freelanceIncome = 0;
   let businessIncome = 0;
   let otherIncome = 0;
+  let exemptGifts = 0;
   let rentPaid = 0;
   let healthInsurance = 0;
   let section80CInvestments = 0;
   let npsContribution = 0;
   let educationExpenses = 0;
+  let eligibleTuitionExpenses = 0;
   let estimatedTaxPaid = 0;
 
   for (const row of rows) {
@@ -4198,14 +4202,16 @@ export function getFinancialYearTaxPrefill(
         freelanceIncome += amt;
       } else if (catId === "business") {
         businessIncome += amt;
+      } else if (catId === "parents_family") {
+        // Monetary gifts from parents/lineal ascendants are exempt u/s 56(2)(x)
+        exemptGifts += amt;
       } else if (
         catId === "investment_return" ||
         catId === "stipend_scholarship" ||
         catId === "refund" ||
         catId === "allowance" ||
         catId === "other_income" ||
-        catId === "gift_other" ||
-        catId === "parents_family"
+        catId === "gift_other"
       ) {
         otherIncome += amt;
       } else {
@@ -4218,15 +4224,50 @@ export function getFinancialYearTaxPrefill(
       if (catId === "rent_housing") {
         rentPaid += amt;
       } else if (catId === "health_medical") {
-        healthInsurance += amt;
+        if (
+          textBlob.includes("insurance") ||
+          textBlob.includes("mediclaim") ||
+          textBlob.includes("80d") ||
+          textBlob.includes("health policy") ||
+          textBlob.includes("preventive") ||
+          textBlob.includes("checkup")
+        ) {
+          healthInsurance += amt;
+        }
       } else if (catId === "investments") {
         if (textBlob.includes("nps") || textBlob.includes("80ccd")) {
           npsContribution += amt;
-        } else {
+        } else if (
+          textBlob.includes("ppf") ||
+          textBlob.includes("epf") ||
+          textBlob.includes("elss") ||
+          textBlob.includes("lic") ||
+          textBlob.includes("nsc") ||
+          textBlob.includes("scss") ||
+          textBlob.includes("sukanya") ||
+          textBlob.includes("ssy") ||
+          textBlob.includes("tax saver") ||
+          textBlob.includes("tax-saver") ||
+          textBlob.includes("tax saving") ||
+          textBlob.includes("80c") ||
+          textBlob.includes("ulip") ||
+          textBlob.includes("life insurance") ||
+          textBlob.includes("provident")
+        ) {
           section80CInvestments += amt;
         }
       } else if (catId === "education" || catId === "books_supplies") {
         educationExpenses += amt;
+        if (
+          catId === "education" &&
+          (textBlob.includes("tuition") ||
+            textBlob.includes("school fee") ||
+            textBlob.includes("college fee") ||
+            textBlob.includes("university fee") ||
+            textBlob.includes("80c"))
+        ) {
+          eligibleTuitionExpenses += amt;
+        }
       }
 
       if (
@@ -4251,12 +4292,14 @@ export function getFinancialYearTaxPrefill(
     freelanceIncome: round2Safe(freelanceIncome),
     businessIncome: round2Safe(businessIncome),
     otherIncome: round2Safe(otherIncome),
+    exemptGifts: round2Safe(exemptGifts),
     totalIncome,
     rentPaid: round2Safe(rentPaid),
     healthInsurance: round2Safe(healthInsurance),
     section80CInvestments: round2Safe(section80CInvestments),
     npsContribution: round2Safe(npsContribution),
     educationExpenses: round2Safe(educationExpenses),
+    eligibleTuitionExpenses: round2Safe(eligibleTuitionExpenses),
     estimatedTaxPaid: round2Safe(estimatedTaxPaid),
   };
 }
