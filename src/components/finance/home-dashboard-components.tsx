@@ -5,15 +5,10 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { Paperclip } from "lucide-react-native";
-import { CategoryBadge } from "@/components/transactions/CategoryBadge";
-import type { TransactionRecord } from "@/db/database";
 import {
-  getCategoryById,
-  type CustomCategoryRecord,
-} from "@/lib/categories";
-import { formatSmartTransactionDate } from "@/lib/format-date";
-import { formatMoney } from "@/lib/wallet-constants";
+  TransactionListRow,
+  type TransactionListRowProps,
+} from "@/components/transactions/TransactionListRow";
 
 // ── Mini Bar Chart ─────────────────────────────────────────────────────────────
 const EMPTY_BARS = [16, 16, 16, 16, 16, 16, 16];
@@ -112,134 +107,12 @@ export function ActionBtn({
   );
 }
 
-// ── Transaction Row (in Recent list) ──────────────────────────────────────────
-export interface TxRowProps {
-  tx: TransactionRecord;
-  assetName?: string;
-  currencyCode: string;
-  includeTime: boolean;
-  customCategories?: readonly CustomCategoryRecord[];
-  showInlineDate?: boolean;
-  balancesHidden?: boolean;
-  isDark: boolean;
-  onPress: () => void;
-}
+// ── Transaction Row (in Recent / View All list) ─────────────────────────────
+export type TxRowProps = TransactionListRowProps;
 
-/** Clickable transaction row backed by real SQLite records. */
-export function TxRow({
-  tx,
-  assetName,
-  currencyCode,
-  includeTime,
-  customCategories = [],
-  showInlineDate = true,
-  balancesHidden = false,
-  isDark,
-  onPress,
-}: TxRowProps) {
-  const isIncome = tx.type === "income";
-  const amountColor = isIncome ? "#30D158" : isDark ? "#FF453A" : "#FF3B30";
-  const category = getCategoryById(tx.categoryId, tx.type, customCategories);
-  const formattedAmount = formatMoney(tx.amount, currencyCode);
-  const showTime = includeTime || tx.hasExplicitTime;
-  const dateLabel = formatSmartTransactionDate(tx.occurredAt, showTime);
-  const timeOnlyLabel = (() => {
-    const d = new Date(tx.occurredAt);
-    if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  })();
-  const hasAttachments = tx.attachments.length > 0;
-
-  const subtitleText = showInlineDate
-    ? `${dateLabel}${assetName ? ` · ${assetName}` : ""}`
-    : `${showTime && timeOnlyLabel ? timeOnlyLabel : category.label}${
-        assetName ? ` · ${assetName}` : ""
-      }`;
-
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }],
-  }));
-
-  return (
-    <Pressable
-      onPressIn={() => scale.set(withTiming(0.98, { duration: 70 }))}
-      onPressOut={() => scale.set(withTiming(1, { duration: 150 }))}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${tx.title} ${isIncome ? "+" : "-"}${formattedAmount}`}
-    >
-      <Animated.View
-        style={[
-          styles.txRow,
-          {
-            backgroundColor: isDark ? "#1C1C1E" : "#FFFFFF",
-            borderColor: isDark
-              ? "rgba(255,255,255,0.07)"
-              : "rgba(0,0,0,0.06)",
-          },
-          animStyle,
-        ]}
-      >
-        <CategoryBadge category={category} size={42} borderRadius={14} />
-
-        <View style={styles.txMeta}>
-          <View style={styles.txTitleRow}>
-            <Text
-              style={[
-                styles.txTitle,
-                { color: isDark ? "#FFFFFF" : "#000000" },
-              ]}
-              numberOfLines={1}
-            >
-              {tx.title}
-            </Text>
-            {hasAttachments && (
-              <Paperclip
-                size={12}
-                color={isDark ? "#8E8E93" : "#6E6E73"}
-                strokeWidth={2.2}
-              />
-            )}
-          </View>
-          <Text
-            style={[
-              styles.txSub,
-              {
-                color: isDark ? "rgba(255,255,255,0.48)" : "rgba(0,0,0,0.48)",
-              },
-            ]}
-            numberOfLines={1}
-          >
-            {subtitleText}
-          </Text>
-        </View>
-
-        <View style={styles.txRight}>
-          <Text
-            style={[
-              styles.txAmount,
-              {
-                color: balancesHidden
-                  ? isDark
-                    ? "#8E8E93"
-                    : "#6E6E73"
-                  : amountColor,
-                fontVariant: ["tabular-nums"],
-              },
-            ]}
-          >
-            {balancesHidden
-              ? "••••"
-              : `${isIncome ? "+" : "-"}${formattedAmount}`}
-          </Text>
-        </View>
-      </Animated.View>
-    </Pressable>
-  );
+/** Clickable transaction row backed by unified TransactionListRow. */
+export function TxRow(props: TxRowProps) {
+  return <TransactionListRow {...props} />;
 }
 
 const styles = StyleSheet.create({
