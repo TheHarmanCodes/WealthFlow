@@ -118,6 +118,7 @@ function TransactionDetailBody({
 
   const [deleting, setDeleting] = useState(false);
   const [webConfirmDelete, setWebConfirmDelete] = useState(false);
+  const [androidConfirmDelete, setAndroidConfirmDelete] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
@@ -206,28 +207,34 @@ function TransactionDetailBody({
     }
   };
 
+  const deleteDialogTitle = `Delete “${liveTx.title}”?`;
+  const deleteDialogMessage = `This will reverse ${formatCurrency(
+    liveTx.amount,
+    currencyCode,
+  )} on ${
+    linkedAsset?.name ?? "your linked card"
+  } and attempt to clean up any attached receipt files from this device.`;
+
   const handlePressDelete = () => {
     Haptics.selectionAsync().catch(() => {});
     if (Platform.OS === "web") {
       setWebConfirmDelete((v) => !v);
       return;
     }
-    Alert.alert(
-      `Delete “${liveTx.title}”?`,
-      `This will reverse ${formatCurrency(liveTx.amount, currencyCode)} on ${
-        linkedAsset?.name ?? "your linked card"
-      } and attempt to clean up any attached receipt files from this device.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void executeDelete();
-          },
+    if (Platform.OS === "android") {
+      setAndroidConfirmDelete(true);
+      return;
+    }
+    Alert.alert(deleteDialogTitle, deleteDialogMessage, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          void executeDelete();
         },
-      ],
-    );
+      },
+    ]);
   };
 
   const imageAttachments = liveTx.attachments.filter(
@@ -1008,6 +1015,118 @@ function TransactionDetailBody({
         attachment={previewAttachment}
         onClose={() => setPreviewAttachment(null)}
       />
+
+      {Platform.OS === "android" && (
+        <Modal
+          visible={androidConfirmDelete}
+          transparent
+          statusBarTranslucent
+          animationType="none"
+          onRequestClose={() => setAndroidConfirmDelete(false)}
+        >
+          <View
+            style={{
+              flex: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 32,
+              backgroundColor: isDark
+                ? "rgba(0, 0, 0, 0.56)"
+                : "rgba(0, 0, 0, 0.38)",
+            }}
+          >
+            <View
+              style={{
+                width: "100%",
+                maxWidth: 284,
+                borderRadius: 18,
+                borderCurve: "continuous",
+                overflow: "hidden",
+                backgroundColor: isDark ? "#252528" : "#FBFBFD",
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: isDark
+                  ? "rgba(255, 255, 255, 0.14)"
+                  : "rgba(0, 0, 0, 0.08)",
+                boxShadow: isDark
+                  ? "0 18px 44px rgba(0, 0, 0, 0.65)"
+                  : "0 18px 44px rgba(15, 23, 42, 0.22)",
+              }}
+            >
+              <View className="px-5 pt-5 pb-4 items-center">
+                <Text
+                  style={{ color: textPrimary }}
+                  className="text-[17px] font-jakarta-bold text-center leading-[22px]"
+                >
+                  {deleteDialogTitle}
+                </Text>
+                <Text
+                  style={{
+                    color: isDark ? "#EBEBF599" : "#3C3C43CC",
+                  }}
+                  className="text-[13px] font-jakarta-regular text-center leading-[18px] mt-1.5"
+                >
+                  {deleteDialogMessage}
+                </Text>
+              </View>
+
+              <View
+                style={{
+                  height: StyleSheet.hairlineWidth,
+                  backgroundColor: isDark
+                    ? "rgba(84, 84, 88, 0.65)"
+                    : "rgba(60, 60, 67, 0.24)",
+                }}
+              />
+
+              <View className="flex-row h-[46px]">
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setAndroidConfirmDelete(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel delete transaction"
+                  className="flex-1 items-center justify-center active:bg-black/[0.05] dark:active:bg-white/[0.08]"
+                >
+                  <Text
+                    style={{ color: isDark ? "#0A84FF" : "#007AFF" }}
+                    className="text-[16px] font-jakarta-medium"
+                  >
+                    Cancel
+                  </Text>
+                </Pressable>
+
+                <View
+                  style={{
+                    width: StyleSheet.hairlineWidth,
+                    backgroundColor: isDark
+                      ? "rgba(84, 84, 88, 0.65)"
+                      : "rgba(60, 60, 67, 0.24)",
+                  }}
+                />
+
+                <Pressable
+                  onPress={() => {
+                    setAndroidConfirmDelete(false);
+                    void executeDelete();
+                  }}
+                  disabled={deleting}
+                  accessibilityRole="button"
+                  accessibilityLabel="Confirm delete transaction"
+                  className="flex-1 items-center justify-center active:bg-black/[0.05] dark:active:bg-white/[0.08]"
+                >
+                  <Text
+                    style={{ color: isDark ? "#FF453A" : "#FF3B30" }}
+                    className="text-[16px] font-jakarta-bold"
+                  >
+                    Delete
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
