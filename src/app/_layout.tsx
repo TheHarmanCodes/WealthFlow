@@ -153,7 +153,6 @@ export default function RootLayout() {
               <Stack.Screen name="customization" />
               <Stack.Screen name="transactions" />
               <Stack.Screen name="tax" />
-              <Stack.Screen name="design" />
               <Stack.Screen name="sso-callback" />
             </Stack>
           </AuthBiometricGate>

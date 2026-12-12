@@ -5,9 +5,7 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSequence,
   withTiming,
-  type SharedValue,
 } from "react-native-reanimated";
 import { CategoryBadge } from "@/components/transactions/CategoryBadge";
 import type { TransactionRecord } from "@/db/database";
@@ -32,65 +30,10 @@ export interface TransactionListRowProps {
   onPress: () => void;
 }
 
-const LIGHT_SPRINKLE_PARTICLES = [
-  { top: "24%", left: "18%", size: 4, delay: 0, dx: -10, dy: -6 },
-  { top: "68%", left: "26%", size: 3, delay: 20, dx: -6, dy: 8 },
-  { top: "28%", left: "46%", size: 3.5, delay: 10, dx: 4, dy: -8 },
-  { top: "72%", left: "58%", size: 4, delay: 30, dx: 8, dy: 6 },
-  { top: "22%", left: "76%", size: 3, delay: 15, dx: 10, dy: -5 },
-  { top: "66%", left: "84%", size: 3.5, delay: 25, dx: 7, dy: 7 },
-] as const;
-
-function SprinkleDot({
-  top,
-  left,
-  size,
-  dx,
-  dy,
-  trigger,
-}: {
-  top: `${number}%`;
-  left: `${number}%`;
-  size: number;
-  dx: number;
-  dy: number;
-  trigger: SharedValue<number>;
-}) {
-  const animStyle = useAnimatedStyle(() => {
-    const p = trigger.get();
-    return {
-      opacity: p > 0.01 ? (1 - p) * 0.65 : 0,
-      transform: [
-        { translateX: p * dx },
-        { translateY: p * dy },
-        { scale: 0.6 + p * 0.7 },
-      ],
-    };
-  });
-
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        {
-          position: "absolute",
-          top,
-          left,
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: "rgba(0, 122, 255, 0.55)",
-        },
-        animStyle,
-      ]}
-    />
-  );
-}
-
 /**
  * Unified Apple-styled transaction row shared across Home, Stats, and View All.
- * - Light mode: clipped Android sparkle/sprinkle ripple + radial tint + micro-sprinkles.
- * - Dark mode: zero ripple/sparkle; crisp Reanimated press-scale (0.985) + #1C1C1E -> #2A2A2D highlight.
+ * - Light mode: clipped Android ripple + soft press tint.
+ * - Dark mode: zero ripple; crisp Reanimated press-scale (0.985) + #1C1C1E -> #2A2A2D highlight.
  */
 export function TransactionListRow({
   tx,
@@ -135,9 +78,8 @@ export function TransactionListRow({
 
   // Dark mode tactile press animation
   const darkScale = useSharedValue(1);
-  // Light mode soft radial tint + micro-sprinkles
+  // Light mode soft press tint
   const lightTintOpacity = useSharedValue(0);
-  const sprinkleProgress = useSharedValue(0);
 
   const darkContainerAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: darkScale.get() }],
@@ -160,13 +102,6 @@ export function TransactionListRow({
     }
 
     lightTintOpacity.set(withTiming(1, { duration: 100 }));
-    sprinkleProgress.set(0);
-    sprinkleProgress.set(
-      withSequence(
-        withTiming(1, { duration: 340, easing: Easing.out(Easing.cubic) }),
-        withTiming(0, { duration: 0 }),
-      ),
-    );
   };
 
   const handlePressOut = () => {
@@ -204,29 +139,16 @@ export function TransactionListRow({
         isDark ? darkContainerAnimStyle : undefined,
       ]}
     >
-      {/* Light mode soft press tint + micro-sprinkles clipped to rounded-[20px] */}
+      {/* Light mode soft press tint clipped to rounded-[20px] */}
       {!isDark && (
-        <>
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              styles.lightTintOverlay,
-              lightTintAnimStyle,
-            ]}
-          />
-          {LIGHT_SPRINKLE_PARTICLES.map((particle, idx) => (
-            <SprinkleDot
-              key={idx}
-              top={particle.top}
-              left={particle.left}
-              size={particle.size}
-              dx={particle.dx}
-              dy={particle.dy}
-              trigger={sprinkleProgress}
-            />
-          ))}
-        </>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            styles.lightTintOverlay,
+            lightTintAnimStyle,
+          ]}
+        />
       )}
 
       <Pressable
