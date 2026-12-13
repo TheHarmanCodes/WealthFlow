@@ -197,7 +197,7 @@ export async function copyAiAttachmentToUploads(
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     destFile.create({ intermediates: true, overwrite: true });
-    destFile.write(bytes);
+    await destFile.write(bytes);
     return { ...attachment, uri: destFile.uri };
   } catch (fetchErr) {
     if (documentDirectory) {
