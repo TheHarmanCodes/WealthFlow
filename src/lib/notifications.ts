@@ -1,4 +1,5 @@
 import * as Notifications from "expo-notifications";
+import { AndroidImportance } from "expo-notifications";
 import { Platform } from "react-native";
 
 export type PushPermissionState = "granted" | "denied" | "undetermined";
@@ -57,7 +58,7 @@ export async function requestNotificationPermission(): Promise<PushStatusResult>
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("wealthflow-alerts", {
         name: "Spending & Budget Alerts",
-        importance: Notifications.AndroidImportance.HIGH,
+        importance: AndroidImportance.HIGH,
         vibrationPattern: [0, 200, 120, 200],
         lightColor: "#007AFF",
       });

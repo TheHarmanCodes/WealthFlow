@@ -131,7 +131,7 @@ export default function StatsScreen() {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
-  const blurTargetRef = useRef<View | null>(null);
+  const blurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
 
   const { user, isLoaded } = useUser();
   const { prefs } = usePreferences();

@@ -34,7 +34,7 @@ export default function CustomizationScreen() {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const pageBlurTargetRef = useRef<View | null>(null);
+  const pageBlurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
 
   const { customCategories } = useFinanceStore();

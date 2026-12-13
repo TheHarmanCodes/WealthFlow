@@ -62,7 +62,7 @@ export interface HeaderLeftAction {
 
 export interface DynamicScreenHeaderProps {
   title?: string;
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   topOffset?: number;
   onBackPress?: () => void;
   leftAction?: HeaderLeftAction;
@@ -138,7 +138,7 @@ export function DynamicScreenHeader({
     topOffset ?? Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
   const [menuVisible, setMenuVisible] = useState(false);
   const [menuTop, setMenuTop] = useState(resolvedTopOffset + 64);
-  const buttonRef = useRef<View | null>(null);
+  const buttonRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const isClosing = useRef(false);
   const pendingAfterCloseRef = useRef<(() => void) | undefined>(undefined);
 

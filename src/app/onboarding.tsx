@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, { type ComponentRef, useState, useRef, useCallback, useEffect } from "react";
 import {
   View,
   ScrollView,
@@ -23,7 +23,7 @@ export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(0);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const isDark = useColorScheme() === "dark";
 
   const slide = ONBOARDING_SLIDES[index];

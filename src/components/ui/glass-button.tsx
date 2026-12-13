@@ -17,7 +17,7 @@ import {
 import { Text } from "./text";
 
 // NativeWind styled wrapper for third-party GlassView on iOS
-const GlassView = styled(RNGlassView, { className: "style" });
+const GlassView = styled(RNGlassView);
 
 export interface GlassButtonProps extends Omit<PressableProps, "onPress"> {
   title?: string;

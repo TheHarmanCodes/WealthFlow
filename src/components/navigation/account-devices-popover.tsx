@@ -48,7 +48,7 @@ interface SessionItem {
 
 export interface AccountDevicesPopoverProps {
   visible: boolean;
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   topOffset: number;
   onClose: () => void;
 }

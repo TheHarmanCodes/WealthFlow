@@ -77,7 +77,7 @@ export function useGlassRipple(isDark: boolean) {
 }
 
 export interface LiquidGlassSurfaceProps {
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   intensityOverride?: number;
   tintAlphaLight?: number;
   tintAlphaDark?: number;
@@ -139,9 +139,9 @@ export function LiquidGlassSurface({
 export interface LiquidGlassCircleButtonProps {
   onPress: () => void;
   accessibilityLabel: string;
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   intensityOverride?: number;
-  buttonRef?: React.RefObject<View | null>;
+  buttonRef?: React.RefObject<React.ComponentRef<typeof View> | null>;
   children: React.ReactNode;
 }
 

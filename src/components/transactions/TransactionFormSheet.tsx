@@ -3,7 +3,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -256,7 +256,7 @@ function TransactionFormBody({
 
   const sessionCopiedUrisRef = useRef<Set<string>>(new Set());
   const scanTriggeredRef = useRef(false);
-  const amountInputRef = useRef<TextInput | null>(null);
+  const amountInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
 
   const [assetPickerOpen, setAssetPickerOpen] = useState<boolean>(
     assets.length === 0,

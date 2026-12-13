@@ -337,7 +337,7 @@ export async function renderHtmlToScopedPdf(
     try {
       const scopedFile = new File(Paths.cache, safeName);
       scopedFile.create({ intermediates: true, overwrite: true });
-      scopedFile.write(base64, { encoding: "base64" });
+      await scopedFile.write(base64, { encoding: "base64" });
       try {
         const tempFile = new File(uri);
         if (tempFile.exists) {

@@ -5,7 +5,7 @@ import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef } from "react";
-import { AppState, AppStateStatus, View, useColorScheme } from "react-native";
+import { AppState, View, useColorScheme } from "react-native";
 import { BiometricLockOverlay } from "@/components/profile/biometric-lock-overlay";
 import { CurrencyOnboardingModal } from "@/components/CurrencyOnboardingModal";
 import { cleanupPendingBackupCodesPdfs } from "@/lib/backup-codes-pdf";
@@ -46,7 +46,7 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
     setUnlocked,
     retryHydrate,
   } = useBiometricSessionLock();
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const appStateRef = useRef<string | null | undefined>(AppState.currentState);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {

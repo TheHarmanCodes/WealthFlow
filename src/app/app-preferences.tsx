@@ -293,8 +293,8 @@ export default function AppPreferencesScreen() {
   const activeCurrencyMeta = getCurrencyMeta(currency);
 
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;
-  const pageBlurTargetRef = useRef<View | null>(null);
-  const previewBlurTargetRef = useRef<View | null>(null);
+  const pageBlurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const previewBlurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
 
   const isIos = Platform.OS === "ios";
   const hasNativeIosGlass = isIos && isLiquidGlassAvailable();

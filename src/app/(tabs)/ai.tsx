@@ -98,7 +98,7 @@ export default function AIScreen() {
     displayCurrency,
   } = useFinanceStore();
 
-  const blurTargetRef = useRef<View | null>(null);
+  const blurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const { setTabBlurTarget } = useTabBlurTarget();
   const listRef = useRef<FlatList<ChatMessage> | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -820,7 +820,7 @@ export default function AIScreen() {
                         process requests securely.
                       </Text>
                     </View>
-                  ) : null
+                  ) : undefined
                 }
                 ListEmptyComponent={
                   <View className="flex-1 items-center justify-center px-6 py-10">
@@ -854,7 +854,7 @@ export default function AIScreen() {
                     onToast={showToast}
                   />
                 )}
-                ListFooterComponent={isSending ? <TypingIndicator /> : null}
+                ListFooterComponent={isSending ? <TypingIndicator /> : undefined}
               />
 
               {/* Bottom Docked One-Time Suggestions & Composer */}

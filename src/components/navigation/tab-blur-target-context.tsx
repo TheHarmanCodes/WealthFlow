@@ -2,8 +2,10 @@ import React, { createContext, useContext, useState } from "react";
 import type { View } from "react-native";
 
 interface TabBlurTargetContextValue {
-  blurTarget: React.RefObject<View | null> | undefined;
-  setTabBlurTarget: (ref: React.RefObject<View | null> | undefined) => void;
+  blurTarget: React.RefObject<React.ComponentRef<typeof View> | null> | undefined;
+  setTabBlurTarget: (
+    ref: React.RefObject<React.ComponentRef<typeof View> | null> | undefined,
+  ) => void;
 }
 
 const TabBlurTargetContext = createContext<TabBlurTargetContextValue>({
@@ -17,7 +19,7 @@ export function TabBlurTargetProvider({
   children: React.ReactNode;
 }) {
   const [blurTarget, setTabBlurTarget] = useState<
-    React.RefObject<View | null> | undefined
+    React.RefObject<React.ComponentRef<typeof View> | null> | undefined
   >(undefined);
 
   return (

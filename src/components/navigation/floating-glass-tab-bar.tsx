@@ -89,7 +89,7 @@ interface TabBarPillItem {
 interface FloatingGlassTabBarPillProps {
   items: TabBarPillItem[];
   isDark: boolean;
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   intensityOverride?: number;
 }
 
@@ -148,7 +148,7 @@ const PREVIEW_ROUTES = ["index", "stats", "ai", "wallet", "profile"] as const;
 export interface FloatingGlassTabBarPreviewProps {
   activeTab?: string;
   onSelectTab?: (routeName: string) => void;
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   intensityOverride?: number;
 }
 
@@ -185,7 +185,8 @@ export function FloatingGlassTabBarPreview({
 export function FloatingGlassTabBar({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
 }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
@@ -223,17 +224,17 @@ export function FloatingGlassTabBar({
       label,
       isFocused,
       onPress: () => {
-        const event = navigation.emit({
+        const event = emitter.emit({
           type: "tabPress",
           target: route.key,
           canPreventDefault: true,
         });
         if (!isFocused && !event.defaultPrevented) {
-          navigation.navigate(route.name, route.params);
+          navigateToTab(route.key);
         }
       },
       onLongPress: () =>
-        navigation.emit({ type: "tabLongPress", target: route.key }),
+        emitter.emit({ type: "tabLongPress", target: route.key }),
     };
   });
 

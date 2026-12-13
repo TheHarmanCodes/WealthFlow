@@ -6,7 +6,7 @@ import {
 import { styled } from "nativewind";
 import React from "react";
 import { View, type ViewProps } from "react-native";
-const GlassView = styled(RNGlassView, { className: "style" });
+const GlassView = styled(RNGlassView);
 
 export interface GlassCardProps extends ViewProps {
   className?: string;

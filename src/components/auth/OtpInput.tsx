@@ -1,7 +1,7 @@
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/cn";
 import { Check, Clock } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
   Pressable,
   TextInput,
@@ -38,7 +38,7 @@ export function OtpInput({
   showResend = true,
 }: OtpInputProps) {
   const isDark = useColorScheme() === "dark";
-  const inputRefs = useRef<(TextInput | null)[]>([]);
+  const inputRefs = useRef<(ComponentRef<typeof TextInput> | null)[]>([]);
   const [timeLeft, setTimeLeft] = useState(cooldownSeconds);
 
   // Derive resend eligibility from timer state to avoid cascading effect renders
