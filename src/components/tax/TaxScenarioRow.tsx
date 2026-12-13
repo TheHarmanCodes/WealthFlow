@@ -16,7 +16,9 @@ import {
   View,
   useColorScheme,
 } from "react-native";
-import { Swipeable } from "react-native-gesture-handler";
+import ReanimatedSwipeable, {
+  type SwipeableMethods,
+} from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { TaxCalculationRecord } from "@/db/database";
 import { formatCurrency } from "@/lib/currency";
 
@@ -76,7 +78,7 @@ export function TaxScenarioRow({
   onDelete,
 }: TaxScenarioRowProps) {
   const isDark = useColorScheme() === "dark";
-  const swipeableRef = useRef<Swipeable | null>(null);
+  const swipeableRef = useRef<SwipeableMethods | null>(null);
 
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
   const borderColor = isDark
@@ -132,7 +134,7 @@ export function TaxScenarioRow({
   );
 
   return (
-    <Swipeable
+    <ReanimatedSwipeable
       ref={swipeableRef}
       renderRightActions={renderRightActions}
       overshootRight={false}
@@ -205,6 +207,6 @@ export function TaxScenarioRow({
 
         <ChevronRight size={16} color={textSecondary} strokeWidth={2.2} />
       </Pressable>
-    </Swipeable>
+    </ReanimatedSwipeable>
   );
 }

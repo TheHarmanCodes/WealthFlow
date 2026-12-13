@@ -140,7 +140,7 @@ export function validateDateRange(
 export interface DateRangeDropdownProps {
   visible: boolean;
   value: DateRange;
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   topOffset: number;
   onApply: (range: DateRange) => void;
   onClose: () => void;

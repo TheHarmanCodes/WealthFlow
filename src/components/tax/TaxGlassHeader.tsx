@@ -16,7 +16,7 @@ export interface TaxGlassHeaderProps {
   title: string;
   subtitle?: string;
   onBack: () => void;
-  blurTarget?: React.RefObject<View | null>;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   rightSlot?: React.ReactNode;
 }
 

@@ -2,7 +2,15 @@ import { Text } from "@/components/ui/text";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import React from "react";
 import { View, useColorScheme } from "react-native";
+
+const TypedMaskedView = MaskedView as unknown as React.ComponentType<
+  React.ComponentProps<typeof View> & {
+    maskElement: React.ReactElement;
+    androidRenderingMode?: "software" | "hardware";
+  }
+>;
 
 interface AuthHeaderProps {
   title?: string;
@@ -40,7 +48,7 @@ export function AuthHeader({
               WealthFlow
             </Text>
             <View>
-              <MaskedView
+              <TypedMaskedView
                 style={{ alignSelf: "flex-start" }}
                 maskElement={
                   <Text
@@ -63,7 +71,7 @@ export function AuthHeader({
                     Your financial life
                   </Text>
                 </LinearGradient>
-              </MaskedView>
+              </TypedMaskedView>
             </View>
           </View>
         </View>

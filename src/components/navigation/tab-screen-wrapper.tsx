@@ -16,7 +16,7 @@ interface TabScreenWrapperProps {
   lightBackgroundColor?: string;
   onBackPress?: () => void;
   menuItems?: HeaderMenuItem[];
-  blurTargetRefOverride?: React.RefObject<View | null>;
+  blurTargetRefOverride?: React.RefObject<React.ComponentRef<typeof View> | null>;
   overlay?: React.ReactNode;
   children?: React.ReactNode;
 }
@@ -33,7 +33,7 @@ export function TabScreenWrapper({
 }: TabScreenWrapperProps) {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
-  const internalBlurRef = useRef<View | null>(null);
+  const internalBlurRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const blurTargetRef = blurTargetRefOverride ?? internalBlurRef;
   const { setTabBlurTarget } = useTabBlurTarget();
   const headerTop = Math.max(insets.top, 16) + HEADER_TOP_MARGIN;

@@ -85,7 +85,7 @@ function SmartGstBody({
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const blurTargetRef = useRef<View | null>(null);
+  const blurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
 
   const { displayCurrency, saveTaxCalculation } = useFinanceStore();
   const initialPayload = useMemo(

@@ -12,7 +12,7 @@ import {
   Mail,
   User,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   Platform,
@@ -69,7 +69,7 @@ export default function SignUpScreen() {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
