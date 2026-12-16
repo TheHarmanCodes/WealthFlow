@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import type { Candidate, Content, FunctionCall, Tool } from "@google/genai/web";
 
-export const GEMINI_MODEL = "gemini-3.5-flash";
+export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_MAX_OUTPUT_TOKENS = 650;
 export const GEMINI_TEMPERATURE = 0.4;
 
