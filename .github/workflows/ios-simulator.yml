@@ -5,22 +5,23 @@ on:
 
 jobs:
   build-ios-simulator:
-    runs-on: macos-26 # Latest macOS runner with Xcode 26.6 & iOS 26.5 SDK (iPhone 17 / 18)
-    timeout-minutes: 75
+    runs-on: macos-15 # Uses stable Xcode 16 instead of Xcode 26.6
+    timeout-minutes: 35
 
     env:
       CI: "1"
       EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
       EXPO_PUBLIC_AI_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_AI_API_BASE_URL }}
+      EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 20
           cache: "npm"
 
       - name: Install JavaScript dependencies
@@ -29,16 +30,6 @@ jobs:
       - name: Generate native iOS project (Expo Prebuild)
         run: npx expo prebuild --platform ios --clean
 
-      - name: Cache CocoaPods
-        uses: actions/cache@v4
-        with:
-          path: |
-            ios/Pods
-            ~/Library/Caches/CocoaPods
-          key: ${{ runner.os }}-pods-${{ hashFiles('ios/Podfile.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-pods-
-
       - name: Install CocoaPods
         working-directory: ios
         run: pod install
@@ -46,6 +37,7 @@ jobs:
       - name: Compile standalone iOS Simulator .app
         working-directory: ios
         run: |
+          set -euo pipefail
           WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           xcodebuild \
@@ -55,12 +47,12 @@ jobs:
             -sdk iphonesimulator \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath build \
-            ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
 
       - name: Package .app into .zip
         run: |
+          set -euo pipefail
           APP_PATH=$(find ios/build/Build/Products/Release-iphonesimulator -name "*.app" | head -n 1)
           APP_DIR=$(dirname "$APP_PATH")
           APP_NAME=$(basename "$APP_PATH")
