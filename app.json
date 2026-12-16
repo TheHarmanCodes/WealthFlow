@@ -8,7 +8,13 @@
     "scheme": "wealthflow",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.harmansingh.wealthflow",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "WealthFlow uses the camera to scan shopping receipts and bills.",
+        "NSPhotoLibraryUsageDescription": "WealthFlow accesses your photo library to attach receipts and custom category icons."
+      }
     },
     "android": {
       "package": "com.harman.wealthflow",

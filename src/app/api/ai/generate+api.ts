@@ -1,6 +1,9 @@
 import { GoogleGenAI, type Content, type Tool } from "@google/genai";
 
-const ALLOWED_MODELS = new Set(["gemini-3.5-flash", "gemini-2.5-flash"]);
+const ALLOWED_MODELS = new Set([
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+]);
 
 interface JwkKey {
   kid?: string;
@@ -139,8 +142,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch (err) {
     return Response.json(
       {
-        error:
-          err instanceof Error ? err.message : "Authentication required.",
+        error: err instanceof Error ? err.message : "Authentication required.",
         code: "UNAUTHORIZED",
       },
       { status: 401 },
@@ -179,7 +181,7 @@ export async function POST(request: Request): Promise<Response> {
     const model =
       body.model && ALLOWED_MODELS.has(body.model)
         ? body.model
-        : "gemini-3.5-flash";
+        : "gemini-3.5-flash-lite";
 
     const maxOutputTokens =
       typeof body.maxOutputTokens === "number" &&

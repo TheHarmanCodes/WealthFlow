@@ -38,23 +38,6 @@ export function AuthFooter({
                 Sign Up
               </Text>
             </Pressable>
-            <Text
-              style={{ color: isDark ? "#475569" : "#CBD5E1" }}
-              className="text-xs sm:text-sm"
-            >
-              ·
-            </Text>
-            <Pressable
-              onPress={() => router.replace("/onboarding")}
-              hitSlop={8}
-            >
-              <Text
-                style={{ color: isDark ? "#94A3B8" : "#64748B" }}
-                className="text-xs sm:text-sm font-jakarta"
-              >
-                ← Back to Home
-              </Text>
-            </Pressable>
           </>
         ) : (
           <>
@@ -73,23 +56,6 @@ export function AuthFooter({
                 className="text-xs sm:text-sm font-jakarta-bold"
               >
                 Sign in
-              </Text>
-            </Pressable>
-            <Text
-              style={{ color: isDark ? "#475569" : "#CBD5E1" }}
-              className="text-xs sm:text-sm"
-            >
-              ·
-            </Text>
-            <Pressable
-              onPress={() => router.replace("/onboarding")}
-              hitSlop={8}
-            >
-              <Text
-                style={{ color: isDark ? "#94A3B8" : "#64748B" }}
-                className="text-xs sm:text-sm font-jakarta"
-              >
-                Back to Home
               </Text>
             </Pressable>
           </>
