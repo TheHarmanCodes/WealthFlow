@@ -1,6 +1,7 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import React from "react";
-import { Pressable, Text, View, useColorScheme } from "react-native";
+import { Pressable, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 
 export interface TaxSegmentOption<T extends string> {
   value: T;

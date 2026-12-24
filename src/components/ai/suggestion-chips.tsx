@@ -1,6 +1,7 @@
 import React from "react";
-import { Pressable, ScrollView, Text, useColorScheme } from "react-native";
-import * as Haptics from "expo-haptics";
+import { Pressable, ScrollView, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import {
   FileSpreadsheet,
   ListFilter,

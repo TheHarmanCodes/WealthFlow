@@ -40,6 +40,19 @@
           "imageWidth": 76
         }
       ],
+      [
+        "expo-status-bar",
+        {
+          "style": "dark"
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
+      "expo-system-ui",
       "expo-secure-store",
       "@clerk/expo",
       "expo-localization",

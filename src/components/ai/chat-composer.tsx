@@ -2,13 +2,13 @@ import React from "react";
 import {
   Pressable,
   ScrollView,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { Image } from "expo-image";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import {
   AlertCircle,
   ArrowUp,

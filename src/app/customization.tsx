@@ -1,15 +1,15 @@
 import { BlurTargetView } from "expo-blur";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useRouter } from "expo-router";
 import React, { useMemo, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import {
 } from "lucide-react-native";
 import { HEADER_TOP_MARGIN } from "@/components/navigation/dynamic-screen-header";
 import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
+import { TopStatusBarScrim } from "@/components/navigation/top-status-bar-scrim";
 import { CategoryBadge } from "@/components/transactions/CategoryBadge";
 import { CategoryEditorModal } from "@/components/transactions/CategoryEditorModal";
 import {
@@ -295,6 +296,11 @@ export default function CustomizationScreen() {
       </BlurTargetView>
 
       {/* Fixed Top Bar Overlay */}
+      <TopStatusBarScrim
+        height={headerTop + 56}
+        isDark={isDark}
+        lightSurfaceRgb="242, 242, 247"
+      />
       <View
         pointerEvents="box-none"
         style={{

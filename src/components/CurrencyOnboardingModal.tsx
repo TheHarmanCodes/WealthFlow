@@ -1,4 +1,4 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { Check, Globe, Search } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
@@ -8,12 +8,13 @@ import {
   Modal,
   Platform,
   Pressable,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import {
   SUPPORTED_CURRENCIES,
   formatCurrency,
@@ -33,6 +34,7 @@ export function CurrencyOnboardingModal({
 }: CurrencyOnboardingModalProps) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
+  useSystemBarSyncOnVisibility(visible);
   const { currency, confirmInitialCurrency } = useFinanceStore();
 
   const [selectedCode, setSelectedCode] = useState<string>(currency || "INR");
@@ -158,6 +160,8 @@ export function CurrencyOnboardingModal({
     <Modal
       visible={visible}
       animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={() => {}}
     >
       <KeyboardAvoidingView

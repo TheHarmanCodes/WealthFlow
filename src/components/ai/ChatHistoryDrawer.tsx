@@ -1,4 +1,4 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -7,12 +7,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
   useWindowDimensions,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { BlurView } from "expo-blur";
 import {
   Gesture,
@@ -28,6 +28,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarOverride } from "@/components/navigation/system-bars-controller";
 import { MessageSquare, Plus, Search, Trash2, X } from "lucide-react-native";
 import { stripMarkdownForPreview } from "@/components/ai/MarkdownText";
 import { getLocalDateKey } from "@/db/database";
@@ -168,6 +169,11 @@ function ChatHistoryDrawerBody({
 }: ChatHistoryDrawerProps) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
+  useSystemBarOverride({
+    id: "chat-history-drawer",
+    active: true,
+    statusBarStyle: "light",
+  });
   const { width: screenWidth } = useWindowDimensions();
   const drawerWidth = Math.min(Math.round(screenWidth * 0.82), 340);
 
@@ -340,6 +346,7 @@ function ChatHistoryDrawerBody({
       visible
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       animationType="none"
       onRequestClose={() => requestClose()}
     >

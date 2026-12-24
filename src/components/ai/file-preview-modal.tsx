@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { Image } from "expo-image";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import * as Sharing from "expo-sharing";
 import {
   CheckCircle2,

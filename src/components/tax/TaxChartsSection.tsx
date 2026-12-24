@@ -1,11 +1,12 @@
 import React, { useMemo } from "react";
 import {
   StyleSheet,
-  Text,
   View,
   useColorScheme,
   useWindowDimensions,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { useTypography } from "@/lib/font-preference-context";
 import {
   BarChart,
   PieChart,
@@ -55,6 +56,7 @@ export function TaxChartsSection({
 }: TaxChartsSectionProps) {
   const isDark = useColorScheme() === "dark";
   const { width: windowWidth } = useWindowDimensions();
+  const { getChartLabelStyle } = useTypography();
 
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
   const borderColor = isDark
@@ -66,6 +68,14 @@ export function TaxChartsSection({
     ? "rgba(255, 255, 255, 0.08)"
     : "rgba(0, 0, 0, 0.06)";
   const axisColor = isDark ? "#98989D" : "#6E6E73";
+  const barLabelStyle = useMemo(
+    () => getChartLabelStyle({ size: 11, weight: "medium", color: axisColor }),
+    [axisColor, getChartLabelStyle],
+  );
+  const yAxisLabelStyle = useMemo(
+    () => getChartLabelStyle({ size: 10, weight: "medium", color: axisColor }),
+    [axisColor, getChartLabelStyle],
+  );
 
   const { currency, isInrMode, newRegime, oldRegime } = comparison;
   const symbol = getCurrencySymbol(currency);
@@ -78,7 +88,7 @@ export function TaxChartsSection({
           value: comparison.customRegime.netTakeHome,
           label: "Net Pay",
           labelWidth: 74,
-          labelTextStyle: { color: axisColor, fontSize: 11 },
+          labelTextStyle: barLabelStyle,
           frontColor: "#34C759",
           barBorderTopLeftRadius: 8,
           barBorderTopRightRadius: 8,
@@ -88,7 +98,7 @@ export function TaxChartsSection({
           value: comparison.customRegime.totalTax,
           label: "Tax",
           labelWidth: 74,
-          labelTextStyle: { color: axisColor, fontSize: 11 },
+          labelTextStyle: barLabelStyle,
           frontColor: "#007AFF",
           barBorderTopLeftRadius: 8,
           barBorderTopRightRadius: 8,
@@ -101,7 +111,7 @@ export function TaxChartsSection({
         value: newRegime.totalTax,
         label: "New Regime",
         labelWidth: 96,
-        labelTextStyle: { color: axisColor, fontSize: 11 },
+        labelTextStyle: barLabelStyle,
         frontColor: "#007AFF",
         barBorderTopLeftRadius: 8,
         barBorderTopRightRadius: 8,
@@ -118,7 +128,7 @@ export function TaxChartsSection({
         value: oldRegime.totalTax,
         label: "Old Regime",
         labelWidth: 96,
-        labelTextStyle: { color: axisColor, fontSize: 11 },
+        labelTextStyle: barLabelStyle,
         frontColor: "#AF52DE",
         barBorderTopLeftRadius: 8,
         barBorderTopRightRadius: 8,
@@ -131,7 +141,7 @@ export function TaxChartsSection({
         barBorderTopRightRadius: 8,
       },
     ];
-  }, [axisColor, comparison.customRegime, isInrMode, newRegime, oldRegime]);
+  }, [barLabelStyle, comparison.customRegime, isInrMode, newRegime, oldRegime]);
 
   const hasChartIncome = comparison.grossTotalIncome > 0;
 
@@ -251,7 +261,7 @@ export function TaxChartsSection({
               xAxisColor={ruleColor}
               rulesColor={ruleColor}
               rulesType="solid"
-              yAxisTextStyle={{ color: axisColor, fontSize: 10 }}
+              yAxisTextStyle={yAxisLabelStyle}
               formatYLabel={(lbl) =>
                 formatCompactAxis(Number(lbl) || 0, symbol, isInrMode)
               }

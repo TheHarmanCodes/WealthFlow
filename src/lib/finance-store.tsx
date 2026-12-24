@@ -36,6 +36,7 @@ import {
   setPrimaryWalletAsset,
   updateCustomCategory as dbUpdateCustomCategory,
   updateTransaction as dbUpdateTransaction,
+  updateUserHapticsEnabled as dbUpdateUserHapticsEnabled,
   updateUserPrimaryCurrencyOnly,
   updateWalletAsset,
   upsertUserProfileSettings,
@@ -52,6 +53,7 @@ import {
 import type { CustomCategoryRecord } from "@/lib/categories";
 import { getCurrencySymbol } from "@/lib/currency";
 import { usePreferences } from "@/lib/preferences";
+import { hapticLight, setHapticsEnabledCache } from "@/utils/haptics";
 import {
   copyAttachmentToDocuments,
   deleteLocalAttachmentFiles,
@@ -81,6 +83,7 @@ interface FinanceSnapshot {
   profileSettings: UserProfileSettings;
   primaryCurrency: string;
   hasConfirmedCurrency: boolean;
+  hapticsEnabled: boolean;
   hydrated: boolean;
   loadError: string | null;
   balancesHidden: boolean;
@@ -96,6 +99,7 @@ const EMPTY_SNAPSHOT: FinanceSnapshot = {
   profileSettings: createDefaultProfileSettings(""),
   primaryCurrency: "INR",
   hasConfirmedCurrency: false,
+  hapticsEnabled: true,
   hydrated: false,
   loadError: null,
   balancesHidden: false,
@@ -124,7 +128,9 @@ export interface FinanceStoreValue {
   currency: string;
   currencySymbol: string;
   hasConfirmedCurrency: boolean;
+  hapticsEnabled: boolean;
   confirmInitialCurrency: (code: string) => Promise<void>;
+  setHapticsEnabled: (enabled: boolean) => Promise<{ ok: boolean; error?: string }>;
   resetDataAndChangeCurrency: (newCode: string) => Promise<void>;
   toggleBalancesHidden: () => Promise<void>;
   refresh: () => void;
@@ -208,6 +214,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       uid,
       prefsCurrencyRef.current,
     );
+    setHapticsEnabledCache(currencySettings.hapticsEnabled);
     setSnapshot((prev) => {
       if (activeUserIdRef.current !== uid) {
         return prev;
@@ -223,6 +230,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         profileSettings,
         primaryCurrency: currencySettings.primaryCurrency,
         hasConfirmedCurrency: currencySettings.currencyConfirmed,
+        hapticsEnabled: currencySettings.hapticsEnabled,
         hydrated: true,
         loadError: null,
       };
@@ -252,6 +260,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
 
     if (!isLoaded || !activeUserId || !prefsHydrated) {
+      if (isLoaded && !activeUserId) {
+        setHapticsEnabledCache(true);
+      }
       return;
     }
 
@@ -310,6 +321,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           prefsCurrencyRef.current,
         );
 
+        setHapticsEnabledCache(currencySettings.hapticsEnabled);
         setSnapshot({
           userId: activeUserId,
           assets,
@@ -320,6 +332,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           profileSettings,
           primaryCurrency: currencySettings.primaryCurrency,
           hasConfirmedCurrency: currencySettings.currencyConfirmed,
+          hapticsEnabled: currencySettings.hapticsEnabled,
           hydrated: true,
           loadError: null,
           balancesHidden: initialHidden,
@@ -331,6 +344,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             e instanceof Error && e.message.trim()
               ? e.message
               : "Unable to read local database. Please try again.";
+          setHapticsEnabledCache(true);
           setSnapshot({
             ...EMPTY_SNAPSHOT,
             userId: activeUserId,
@@ -688,6 +702,42 @@ async function prepareTransactionOwnedAttachments(
     [requireUserId, reloadFromDb],
   );
 
+  const setHapticsEnabled = useCallback(
+    async (enabled: boolean): Promise<{ ok: boolean; error?: string }> => {
+      const uid = activeUserId ?? activeUserIdRef.current;
+      let prevEnabled = true;
+
+      setHapticsEnabledCache(enabled);
+      setSnapshot((prev) => {
+        prevEnabled = prev.hapticsEnabled;
+        return { ...prev, hapticsEnabled: enabled };
+      });
+
+      if (!uid) {
+        if (enabled) hapticLight();
+        return { ok: true };
+      }
+
+      try {
+        dbUpdateUserHapticsEnabled(uid, enabled);
+        // Play a single confirmation tap ONLY when switching ON; silent when OFF
+        if (enabled) hapticLight();
+        return { ok: true };
+      } catch (e) {
+        console.warn("[FinanceStore] Failed to persist haptics setting:", e);
+        setHapticsEnabledCache(prevEnabled);
+        setSnapshot((prev) =>
+          prev.userId === uid ? { ...prev, hapticsEnabled: prevEnabled } : prev,
+        );
+        return {
+          ok: false,
+          error: "Could not save vibration preference. Please try again.",
+        };
+      }
+    },
+    [activeUserId],
+  );
+
   const confirmInitialCurrency = useCallback(
     async (code: string): Promise<void> => {
       const uid = requireUserId();
@@ -754,6 +804,7 @@ async function prepareTransactionOwnedAttachments(
       profileSettings,
       primaryCurrency,
       hasConfirmedCurrency,
+      hapticsEnabled,
       hydrated,
       loadError,
       balancesHidden,
@@ -806,7 +857,9 @@ async function prepareTransactionOwnedAttachments(
       currency: displayCurrency,
       currencySymbol,
       hasConfirmedCurrency,
+      hapticsEnabled,
       confirmInitialCurrency,
+      setHapticsEnabled,
       resetDataAndChangeCurrency,
       toggleBalancesHidden,
       refresh,
@@ -835,6 +888,7 @@ async function prepareTransactionOwnedAttachments(
     isLoaded,
     prefs.currencyCode,
     confirmInitialCurrency,
+    setHapticsEnabled,
     resetDataAndChangeCurrency,
     toggleBalancesHidden,
     refresh,

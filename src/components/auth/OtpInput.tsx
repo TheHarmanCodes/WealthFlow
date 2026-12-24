@@ -4,11 +4,11 @@ import { Check, Clock } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
   Pressable,
-  TextInput,
   useColorScheme,
   View,
   type TextInputKeyPressEvent,
 } from "react-native";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 
 interface OtpInputProps {
   code: string;

@@ -13,6 +13,7 @@ import {
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarOverride } from "@/components/navigation/system-bars-controller";
 import Animated, {
   Easing,
   runOnJS,
@@ -40,6 +41,11 @@ function SheetBody({
   children,
 }: Omit<AnimatedBottomSheetProps, "visible">) {
   const insets = useSafeAreaInsets();
+  useSystemBarOverride({
+    id: "animated-bottom-sheet",
+    active: true,
+    statusBarStyle: "light",
+  });
   const offscreenY = height ?? 560;
   const translateY = useSharedValue(offscreenY);
   const backdropOpacity = useSharedValue(0);
@@ -172,6 +178,7 @@ function SheetBody({
       visible
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       animationType="none"
       onRequestClose={() => requestClose()}
     >

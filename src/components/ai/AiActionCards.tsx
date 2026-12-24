@@ -1,15 +1,15 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import {
   AlertTriangle,
   ArrowRight,

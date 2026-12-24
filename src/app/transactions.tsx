@@ -1,5 +1,5 @@
 import { BlurTargetView } from "expo-blur";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useMemo, useRef, useState } from "react";
 import {
@@ -7,16 +7,17 @@ import {
   Pressable,
   SectionList,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft, Plus, Search, X } from "lucide-react-native";
 import { TxRow } from "@/components/finance/home-dashboard-components";
 import { HEADER_TOP_MARGIN } from "@/components/navigation/dynamic-screen-header";
 import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
+import { TopStatusBarScrim } from "@/components/navigation/top-status-bar-scrim";
 import { TransactionDetailSheet } from "@/components/transactions/TransactionDetailSheet";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { TransactionRecord } from "@/db/database";
@@ -387,6 +388,11 @@ export default function AllTransactionsScreen() {
       </BlurTargetView>
 
       {/* Fixed Top Bar Overlay */}
+      <TopStatusBarScrim
+        height={headerTop + 56}
+        isDark={isDark}
+        lightSurfaceRgb="242, 242, 247"
+      />
       <View
         pointerEvents="box-none"
         style={{

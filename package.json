@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "dependencies": {
     "@clerk/expo": "^4.18.8",
+    "@expo-google-fonts/inter": "^0.4.3",
     "@expo/ui": "~58.1.2",
     "@google/genai": "^3.9.0",
     "@iconify-icons/bx": "^2.0.0",
@@ -32,6 +33,7 @@
     "expo-linking": "~58.0.17",
     "expo-local-authentication": "~58.0.3",
     "expo-localization": "~58.0.5",
+    "expo-navigation-bar": "~58.0.4",
     "expo-notifications": "~58.1.11",
     "expo-print": "~58.0.9",
     "expo-router": "~58.1.0",

@@ -4,13 +4,13 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { BlurView } from "expo-blur";
 import * as DocumentPicker from "expo-document-picker";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import * as ImagePicker from "expo-image-picker";
 import Animated, {
   Easing,
@@ -21,6 +21,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarOverride } from "@/components/navigation/system-bars-controller";
 import {
   Camera,
   ChevronRight,
@@ -81,6 +82,11 @@ function AttachmentActionSheetBody({
 }: AttachmentActionSheetProps) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
+  useSystemBarOverride({
+    id: "attachment-action-sheet",
+    active: true,
+    statusBarStyle: "light",
+  });
   const [busy, setBusy] = useState(false);
 
   const translateY = useSharedValue(340);
@@ -336,6 +342,7 @@ function AttachmentActionSheetBody({
       visible
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       animationType="none"
       onRequestClose={() => requestClose()}
     >

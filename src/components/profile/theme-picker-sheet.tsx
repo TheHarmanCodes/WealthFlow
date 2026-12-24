@@ -1,6 +1,7 @@
 import React from "react";
-import { Pressable, Text, View, useColorScheme } from "react-native";
-import * as Haptics from "expo-haptics";
+import { Pressable, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { Check, Moon, Smartphone, Sun, X } from "lucide-react-native";
 import { ThemePreference } from "@/lib/preferences";
 import { AnimatedBottomSheet } from "./animated-bottom-sheet";

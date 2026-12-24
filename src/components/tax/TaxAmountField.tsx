@@ -1,11 +1,11 @@
 import React from "react";
 import {
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { getCurrencySymbol } from "@/lib/currency";
 import { formatLiveNumericInput } from "@/lib/tax-engine";
 

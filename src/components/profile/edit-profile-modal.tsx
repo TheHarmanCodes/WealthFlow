@@ -8,16 +8,20 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { Image } from "expo-image";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import * as ImagePicker from "expo-image-picker";
 import { useSession, useUser } from "@clerk/expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useSystemBarOverride,
+  useSystemBarSyncOnVisibility,
+} from "@/components/navigation/system-bars-controller";
 import {
   AlertCircle,
   Camera,
@@ -172,6 +176,12 @@ export function EditProfileModal({
   const { user, isLoaded } = useUser();
   const { hydrated, loadError, retryHydration, profileSettings } =
     useFinanceStore();
+  useSystemBarSyncOnVisibility(visible);
+  useSystemBarOverride({
+    id: "edit-profile-error-backdrop",
+    active: visible && Boolean(loadError && !hydrated),
+    statusBarStyle: "light",
+  });
 
   if (!visible) return null;
 
@@ -181,6 +191,7 @@ export function EditProfileModal({
         visible
         transparent
         statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={onClose}
       >
@@ -269,6 +280,7 @@ export function EditProfileModal({
         visible
         transparent
         statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={onClose}
       >
@@ -929,6 +941,7 @@ function EditProfileBody({
       visible
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       animationType="none"
       onRequestClose={requestClose}
     >
@@ -1775,7 +1788,7 @@ const styles = StyleSheet.create({
   },
   topTitle: {
     fontSize: 16,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
     letterSpacing: -0.2,
   },
   circleBtn: {
@@ -1811,7 +1824,7 @@ const styles = StyleSheet.create({
   addPhotoText: {
     color: "#FFFFFF",
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   fieldsStack: {
     gap: 18,
@@ -1837,12 +1850,12 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     marginBottom: 4,
   },
   usernameStatus: {
     fontSize: 11,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   atRow: {
     flexDirection: "row",
@@ -1851,11 +1864,11 @@ const styles = StyleSheet.create({
   },
   atSymbol: {
     fontSize: 17,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
   },
   underlinedInput: {
     fontSize: 17,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     paddingVertical: 4,
   },
   errorRow: {
@@ -1867,13 +1880,13 @@ const styles = StyleSheet.create({
   errorInline: {
     color: "#FF453A",
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     marginTop: 4,
   },
   successInline: {
     color: "#30D158",
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
     marginTop: 4,
   },
   bannerError: {
@@ -1888,12 +1901,12 @@ const styles = StyleSheet.create({
   bannerErrorText: {
     color: "#FF453A",
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     flex: 1,
   },
   sectionHeader: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
     letterSpacing: 0.6,
     marginTop: 22,
     marginBottom: 10,
@@ -1913,11 +1926,11 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     fontSize: 15,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   rowSub: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Regular",
+    fontWeight: "400",
     marginTop: 2,
   },
   radioCircle: {
@@ -1940,7 +1953,7 @@ const styles = StyleSheet.create({
   },
   toggleCaption: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Regular",
+    fontWeight: "400",
     lineHeight: 17,
     marginTop: 4,
   },
@@ -1966,7 +1979,7 @@ const styles = StyleSheet.create({
   blueActionText: {
     color: "#007AFF",
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
   expandedBody: {
     marginTop: 10,
@@ -1984,7 +1997,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
   },
   signOutOthersRow: {
     flexDirection: "row",
@@ -2002,7 +2015,7 @@ const styles = StyleSheet.create({
   primarySmallBtnText: {
     color: "#FFFFFF",
     fontSize: 14,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
   secondarySmallBtn: {
     borderWidth: 1,
@@ -2045,7 +2058,7 @@ const styles = StyleSheet.create({
   },
   providerChipText: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
     textTransform: "capitalize",
   },
   sessionRow: {
@@ -2057,7 +2070,7 @@ const styles = StyleSheet.create({
   revokeText: {
     color: "#FF453A",
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
   deleteBtn: {
     marginTop: 32,
@@ -2070,6 +2083,6 @@ const styles = StyleSheet.create({
   deleteBtnText: {
     color: "#FFFFFF",
     fontSize: 16,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
 });

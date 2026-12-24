@@ -1,6 +1,6 @@
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import * as DocumentPicker from "expo-document-picker";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import React, { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,12 +13,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import {
   AlertCircle,
   AlertTriangle,
@@ -149,6 +150,7 @@ export function TransactionFormSheet({
   onSaved,
 }: TransactionFormSheetProps) {
   const [saving, setSaving] = useState(false);
+  useSystemBarSyncOnVisibility(visible);
   const cancelRef = useRef<(() => void) | null>(null);
 
   return (
@@ -156,6 +158,8 @@ export function TransactionFormSheet({
       visible={visible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={() => {
         if (saving) return;
         if (cancelRef.current) {

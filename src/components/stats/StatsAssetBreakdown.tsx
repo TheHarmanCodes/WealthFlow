@@ -1,7 +1,8 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { CreditCard, Smartphone, Wallet } from "lucide-react-native";
 import React, { useState } from "react";
-import { Pressable, Text, View, useColorScheme } from "react-native";
+import { Pressable, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import type {
   StatsAssetBreakdownItem,
   StatsPaymentBreakdownItem,

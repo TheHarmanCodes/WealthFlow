@@ -6,10 +6,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { useClerk, useSession, useUser } from "@clerk/expo";
 import { LiquidGlassSurface } from "./liquid-glass-circle-button";
 import { useRouter } from "expo-router";
@@ -497,12 +497,12 @@ const styles = StyleSheet.create({
   },
   identityName: {
     fontSize: 16,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
     letterSpacing: -0.3,
   },
   identitySub: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     marginTop: 1,
   },
   divider: {
@@ -517,12 +517,12 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 11,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
     letterSpacing: 0.6,
   },
   countBadge: {
     fontSize: 11,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   loadingBox: {
     flexDirection: "row",
@@ -533,7 +533,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
   },
   devicesScroll: {
     maxHeight: 210,
@@ -568,7 +568,7 @@ const styles = StyleSheet.create({
   },
   deviceTitle: {
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
     flexShrink: 1,
   },
   currentBadge: {
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
   currentBadgeText: {
     color: "#30D158",
     fontSize: 10,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
   ipRow: {
     flexDirection: "row",
@@ -589,16 +589,16 @@ const styles = StyleSheet.create({
   },
   ipText: {
     fontSize: 11,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     flex: 1,
   },
   timeText: {
     fontSize: 10,
-    fontFamily: "PlusJakartaSans-Regular",
+    fontWeight: "400",
   },
   errorText: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Regular",
+    fontWeight: "400",
     textAlign: "center",
     flex: 1,
     paddingVertical: 6,
@@ -617,11 +617,11 @@ const styles = StyleSheet.create({
   manageText: {
     flex: 1,
     fontSize: 14,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   signOutText: {
     color: "#FF453A",
     fontSize: 14,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
 });

@@ -6,14 +6,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
+  useWindowDimensions,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { BlurTargetView } from "expo-blur";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "@clerk/expo";
@@ -93,6 +94,7 @@ interface CategoryBucket {
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const isDark = useColorScheme() === "dark";
   const router = useRouter();
   const { user, isLoaded } = useUser();
@@ -140,6 +142,20 @@ export default function HomeScreen() {
   });
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [balanceColWidth, setBalanceColWidth] = useState(0);
+  const [spentColWidth, setSpentColWidth] = useState(0);
+
+  const effectiveBalanceColWidth =
+    balanceColWidth > 0
+      ? balanceColWidth
+      : Math.max(120, windowWidth - 40 - 40 - 60 - 12);
+  const effectiveSpentColWidth =
+    spentColWidth > 0
+      ? spentColWidth
+      : Math.max(110, windowWidth - 40 - 40 - 110);
+  const popoverTopOffset =
+    headerHeight > 0 ? headerTop + 12 + headerHeight + 8 : headerTop + 62;
 
   // View Switcher: Recent | Category
   const [listMode, setListMode] = useState<"recent" | "category">("recent");
@@ -539,6 +555,7 @@ export default function HomeScreen() {
             dateRange={dateRange}
             onPressDateRange={() => setCalendarOpen(true)}
             onPressProfile={() => setAccountOpen(true)}
+            onHeaderLayout={setHeaderHeight}
           />
 
           {/* ── A. Live Total Balance Card ─────────────────────────────── */}
@@ -571,13 +588,24 @@ export default function HomeScreen() {
             </View>
 
             <View style={styles.balanceRow}>
-              <View className="flex-1 pr-3">
+              <View
+                className="flex-1 pr-3 min-w-0"
+                onLayout={(e) => {
+                  const next = Math.max(0, Math.round(e.nativeEvent.layout.width - 12));
+                  if (Math.abs(next - balanceColWidth) >= 2) {
+                    setBalanceColWidth(next);
+                  }
+                }}
+              >
                 <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
+                  variant="heroAmount"
+                  minFontSize={22}
+                  fitContainerWidth={effectiveBalanceColWidth}
+                  fit
+                  tabularNums
                   style={[
                     styles.balanceAmountText,
-                    { color: textPrimary, fontVariant: ["tabular-nums"] },
+                    { color: textPrimary },
                   ]}
                 >
                   {balancesHidden
@@ -718,7 +746,15 @@ export default function HomeScreen() {
 
             {/* Total Spent + Compact Income Badge */}
             <View className="flex-row items-baseline justify-between flex-wrap gap-2">
-              <View>
+              <View
+                style={{ flexShrink: 1, flexGrow: 1, minWidth: 0 }}
+                onLayout={(e) => {
+                  const next = Math.max(0, Math.round(e.nativeEvent.layout.width));
+                  if (Math.abs(next - spentColWidth) >= 2) {
+                    setSpentColWidth(next);
+                  }
+                }}
+              >
                 <Text
                   style={{ color: textSecondary }}
                   className="text-[12px] font-jakarta-medium mb-0.5"
@@ -727,7 +763,10 @@ export default function HomeScreen() {
                 </Text>
                 <Text
                   numberOfLines={1}
-                  adjustsFontSizeToFit
+                  fit
+                  tabularNums
+                  minFontSize={19}
+                  fitContainerWidth={effectiveSpentColWidth}
                   style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                   className="text-[30px] font-jakarta-bold tracking-[-0.8px]"
                 >
@@ -1166,7 +1205,7 @@ export default function HomeScreen() {
         visible={calendarOpen}
         value={dateRange}
         blurTarget={blurTargetRef}
-        topOffset={headerTop + 62}
+        topOffset={popoverTopOffset}
         onApply={setDateRange}
         onClose={() => setCalendarOpen(false)}
       />
@@ -1175,7 +1214,7 @@ export default function HomeScreen() {
       <AccountDevicesPopover
         visible={accountOpen}
         blurTarget={blurTargetRef}
-        topOffset={headerTop + 62}
+        topOffset={popoverTopOffset}
         onClose={() => setAccountOpen(false)}
       />
 
@@ -1225,7 +1264,7 @@ const styles = StyleSheet.create({
   },
   balanceLabel: {
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   balanceRow: {
     flexDirection: "row",
@@ -1234,7 +1273,7 @@ const styles = StyleSheet.create({
   },
   balanceAmountText: {
     fontSize: 36,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
     letterSpacing: -1.2,
   },
 
@@ -1245,7 +1284,7 @@ const styles = StyleSheet.create({
 
   sectionTitle: {
     fontSize: 18,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
     letterSpacing: -0.3,
   },
   viewAllBtn: {
@@ -1256,7 +1295,7 @@ const styles = StyleSheet.create({
   viewAllText: {
     color: "#007AFF",
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   txList: { gap: 10 },
   emptySection: {

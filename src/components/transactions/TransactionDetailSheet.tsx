@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { Image } from "expo-image";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -9,11 +9,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useSystemBarOverride,
+  useSystemBarSyncOnVisibility,
+} from "@/components/navigation/system-bars-controller";
 import Svg, { Defs, Line, RadialGradient, Rect, Stop } from "react-native-svg";
 import {
   Check,
@@ -58,12 +62,14 @@ export function TransactionDetailSheet({
   onClose,
   onEdit,
 }: TransactionDetailSheetProps) {
+  useSystemBarSyncOnVisibility(visible && Boolean(transaction));
   return (
     <Modal
       visible={visible && Boolean(transaction)}
       animationType="slide"
       presentationStyle="fullScreen"
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       {visible && transaction ? (
@@ -119,6 +125,11 @@ function TransactionDetailBody({
   const [deleting, setDeleting] = useState(false);
   const [webConfirmDelete, setWebConfirmDelete] = useState(false);
   const [androidConfirmDelete, setAndroidConfirmDelete] = useState(false);
+  useSystemBarOverride({
+    id: "tx-detail-delete-confirm",
+    active: Platform.OS === "android" && androidConfirmDelete,
+    statusBarStyle: "light",
+  });
   const [copiedRef, setCopiedRef] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
@@ -1022,6 +1033,7 @@ function TransactionDetailBody({
           transparent
           statusBarTranslucent
           animationType="none"
+          navigationBarTranslucent
           onRequestClose={() => setAndroidConfirmDelete(false)}
         >
           <View

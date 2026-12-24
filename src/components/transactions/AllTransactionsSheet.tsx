@@ -5,12 +5,13 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import { Search, X } from "lucide-react-native";
 import { TxRow } from "@/components/finance/home-dashboard-components";
 import type { TransactionRecord } from "@/db/database";
@@ -33,11 +34,14 @@ export function AllTransactionsSheet({
   onClose,
   onSelectTransaction,
 }: AllTransactionsSheetProps) {
+  useSystemBarSyncOnVisibility(visible);
   return (
     <Modal
       visible={visible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       {visible ? (

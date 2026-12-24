@@ -67,12 +67,6 @@
   /* 4pt Grid Spacing: p-1 = 4px, p-2 = 8px, p-4 = 16px, p-6 = 24px, etc. */
   --spacing: 4px;
 
-  /* Plus Jakarta Sans Font Families */
-  --font-jakarta: "PlusJakartaSans-Regular";
-  --font-jakarta-medium: "PlusJakartaSans-Medium";
-  --font-jakarta-semibold: "PlusJakartaSans-SemiBold";
-  --font-jakarta-bold: "PlusJakartaSans-Bold";
-
   /* Type Ramp: Line heights MUST be unitless ratios in NativeWind.
      NativeWind multiplies them by the font size on native React Native. */
   --text-display: 42px;

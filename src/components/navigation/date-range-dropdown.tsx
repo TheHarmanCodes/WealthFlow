@@ -10,10 +10,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { AlertCircle, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { getCalendarDayIndicators, getLocalDateKey } from "@/db/database";
 import { useFinanceStore } from "@/lib/finance-store";
@@ -517,7 +517,7 @@ function DateRangeDropdownBody({
               <View style={styles.weekRow}>
                 {WEEKDAYS.map((w, idx) => (
                   <View key={idx} style={styles.dayCell}>
-                    <Text style={[styles.weekdayText, { color: textMuted }]}>
+                    <Text textRole="chrome" style={[styles.weekdayText, { color: textMuted }]}>
                       {w}
                     </Text>
                   </View>
@@ -582,6 +582,8 @@ function DateRangeDropdownBody({
                         ]}
                       >
                         <Text
+                          textRole="chrome"
+                          tabularNums
                           style={[
                             styles.dayText,
                             {
@@ -688,7 +690,7 @@ const styles = StyleSheet.create({
   },
   presetText: {
     fontSize: 11,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   summaryRow: {
     flexDirection: "row",
@@ -703,12 +705,12 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 10,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     marginBottom: 2,
   },
   summaryVal: {
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
   monthNav: {
     flexDirection: "row",
@@ -725,7 +727,7 @@ const styles = StyleSheet.create({
   },
   monthTitle: {
     fontSize: 15,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
   weekRow: {
     flexDirection: "row",
@@ -750,11 +752,11 @@ const styles = StyleSheet.create({
   },
   weekdayText: {
     fontSize: 11,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   dayText: {
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
   },
   errorBanner: {
     flexDirection: "row",
@@ -769,7 +771,7 @@ const styles = StyleSheet.create({
   errorText: {
     color: "#FF453A",
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     flex: 1,
   },
   footer: {
@@ -788,6 +790,6 @@ const styles = StyleSheet.create({
   },
   footerBtnText: {
     fontSize: 13,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
 });

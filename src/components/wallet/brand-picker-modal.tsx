@@ -6,15 +6,16 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { Directory, File, Paths } from "expo-file-system";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import { Check, ImagePlus, Search, X } from "lucide-react-native";
 import { WALLET_BRANDS, type WalletBrandId } from "@/lib/wallet-store";
 import { BrandLogoMark } from "./brand-icons";
@@ -36,6 +37,7 @@ export function BrandPickerModal({
 }: BrandPickerModalProps) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
+  useSystemBarSyncOnVisibility(visible);
   const [query, setQuery] = useState("");
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -114,6 +116,8 @@ export function BrandPickerModal({
       visible={visible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView

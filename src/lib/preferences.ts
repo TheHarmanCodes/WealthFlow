@@ -7,6 +7,11 @@ import { detectDeviceCurrency } from "@/constants/currencies";
 export type ThemePreference = "system" | "light" | "dark";
 export type WalletLayoutMode = "list" | "stack";
 export type TransactionGroupingMode = "grouped" | "compact";
+export type AndroidFontPreference = "inter" | "system";
+
+export function normalizeAndroidFont(value: unknown): AndroidFontPreference {
+  return value === "system" ? "system" : "inter";
+}
 
 export function normalizeWalletLayout(value: unknown): WalletLayoutMode {
   return value === "stack" ? "stack" : "list";
@@ -51,6 +56,7 @@ export interface UserPreferences {
   walletLayout: WalletLayoutMode;
   includeTransactionTime: boolean;
   transactionGrouping: TransactionGroupingMode;
+  androidFont: AndroidFontPreference;
 }
 
 /**
@@ -83,6 +89,7 @@ function createDefaultPreferences(): UserPreferences {
     walletLayout: "list",
     includeTransactionTime: false,
     transactionGrouping: "grouped",
+    androidFont: "inter",
   };
 }
 
@@ -203,6 +210,7 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           transactionGrouping: normalizeTransactionGrouping(
             parsed.transactionGrouping,
           ),
+          androidFont: normalizeAndroidFont(parsed.androidFont),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -234,6 +242,7 @@ export async function hydratePreferences(): Promise<UserPreferences> {
           transactionGrouping: normalizeTransactionGrouping(
             parsed.transactionGrouping,
           ),
+          androidFont: normalizeAndroidFont(parsed.androidFont),
           notificationChannels: {
             ...defaults.notificationChannels,
             ...(parsed.notificationChannels ?? {}),
@@ -294,6 +303,10 @@ export async function updatePreferences(
       patch.transactionGrouping !== undefined
         ? normalizeTransactionGrouping(patch.transactionGrouping)
         : currentPrefs.transactionGrouping,
+    androidFont:
+      patch.androidFont !== undefined
+        ? normalizeAndroidFont(patch.androidFont)
+        : currentPrefs.androidFont,
     notificationChannels: {
       ...currentPrefs.notificationChannels,
       ...(patch.notificationChannels ?? {}),
@@ -336,6 +349,7 @@ export async function updatePreferences(
       walletLayout: next.walletLayout,
       includeTransactionTime: next.includeTransactionTime,
       transactionGrouping: next.transactionGrouping,
+      androidFont: next.androidFont,
     };
     await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(serializable));
   } catch (e) {

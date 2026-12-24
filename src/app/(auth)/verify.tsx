@@ -1,6 +1,5 @@
 import { useSignUp } from "@clerk/expo";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { ArrowRight, ChevronLeft } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
@@ -165,7 +164,6 @@ export default function VerifyScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <StatusBar style={isDark ? "light" : "dark"} />
       <ScrollView
         ref={scrollViewRef}
         contentContainerStyle={{

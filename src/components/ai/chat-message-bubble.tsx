@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, Text, View, useColorScheme } from "react-native";
+import { Pressable, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { Image } from "expo-image";
 import {
   ArrowDownToLine,

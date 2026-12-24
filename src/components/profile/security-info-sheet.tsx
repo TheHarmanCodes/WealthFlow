@@ -4,13 +4,13 @@ import {
   Linking,
   Pressable,
   ScrollView,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import * as Clipboard from "expo-clipboard";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSession, useUser } from "@clerk/expo";
 import {
   Check,

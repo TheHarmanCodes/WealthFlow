@@ -3,13 +3,13 @@ import {
   Alert,
   AppState,
   Linking,
+  Platform,
   Pressable,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
 import { Image } from "expo-image";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useClerk, useUser } from "@clerk/expo";
 import { useRouter } from "expo-router";
 import {
@@ -29,14 +29,18 @@ import {
   Sparkles,
   Target,
   TrendingUp,
+  Type,
   User,
+  Vibrate,
 } from "lucide-react-native";
 import { TabScreenWrapper } from "@/components/navigation/tab-screen-wrapper";
 import { EditProfileModal } from "@/components/profile/edit-profile-modal";
+import { FontPickerSheet } from "@/components/profile/font-picker-sheet";
 import { NotificationPermissionSheet } from "@/components/profile/notification-permission-sheet";
 import { PrivacyPolicyIcon } from "@/components/profile/profile-icons";
 import { SecurityInfoSheet } from "@/components/profile/security-info-sheet";
 import { ThemePickerSheet } from "@/components/profile/theme-picker-sheet";
+import { AppText as Text } from "@/components/ui/app-text";
 import { PillSwitch } from "@/components/ui/pill-switch";
 import { getCurrencyByCode } from "@/constants/currencies";
 import {
@@ -79,6 +83,8 @@ export default function ProfileScreen() {
     assets,
     displayCurrency,
     totalLiquidBalance,
+    hapticsEnabled,
+    setHapticsEnabled,
   } = useFinanceStore();
 
   const [bioCaps, setBioCaps] = useState<BiometricCapabilities>({
@@ -99,8 +105,10 @@ export default function ProfileScreen() {
     "profile" | "password"
   >("profile");
   const [themeSheetOpen, setThemeSheetOpen] = useState(false);
+  const [fontSheetOpen, setFontSheetOpen] = useState(false);
   const [notifSheetOpen, setNotifSheetOpen] = useState(false);
   const [securitySheetOpen, setSecuritySheetOpen] = useState(false);
+  const [hapticsError, setHapticsError] = useState<string | null>(null);
   const autoPromptTriggeredRef = useRef(false);
 
   const refreshSystemStates = useCallback(async () => {
@@ -466,7 +474,8 @@ export default function ProfileScreen() {
                   Spent
                 </Text>
                 <Text
-                  style={{ fontVariant: ["tabular-nums"] }}
+                  fit
+                  tabularNums
                   className="text-[16px] font-jakarta-bold text-black dark:text-white mt-0.5"
                 >
                   {isPrivateVault
@@ -480,7 +489,8 @@ export default function ProfileScreen() {
                   Accounts &amp; Logs
                 </Text>
                 <Text
-                  style={{ fontVariant: ["tabular-nums"] }}
+                  fit
+                  tabularNums
                   className="text-[16px] font-jakarta-bold text-black dark:text-white mt-0.5"
                 >
                   {isPrivateVault
@@ -494,9 +504,8 @@ export default function ProfileScreen() {
                   Net Balance
                 </Text>
                 <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={{ fontVariant: ["tabular-nums"] }}
+                  fit
+                  tabularNums
                   className="text-[16px] font-jakarta-bold text-[#30D158] mt-0.5"
                 >
                   {isPrivateVault
@@ -718,6 +727,81 @@ export default function ProfileScreen() {
 
             <ChevronRight size={16} color="#8E8E93" />
           </Pressable>
+
+          {Platform.OS === "android" && (
+            <>
+              <View className="h-[1px] ml-[52px] bg-[#F3F4F6] dark:bg-white/[0.06]" />
+
+              {/* Android-Only App Font */}
+              <Pressable
+                onPress={() => setFontSheetOpen(true)}
+                android_ripple={{ color: "transparent" }}
+                className={`flex-row items-center px-3.5 py-5 ${rowPressClass}`}
+              >
+                <View className="w-7 items-center mr-2.5">
+                  <Type size={18} color={iconTint} />
+                </View>
+
+                <Text className="flex-1 text-[15px] font-jakarta-medium text-black dark:text-white">
+                  App Font
+                </Text>
+
+                <Text className="text-[13px] font-jakarta-regular text-[#6B7280] dark:text-[#9CA3AF] mr-1.5">
+                  {prefs.androidFont === "system" ? "System Default" : "Inter"}
+                </Text>
+
+                <ChevronRight size={16} color="#8E8E93" />
+              </Pressable>
+            </>
+          )}
+
+          <View className="h-[1px] ml-[52px] bg-[#F3F4F6] dark:bg-white/[0.06]" />
+
+          {/* Vibration / Haptic Feedback */}
+          <Pressable
+            onPress={() => {
+              setHapticsError(null);
+              void setHapticsEnabled(!hapticsEnabled).then((res) => {
+                if (!res.ok) {
+                  setHapticsError(res.error ?? "Failed to update vibration.");
+                }
+              });
+            }}
+            android_ripple={{ color: "transparent" }}
+            className={`flex-row items-center px-3.5 py-4 ${rowPressClass}`}
+          >
+            <View className="w-7 items-center mr-2.5">
+              <Vibrate size={18} color={iconTint} />
+            </View>
+
+            <View className="flex-1 pr-2">
+              <Text className="text-[15px] font-jakarta-medium text-black dark:text-white">
+                Vibration
+              </Text>
+              <Text
+                className={`text-[11px] font-jakarta-regular mt-0.5 ${
+                  hapticsError
+                    ? "text-[#FF453A]"
+                    : "text-[#6B7280] dark:text-[#9CA3AF]"
+                }`}
+              >
+                {hapticsError ?? "Haptic feedback on taps and actions"}
+              </Text>
+            </View>
+
+            <PillSwitch
+              value={hapticsEnabled}
+              onValueChange={(nextValue) => {
+                setHapticsError(null);
+                void setHapticsEnabled(nextValue).then((res) => {
+                  if (!res.ok) {
+                    setHapticsError(res.error ?? "Failed to update vibration.");
+                  }
+                });
+              }}
+              accessibilityLabel="Toggle vibration and haptic feedback"
+            />
+          </Pressable>
         </View>
       </View>
 
@@ -792,6 +876,15 @@ export default function ProfileScreen() {
         onSelect={(themeMode) => update({ themeMode })}
         onClose={() => setThemeSheetOpen(false)}
       />
+
+      {Platform.OS === "android" && (
+        <FontPickerSheet
+          visible={fontSheetOpen}
+          selectedFont={prefs.androidFont}
+          onSelect={(androidFont) => update({ androidFont })}
+          onClose={() => setFontSheetOpen(false)}
+        />
+      )}
 
       <NotificationPermissionSheet
         visible={notifSheetOpen}

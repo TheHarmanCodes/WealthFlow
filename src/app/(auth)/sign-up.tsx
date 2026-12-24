@@ -1,7 +1,6 @@
 import { useSignUp, useSSO } from "@clerk/expo";
 import * as AuthSession from "expo-auth-session";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import {
   ArrowRight,
@@ -348,7 +347,6 @@ export default function SignUpScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <StatusBar style={isDark ? "light" : "dark"} />
       <ScrollView
         ref={scrollViewRef}
         contentContainerStyle={{

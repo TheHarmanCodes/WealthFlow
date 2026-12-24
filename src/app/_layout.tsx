@@ -1,3 +1,7 @@
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
+import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
 import { ClerkLoaded, ClerkProvider, useAuth, useClerk } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { useFonts } from "expo-font";
@@ -5,10 +9,12 @@ import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef } from "react";
-import { AppState, View, useColorScheme } from "react-native";
+import { AppState, Platform, View, useColorScheme } from "react-native";
 import { BiometricLockOverlay } from "@/components/profile/biometric-lock-overlay";
 import { CurrencyOnboardingModal } from "@/components/CurrencyOnboardingModal";
+import { SystemBarsProvider } from "@/components/navigation/system-bars-controller";
 import { cleanupPendingBackupCodesPdfs } from "@/lib/backup-codes-pdf";
+import { FontPreferenceProvider } from "@/lib/font-preference-context";
 import { ensureNotificationHandler } from "@/lib/notifications";
 import {
   clearBiometricGraceWindow,
@@ -16,6 +22,7 @@ import {
   isWithinBiometricGraceWindow,
   setSessionBiometricUnlocked,
   useBiometricSessionLock,
+  usePreferences,
 } from "@/lib/preferences";
 import { FinanceProvider, useFinanceStore } from "@/lib/finance-store";
 import "../../global.css";
@@ -104,16 +111,24 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
   );
 }
 
+const ANDROID_INTER_FONTS: Parameters<typeof useFonts>[0] =
+  Platform.OS === "android"
+    ? {
+        Inter_400Regular,
+        Inter_500Medium,
+        Inter_600SemiBold,
+        Inter_700Bold,
+      }
+    : {};
+
 export default function RootLayout() {
   const isDark = useColorScheme() === "dark";
-  const [loaded, error] = useFonts({
-    "PlusJakartaSans-Regular": require("@/assets/fonts/PlusJakartaSans-Regular.ttf"),
-    "PlusJakartaSans-Medium": require("@/assets/fonts/PlusJakartaSans-Medium.ttf"),
-    "PlusJakartaSans-SemiBold": require("@/assets/fonts/PlusJakartaSans-SemiBold.ttf"),
-    "PlusJakartaSans-Bold": require("@/assets/fonts/PlusJakartaSans-Bold.ttf"),
-  });
+  const [loaded, error] = useFonts(ANDROID_INTER_FONTS);
+  const { hydrated: prefsHydrated } = usePreferences();
 
-  const ready = loaded || !!error;
+  const ready =
+    Platform.OS === "ios" ? true : (loaded || !!error) && prefsHydrated;
+  const interLoaded = Platform.OS === "android" && loaded && !error;
 
   useEffect(() => {
     hydratePreferences();
@@ -126,37 +141,39 @@ export default function RootLayout() {
     }
   }, [ready]);
 
-  if (!ready) {
-    return null;
-  }
-
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-      <ClerkLoaded>
-        <FinanceProvider>
-          <AuthBiometricGate>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: {
-                  backgroundColor: isDark ? "#000000" : "#FFFFFF",
-                },
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="legal" />
-              <Stack.Screen name="help" />
-              <Stack.Screen name="app-preferences" />
-              <Stack.Screen name="customization" />
-              <Stack.Screen name="transactions" />
-              <Stack.Screen name="tax" />
-              <Stack.Screen name="sso-callback" />
-            </Stack>
-          </AuthBiometricGate>
-        </FinanceProvider>
-      </ClerkLoaded>
-    </ClerkProvider>
+    <SystemBarsProvider>
+      {ready ? (
+        <FontPreferenceProvider interLoaded={interLoaded}>
+          <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+            <ClerkLoaded>
+              <FinanceProvider>
+                <AuthBiometricGate>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: {
+                        backgroundColor: isDark ? "#000000" : "#FFFFFF",
+                      },
+                    }}
+                  >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(auth)" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="legal" />
+                    <Stack.Screen name="help" />
+                    <Stack.Screen name="app-preferences" />
+                    <Stack.Screen name="customization" />
+                    <Stack.Screen name="transactions" />
+                    <Stack.Screen name="tax" />
+                    <Stack.Screen name="sso-callback" />
+                  </Stack>
+                </AuthBiometricGate>
+              </FinanceProvider>
+            </ClerkLoaded>
+          </ClerkProvider>
+        </FontPreferenceProvider>
+      ) : null}
+    </SystemBarsProvider>
   );
 }
