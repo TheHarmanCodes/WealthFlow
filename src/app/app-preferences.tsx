@@ -44,7 +44,7 @@ import {
 import { CurrencyPickerSheet } from "@/components/profile/currency-picker-sheet";
 import { BlurRangeSlider } from "@/components/ui/blur-range-slider";
 import { PillSwitch } from "@/components/ui/pill-switch";
-import { getCurrencyMeta } from "@/lib/currency";
+import { getCurrencyMeta } from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import {
   DEFAULT_GLASS_BLUR_INTENSITY,

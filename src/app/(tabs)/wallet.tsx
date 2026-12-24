@@ -32,7 +32,11 @@ import { TransferMoneySheet } from "@/components/wallet/transfer-money-sheet";
 import { WalletCard } from "@/components/wallet/wallet-card";
 import { usePreferences } from "@/lib/preferences";
 import {
+  formatCompactMoney,
   formatMoney,
+  isWholeAmount,
+} from "@/utils/currency";
+import {
   useWalletStore,
   type WalletAsset,
 } from "@/lib/wallet-store";
@@ -238,7 +242,11 @@ export default function WalletScreen() {
               >
                 {balancesHidden
                   ? "••••••"
-                  : formatMoney(totalLiquidBalance, displayCurrency)}
+                  : formatMoney(totalLiquidBalance, displayCurrency, {
+                      decimals: isWholeAmount(totalLiquidBalance)
+                        ? 0
+                        : undefined,
+                    })}
               </Text>
             </View>
 
@@ -281,9 +289,7 @@ export default function WalletScreen() {
                         <Text className="font-jakarta-semibold text-black dark:text-white">
                           {balancesHidden
                             ? "••••"
-                            : formatMoney(seg.amount, displayCurrency, {
-                                compact: true,
-                              })}
+                            : formatCompactMoney(seg.amount, displayCurrency)}
                         </Text>
                       </Text>
                     </View>
@@ -307,9 +313,7 @@ export default function WalletScreen() {
                       Credit Due{" "}
                       {balancesHidden
                         ? "••••"
-                        : formatMoney(totalCreditDue, displayCurrency, {
-                            compact: true,
-                          })}
+                        : formatCompactMoney(totalCreditDue, displayCurrency)}
                     </Text>
                   </View>
                 )}

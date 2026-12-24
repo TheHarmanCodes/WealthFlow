@@ -80,7 +80,11 @@ import {
   type TransactionDateSection,
 } from "@/lib/format-date";
 import { usePreferences } from "@/lib/preferences";
-import { formatMoney } from "@/lib/wallet-constants";
+import {
+  formatCompactMoney,
+  formatMoney,
+  isWholeAmount,
+} from "@/utils/currency";
 
 interface CategoryBucket {
   key: string;
@@ -610,7 +614,11 @@ export default function HomeScreen() {
                 >
                   {balancesHidden
                     ? "••••••"
-                    : formatMoney(totalLiquidBalance, displayCurrency)}
+                    : formatMoney(totalLiquidBalance, displayCurrency, {
+                        decimals: isWholeAmount(totalLiquidBalance)
+                          ? 0
+                          : undefined,
+                      })}
                 </Text>
 
                 <View className="flex-row items-center flex-wrap gap-2 mt-2">
@@ -643,9 +651,7 @@ export default function HomeScreen() {
                         Due{" "}
                         {balancesHidden
                           ? "••••"
-                          : formatMoney(totalCreditDue, displayCurrency, {
-                              compact: true,
-                            })}
+                          : formatCompactMoney(totalCreditDue, displayCurrency)}
                       </Text>
                     </View>
                   )}
@@ -772,7 +778,9 @@ export default function HomeScreen() {
                 >
                   {balancesHidden
                     ? "••••••"
-                    : formatMoney(totalSpent, displayCurrency)}
+                    : formatMoney(totalSpent, displayCurrency, {
+                        decimals: isWholeAmount(totalSpent) ? 0 : undefined,
+                      })}
                 </Text>
               </View>
 
@@ -785,9 +793,10 @@ export default function HomeScreen() {
                   <Text className="text-[#30D158] font-jakarta-bold">
                     {balancesHidden
                       ? "••••"
-                      : `+${formatMoney(totalIncome, displayCurrency, {
+                      : formatMoney(totalIncome, displayCurrency, {
                           compact: true,
-                        })}`}
+                          sign: "always",
+                        })}
                   </Text>
                 </Text>
               </View>
@@ -863,7 +872,11 @@ export default function HomeScreen() {
                       >
                         {balancesHidden
                           ? "••••"
-                          : formatMoney(item.amount, displayCurrency)}
+                          : formatMoney(item.amount, displayCurrency, {
+                              decimals: isWholeAmount(item.amount)
+                                ? 0
+                                : undefined,
+                            })}
                       </Text>
                     </View>
                   </View>
@@ -998,10 +1011,24 @@ export default function HomeScreen() {
                   const subText = balancesHidden
                     ? "••••"
                     : hasExp && !hasInc
-                      ? `-${formatMoney(section.spentTotal, displayCurrency)}`
+                      ? formatMoney(-section.spentTotal, displayCurrency, {
+                          decimals: isWholeAmount(section.spentTotal)
+                            ? 0
+                            : undefined,
+                        })
                       : !hasExp && hasInc
-                        ? `+${formatMoney(section.incomeTotal, displayCurrency)}`
-                        : `${section.netTotal >= 0 ? "+" : "-"}${formatMoney(Math.abs(section.netTotal), displayCurrency)}`;
+                        ? formatMoney(section.incomeTotal, displayCurrency, {
+                            sign: "always",
+                            decimals: isWholeAmount(section.incomeTotal)
+                              ? 0
+                              : undefined,
+                          })
+                        : formatMoney(section.netTotal, displayCurrency, {
+                            sign: "always",
+                            decimals: isWholeAmount(section.netTotal)
+                              ? 0
+                              : undefined,
+                          });
                   const subColor = balancesHidden
                     ? textSecondary
                     : hasExp && !hasInc
@@ -1151,7 +1178,16 @@ export default function HomeScreen() {
                         >
                           {balancesHidden
                             ? "••••"
-                            : `${isIncome ? "+" : "-"}${formatMoney(bucket.total, displayCurrency)}`}
+                            : formatMoney(
+                                isIncome ? bucket.total : -bucket.total,
+                                displayCurrency,
+                                {
+                                  sign: isIncome ? "always" : "auto",
+                                  decimals: isWholeAmount(bucket.total)
+                                    ? 0
+                                    : undefined,
+                                },
+                              )}
                         </Text>
                         {isExpanded ? (
                           <ChevronUp size={16} color={textSecondary} />

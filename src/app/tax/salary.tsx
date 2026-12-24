@@ -30,7 +30,7 @@ import { TaxGlassHeader } from "@/components/tax/TaxGlassHeader";
 import { TaxSegmentedControl } from "@/components/tax/TaxSegmentedControl";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { TaxCalculationRecord } from "@/db/database";
-import { formatCurrency } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import {
   CURRENT_FINANCIAL_YEAR,
@@ -197,13 +197,13 @@ function SalaryTaxBody({
   const [saving, setSaving] = useState<boolean>(false);
   const [txSheetOpen, setTxSheetOpen] = useState<boolean>(false);
 
-  const grossSalary = parseLiveNumericInput(grossSalaryText);
-  const otherIncome = parseLiveNumericInput(otherIncomeText);
-  const section80C = parseLiveNumericInput(sec80CText);
-  const section80D = parseLiveNumericInput(sec80DText);
-  const hraExemption = parseLiveNumericInput(hraText);
-  const homeLoanInterest24b = parseLiveNumericInput(sec24bText);
-  const nps80CCD1B = parseLiveNumericInput(npsText);
+  const grossSalary = parseLiveNumericInput(grossSalaryText, displayCurrency);
+  const otherIncome = parseLiveNumericInput(otherIncomeText, displayCurrency);
+  const section80C = parseLiveNumericInput(sec80CText, displayCurrency);
+  const section80D = parseLiveNumericInput(sec80DText, displayCurrency);
+  const hraExemption = parseLiveNumericInput(hraText, displayCurrency);
+  const homeLoanInterest24b = parseLiveNumericInput(sec24bText, displayCurrency);
+  const nps80CCD1B = parseLiveNumericInput(npsText, displayCurrency);
   const customFlatRatePct =
     customFlatRateText.trim() === ""
       ? 20
@@ -295,7 +295,7 @@ function SalaryTaxBody({
     setSavedNotice(false);
     const rentNote =
       prefill.rentPaid > 0
-        ? ` Recorded rent: ${formatCurrency(prefill.rentPaid, displayCurrency, { decimals: 0 })} (enter eligible HRA exemption separately).`
+        ? ` Recorded rent: ${formatMoney(prefill.rentPaid, displayCurrency, { decimals: 0 })} (enter eligible HRA exemption separately).`
         : "";
     setSyncNotice(
       `Synced from ${prefill.transactionCount} ${CURRENT_FINANCIAL_YEAR_LABEL} ${
@@ -308,10 +308,9 @@ function SalaryTaxBody({
     if (saving || comparison.grossTotalIncome <= 0) return;
     setSaving(true);
     try {
-      const compactGross = formatCurrency(
+      const compactGross = formatCompactMoney(
         comparison.grossTotalIncome,
         displayCurrency,
-        { compact: true },
       );
       await saveTaxCalculation({
         title: `Salary · ${compactGross}`,
@@ -366,9 +365,9 @@ function SalaryTaxBody({
   const winnerTitle = !comparison.isInrMode
     ? `Estimated Flat Tax (${customFlatRatePct}%)`
     : comparison.recommendedRegime === "new"
-      ? `New Regime Saves ${formatCurrency(comparison.savingsAmount, displayCurrency, { decimals: 0 })}`
+      ? `New Regime Saves ${formatMoney(comparison.savingsAmount, displayCurrency, { decimals: 0 })}`
       : comparison.recommendedRegime === "old"
-        ? `Old Regime Saves ${formatCurrency(comparison.savingsAmount, displayCurrency, { decimals: 0 })}`
+        ? `Old Regime Saves ${formatMoney(comparison.savingsAmount, displayCurrency, { decimals: 0 })}`
         : "Both Regimes Result in Equal Tax";
 
   const winnerAccent =
@@ -567,7 +566,7 @@ function SalaryTaxBody({
                       className="text-[12px] font-jakarta mt-0.5"
                     >
                       Total claimed:{" "}
-                      {formatCurrency(
+                      {formatMoney(
                         comparison.oldRegime.chapter6ADeductions,
                         displayCurrency,
                         { decimals: 0 },
@@ -595,7 +594,7 @@ function SalaryTaxBody({
                       label="Section 80C"
                       capLabel={
                         isInr
-                          ? `Max ${formatCurrency(SECTION_80C_CAP, displayCurrency, { compact: true })}`
+                          ? `Max ${formatCompactMoney(SECTION_80C_CAP, displayCurrency)}`
                           : undefined
                       }
                       helperText="EPF, PPF, ELSS, LIC, Tuition"
@@ -608,7 +607,7 @@ function SalaryTaxBody({
                       label="Section 80D Health"
                       capLabel={
                         isInr
-                          ? `Max ${formatCurrency(cap80D, displayCurrency, { compact: true })}`
+                          ? `Max ${formatCompactMoney(cap80D, displayCurrency)}`
                           : undefined
                       }
                       helperText="Health insurance & preventive checkup"
@@ -629,7 +628,7 @@ function SalaryTaxBody({
                       label="Home Loan Interest 24(b)"
                       capLabel={
                         isInr
-                          ? `Max ${formatCurrency(SECTION_24B_CAP, displayCurrency, { compact: true })}`
+                          ? `Max ${formatCompactMoney(SECTION_24B_CAP, displayCurrency)}`
                           : undefined
                       }
                       helperText="Self-occupied housing loan interest"
@@ -642,7 +641,7 @@ function SalaryTaxBody({
                       label="NPS 80CCD(1B)"
                       capLabel={
                         isInr
-                          ? `Max ${formatCurrency(SECTION_80CCD1B_CAP, displayCurrency, { compact: true })}`
+                          ? `Max ${formatCompactMoney(SECTION_80CCD1B_CAP, displayCurrency)}`
                           : undefined
                       }
                       helperText="Additional Tier-I pension contribution"
@@ -712,7 +711,7 @@ function SalaryTaxBody({
                     }}
                     className="text-[20px] font-jakarta-bold mt-0.5"
                   >
-                    {formatCurrency(activeResult.totalTax, displayCurrency, {
+                    {formatMoney(activeResult.totalTax, displayCurrency, {
                       decimals: 0,
                     })}
                   </Text>
@@ -736,7 +735,7 @@ function SalaryTaxBody({
                     }}
                     className="text-[20px] font-jakarta-bold mt-0.5"
                   >
-                    {formatCurrency(activeResult.monthlyTds, displayCurrency, {
+                    {formatMoney(activeResult.monthlyTds, displayCurrency, {
                       decimals: 0,
                     })}
                   </Text>
@@ -785,7 +784,7 @@ function SalaryTaxBody({
                       }}
                       className="text-[14px] font-jakarta-bold mt-0.5"
                     >
-                      {formatCurrency(
+                      {formatMoney(
                         comparison.newRegime.totalTax,
                         displayCurrency,
                         { decimals: 0 },
@@ -808,7 +807,7 @@ function SalaryTaxBody({
                       }}
                       className="text-[14px] font-jakarta-bold mt-0.5"
                     >
-                      {formatCurrency(
+                      {formatMoney(
                         comparison.oldRegime.totalTax,
                         displayCurrency,
                         { decimals: 0 },
@@ -907,7 +906,7 @@ function SalaryTaxBody({
                   className="text-[13px] font-jakarta-semibold text-white/85"
                 >
                   (
-                  {formatCurrency(activeResult.monthlyTds, displayCurrency, {
+                  {formatMoney(activeResult.monthlyTds, displayCurrency, {
                     decimals: 0,
                   })}
                   )

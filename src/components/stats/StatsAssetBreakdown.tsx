@@ -8,7 +8,7 @@ import type {
   StatsPaymentBreakdownItem,
   StatsTypeFilter,
 } from "@/db/database";
-import { formatCurrency } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 
 type BreakdownTab = "asset" | "payment";
 
@@ -199,7 +199,7 @@ export function StatsAssetBreakdown({
                         >
                           {balancesHidden
                             ? "••••"
-                            : formatCurrency(item.activeAmount, currency)}
+                            : formatMoney(item.activeAmount, currency)}
                         </Text>
                       </View>
 
@@ -210,7 +210,7 @@ export function StatsAssetBreakdown({
                         >
                           {item.count} {item.count === 1 ? "txn" : "txns"}
                           {item.spent > 0 && item.income > 0
-                            ? ` · In ${balancesHidden ? "••" : formatCurrency(item.income, currency, { compact: true })}`
+                            ? ` · In ${balancesHidden ? "••" : formatCompactMoney(item.income, currency)}`
                             : ""}
                         </Text>
                         <Text
@@ -284,7 +284,7 @@ export function StatsAssetBreakdown({
                       >
                         {balancesHidden
                           ? "••••"
-                          : formatCurrency(item.activeAmount, currency)}
+                          : formatMoney(item.activeAmount, currency)}
                       </Text>
                     </View>
 

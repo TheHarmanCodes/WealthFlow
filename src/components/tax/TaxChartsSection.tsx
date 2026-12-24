@@ -13,37 +13,12 @@ import {
   type barDataItem,
   type pieDataItem,
 } from "react-native-gifted-charts";
-import { formatCurrency, getCurrencySymbol } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 import type { RegimeTaxResult, SalaryComparisonResult } from "@/lib/tax-engine";
 
 export interface TaxChartsSectionProps {
   comparison: SalaryComparisonResult;
   activeRegimeResult: RegimeTaxResult;
-}
-
-function formatCompactAxis(value: number, symbol: string, isInr: boolean): string {
-  const abs = Math.abs(value);
-  if (abs === 0) return `${symbol}0`;
-  if (isInr) {
-    if (abs >= 100_000) {
-      const l = abs / 100_000;
-      return `${symbol}${l % 1 === 0 ? l.toFixed(0) : l.toFixed(1)}L`;
-    }
-    if (abs >= 1_000) {
-      const k = abs / 1_000;
-      return `${symbol}${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
-    }
-    return `${symbol}${Math.round(abs)}`;
-  }
-  if (abs >= 1_000_000) {
-    const m = abs / 1_000_000;
-    return `${symbol}${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
-  }
-  if (abs >= 1_000) {
-    const k = abs / 1_000;
-    return `${symbol}${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
-  }
-  return `${symbol}${Math.round(abs)}`;
 }
 
 /**
@@ -78,7 +53,6 @@ export function TaxChartsSection({
   );
 
   const { currency, isInrMode, newRegime, oldRegime } = comparison;
-  const symbol = getCurrencySymbol(currency);
   const chartWidth = Math.max(210, windowWidth - 116);
 
   const groupedBarData = useMemo<barDataItem[]>(() => {
@@ -263,7 +237,7 @@ export function TaxChartsSection({
               rulesType="solid"
               yAxisTextStyle={yAxisLabelStyle}
               formatYLabel={(lbl) =>
-                formatCompactAxis(Number(lbl) || 0, symbol, isInrMode)
+                formatCompactMoney(Number(lbl) || 0, currency)
               }
               isAnimated
               animationDuration={280}
@@ -329,9 +303,7 @@ export function TaxChartsSection({
                   style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                   className="text-[12px] font-jakarta-bold mt-0.5"
                 >
-                  {formatCurrency(activeRegimeResult.netTakeHome, currency, {
-                    compact: true,
-                  })}
+                  {formatCompactMoney(activeRegimeResult.netTakeHome, currency)}
                 </Text>
               </View>
             )}
@@ -354,7 +326,7 @@ export function TaxChartsSection({
                 style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                 className="text-[13px] font-jakarta-bold"
               >
-                {formatCurrency(activeRegimeResult.netTakeHome, currency, {
+                {formatMoney(activeRegimeResult.netTakeHome, currency, {
                   decimals: 0,
                 })}
               </Text>
@@ -376,7 +348,7 @@ export function TaxChartsSection({
                 style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                 className="text-[13px] font-jakarta-bold"
               >
-                {formatCurrency(activeRegimeResult.totalTax, currency, {
+                {formatMoney(activeRegimeResult.totalTax, currency, {
                   decimals: 0,
                 })}
               </Text>
@@ -398,7 +370,7 @@ export function TaxChartsSection({
                 style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                 className="text-[13px] font-jakarta-bold"
               >
-                {formatCurrency(activeRegimeResult.totalDeductions, currency, {
+                {formatMoney(activeRegimeResult.totalDeductions, currency, {
                   decimals: 0,
                 })}
               </Text>

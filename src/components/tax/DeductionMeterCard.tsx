@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, View, useColorScheme } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
-import { formatCurrency } from "@/lib/currency";
+import { formatMoney } from "@/utils/currency";
 import {
   SECTION_80CCD1B_CAP,
   SECTION_80C_CAP,
@@ -70,13 +70,13 @@ function MeterRow({
             style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
             className="text-[13px] font-jakarta-bold"
           >
-            {formatCurrency(safeUsed, currency, { decimals: 0 })}
+            {formatMoney(safeUsed, currency, { decimals: 0 })}
             <Text
               style={{ color: textSecondary }}
               className="text-[11px] font-jakarta-medium"
             >
               {" "}
-              / {formatCurrency(cap, currency, { decimals: 0 })}
+              / {formatMoney(cap, currency, { decimals: 0 })}
             </Text>
           </Text>
           <Text
@@ -88,7 +88,7 @@ function MeterRow({
           >
             {remaining === 0
               ? "Maxed out"
-              : `${formatCurrency(remaining, currency, { decimals: 0 })} left`}
+              : `${formatMoney(remaining, currency, { decimals: 0 })} left`}
           </Text>
         </View>
       </View>
@@ -177,7 +177,7 @@ export function DeductionMeterCard({
         />
         <MeterRow
           title="Section 80D Health"
-          subtitle={`Medical insurance (${formatCurrency(SECTION_80D_CAP_UNDER_60, currency, { decimals: 0 })} / ${formatCurrency(SECTION_80D_CAP_SENIOR, currency, { decimals: 0 })} senior)`}
+          subtitle={`Medical insurance (${formatMoney(SECTION_80D_CAP_UNDER_60, currency, { decimals: 0 })} / ${formatMoney(SECTION_80D_CAP_SENIOR, currency, { decimals: 0 })} senior)`}
           used={used80D}
           cap={cap80D}
           color="#34C759"

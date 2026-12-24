@@ -9,8 +9,8 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { AnimatedBottomSheet } from "@/components/profile/animated-bottom-sheet";
+import { formatMoney, isWholeAmount } from "@/utils/currency";
 import {
-  formatMoney,
   useWalletStore,
   type WalletAsset,
 } from "@/lib/wallet-store";
@@ -144,7 +144,9 @@ function CardActionsContent({
         >
           {balancesHidden
             ? "••••••"
-            : formatMoney(asset.balance, asset.currency)}
+            : formatMoney(asset.balance, asset.currency, {
+                decimals: isWholeAmount(asset.balance) ? 0 : undefined,
+              })}
         </Text>
       </View>
 

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
 import {
   AlertTriangle,
   ArrowRight,
@@ -43,7 +44,12 @@ import {
   type TransactionType,
 } from "@/lib/categories";
 import { useFinanceStore } from "@/lib/finance-store";
-import { WALLET_THEMES, formatMoney } from "@/lib/wallet-constants";
+import { WALLET_THEMES } from "@/lib/wallet-constants";
+import {
+  formatMoney,
+  isWholeAmount,
+  parseLocalizedAmount,
+} from "@/utils/currency";
 
 export interface AiActionCardProps {
   messageId: string;
@@ -138,7 +144,7 @@ function SingleTransactionActionCardView({
   const handleSave = async () => {
     if (isLocked || saving) return;
     setErrorMsg(null);
-    const parsedAmount = Number.parseFloat(amountText.replace(/,/g, "").trim());
+    const parsedAmount = parseLocalizedAmount(amountText, currency);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setErrorMsg("Enter a valid amount greater than 0.");
       return;
@@ -312,18 +318,21 @@ function SingleTransactionActionCardView({
           >
             Amount ({currency})
           </Text>
-          <TextInput
+          <CurrencyAmountInput
+            variant="inline"
             value={amountText}
-            onChangeText={setAmountText}
+            onChangeValue={(result) => setAmountText(result.raw)}
+            currencyCode={currency}
             editable={!isLocked}
-            keyboardType="decimal-pad"
-            style={{
-              color: type === "income" ? "#30D158" : textPrimary,
-              fontVariant: ["tabular-nums"],
-            }}
-            className="text-[15px] font-jakarta-bold mt-0.5 p-0"
-            placeholder="0.00"
-            placeholderTextColor={textMuted}
+            accentColor={type === "income" ? "#30D158" : textPrimary}
+            align="left"
+            showSymbol={false}
+            placeholder="0"
+            baseFontSize={15}
+            minFontSize={12}
+            accessibilityLabel={`Amount in ${currency}`}
+            containerStyle={{ marginTop: 2 }}
+            inputStyle={{ paddingHorizontal: 2, paddingVertical: 2 }}
           />
         </View>
       </View>
@@ -581,13 +590,15 @@ function SingleTransactionActionCardView({
         <View className="flex-row gap-2 pt-0.5">
           <Pressable
             onPress={() => {
-              const parsedAmount =
-                Number.parseFloat(amountText.replace(/,/g, "").trim()) ||
-                card.draft.amount;
+              const parsedAmount = parseLocalizedAmount(amountText, currency);
+              const resolvedAmount =
+                Number.isFinite(parsedAmount) && parsedAmount > 0
+                  ? parsedAmount
+                  : card.draft.amount;
               onOpenFullForm(
                 {
                   type,
-                  amount: parsedAmount,
+                  amount: resolvedAmount,
                   title: title.trim() || card.draft.title,
                   merchantName: card.draft.merchantName,
                   categoryId,
@@ -1107,8 +1118,14 @@ function StatementReviewQueueCardView({
                 }}
                 className="text-[20px] font-jakarta-bold"
               >
-                {stepType === "income" ? "+" : "-"}
-                {formatMoney(activeItem.amount, currency)}
+                {formatMoney(
+                  stepType === "income" ? activeItem.amount : -activeItem.amount,
+                  currency,
+                  {
+                    sign: stepType === "income" ? "always" : "auto",
+                    decimals: isWholeAmount(activeItem.amount) ? 0 : undefined,
+                  },
+                )}
               </Text>
               <Text
                 style={{ color: textMuted }}
@@ -1377,8 +1394,14 @@ function StatementReviewQueueCardView({
                       style={{ color: textMuted, fontVariant: ["tabular-nums"] }}
                       className="text-[11px] font-jakarta"
                     >
-                      {item.type === "income" ? "+" : "-"}
-                      {formatMoney(item.amount, currency)}
+                      {formatMoney(
+                        item.type === "income" ? item.amount : -item.amount,
+                        currency,
+                        {
+                          sign: item.type === "income" ? "always" : "auto",
+                          decimals: isWholeAmount(item.amount) ? 0 : undefined,
+                        },
+                      )}
                     </Text>
                   </View>
 
@@ -1888,8 +1911,14 @@ function DeleteTransactionsListCardView({
                 }}
                 className="text-[13px] font-jakarta-bold"
               >
-                {item.type === "income" ? "+" : "-"}
-                {formatMoney(item.amount, item.currency)}
+                {formatMoney(
+                  item.type === "income" ? item.amount : -item.amount,
+                  item.currency,
+                  {
+                    sign: item.type === "income" ? "always" : "auto",
+                    decimals: isWholeAmount(item.amount) ? 0 : undefined,
+                  },
+                )}
               </Text>
             </Pressable>
           );

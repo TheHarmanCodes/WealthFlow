@@ -6,7 +6,7 @@ import { PieChart, type pieDataItem } from "react-native-gifted-charts";
 import { CategoryBadge } from "@/components/transactions/CategoryBadge";
 import type { StatsCategoryItem } from "@/db/database";
 import type { TransactionType } from "@/lib/categories";
-import { formatCurrency } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 
 export interface StatsCategoryCardProps {
   categories: StatsCategoryItem[];
@@ -152,10 +152,9 @@ export function StatsCategoryCard({
                   >
                     {balancesHidden
                       ? "••••"
-                      : formatCurrency(
+                      : formatCompactMoney(
                           selectedItem ? selectedItem.total : grandTotal,
                           currency,
-                          { compact: true },
                         )}
                   </Text>
                   {topCategory && (
@@ -226,7 +225,7 @@ export function StatsCategoryCard({
                         >
                           {balancesHidden
                             ? "••••"
-                            : formatCurrency(item.total, currency)}
+                            : formatMoney(item.total, currency)}
                         </Text>
                       </View>
 

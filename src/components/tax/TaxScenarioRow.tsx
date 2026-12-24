@@ -20,7 +20,7 @@ import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { TaxCalculationRecord } from "@/db/database";
-import { formatCurrency } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 
 export interface TaxScenarioRowProps {
   scenario: TaxCalculationRecord;
@@ -182,7 +182,7 @@ export function TaxScenarioRow({
             className="text-[12px] font-jakarta mt-0.5"
           >
             {meta.label} · Gross{" "}
-            {formatCurrency(scenario.grossAmount, currency, { compact: true })}
+            {formatCompactMoney(scenario.grossAmount, currency)}
             {scenario.createdAt ? ` · ${formatSavedDate(scenario.createdAt)}` : ""}
           </Text>
         </View>
@@ -193,7 +193,7 @@ export function TaxScenarioRow({
             style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
             className="text-[14px] font-jakarta-bold"
           >
-            {formatCurrency(primaryTax, currency, { decimals: 0 })}
+            {formatMoney(primaryTax, currency, { decimals: 0 })}
           </Text>
           {scenario.recommendedRegime ? (
             <Text

@@ -1,4 +1,4 @@
-import { formatCurrency } from "@/lib/currency";
+import { formatMoney as formatCurrencyMoney, isWholeAmount } from "@/utils/currency";
 
 export type WalletAssetType = "bank" | "credit" | "cash" | "wallet";
 
@@ -396,10 +396,9 @@ export function formatMoney(
   currencyCode = "INR",
   options?: { compact?: boolean; maximumFractionDigits?: number },
 ): string {
-  const abs = Math.abs(Number.isFinite(amount) ? amount : 0);
   const decimals =
-    options?.maximumFractionDigits ?? (abs % 1 === 0 ? 0 : 2);
-  return formatCurrency(amount, currencyCode, {
+    options?.maximumFractionDigits ?? (isWholeAmount(amount) ? 0 : undefined);
+  return formatCurrencyMoney(amount, currencyCode, {
     compact: options?.compact,
     decimals,
   });

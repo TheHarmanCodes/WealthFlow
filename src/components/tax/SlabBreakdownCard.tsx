@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp } from "lucide-react-native";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View, useColorScheme } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
-import { formatCurrency } from "@/lib/currency";
+import { formatMoney } from "@/utils/currency";
 import type { RegimeTaxResult } from "@/lib/tax-engine";
 
 export interface SlabBreakdownCardProps {
@@ -164,7 +164,7 @@ export function SlabBreakdownCard({
                 style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                 className="text-[13px] font-jakarta-semibold"
               >
-                {formatCurrency(activeResult.grossTotalIncome, currency, {
+                {formatMoney(activeResult.grossTotalIncome, currency, {
                   decimals: 0,
                 })}
               </Text>
@@ -181,8 +181,7 @@ export function SlabBreakdownCard({
                 style={{ color: "#34C759", fontVariant: ["tabular-nums"] }}
                 className="text-[13px] font-jakarta-semibold"
               >
-                -
-                {formatCurrency(activeResult.totalDeductions, currency, {
+                {formatMoney(-activeResult.totalDeductions, currency, {
                   decimals: 0,
                 })}
               </Text>
@@ -205,7 +204,7 @@ export function SlabBreakdownCard({
                 style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                 className="text-[14px] font-jakarta-bold"
               >
-                {formatCurrency(activeResult.taxableIncome, currency, {
+                {formatMoney(activeResult.taxableIncome, currency, {
                   decimals: 0,
                 })}
               </Text>
@@ -268,7 +267,7 @@ export function SlabBreakdownCard({
                   style={{ color: textSecondary, fontVariant: ["tabular-nums"] }}
                   className="flex-1 text-right text-[12px] font-jakarta-medium"
                 >
-                  {formatCurrency(slab.taxableInSlab, currency, {
+                  {formatMoney(slab.taxableInSlab, currency, {
                     decimals: 0,
                   })}
                 </Text>
@@ -280,7 +279,7 @@ export function SlabBreakdownCard({
                   }}
                   className="flex-1 text-right text-[12px] font-jakarta-bold"
                 >
-                  {formatCurrency(slab.tax, currency, { decimals: 0 })}
+                  {formatMoney(slab.tax, currency, { decimals: 0 })}
                 </Text>
               </View>
             ))}
@@ -306,7 +305,7 @@ export function SlabBreakdownCard({
                 style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                 className="text-[13px] font-jakarta-semibold"
               >
-                {formatCurrency(activeResult.slabTax, currency, {
+                {formatMoney(activeResult.slabTax, currency, {
                   decimals: 0,
                 })}
               </Text>
@@ -327,10 +326,11 @@ export function SlabBreakdownCard({
                 }}
                 className="text-[13px] font-jakarta-bold"
               >
-                -
-                {formatCurrency(activeResult.rebate87A, currency, {
-                  decimals: 0,
-                })}
+                {formatMoney(
+                  activeResult.rebate87A > 0 ? -activeResult.rebate87A : 0,
+                  currency,
+                  { decimals: 0 },
+                )}
               </Text>
             </View>
 
@@ -347,8 +347,7 @@ export function SlabBreakdownCard({
                   style={{ color: "#34C759", fontVariant: ["tabular-nums"] }}
                   className="text-[13px] font-jakarta-bold"
                 >
-                  -
-                  {formatCurrency(activeResult.marginalRelief, currency, {
+                  {formatMoney(-activeResult.marginalRelief, currency, {
                     decimals: 0,
                   })}
                 </Text>
@@ -372,9 +371,9 @@ export function SlabBreakdownCard({
                   style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                   className="text-[13px] font-jakarta-semibold"
                 >
-                  +
-                  {formatCurrency(activeResult.surcharge, currency, {
+                  {formatMoney(activeResult.surcharge, currency, {
                     decimals: 0,
+                    sign: "always",
                   })}
                 </Text>
               </View>
@@ -392,8 +391,10 @@ export function SlabBreakdownCard({
                 style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                 className="text-[13px] font-jakarta-semibold"
               >
-                +
-                {formatCurrency(activeResult.cess, currency, { decimals: 0 })}
+                {formatMoney(activeResult.cess, currency, {
+                  decimals: 0,
+                  sign: activeResult.cess > 0 ? "always" : "auto",
+                })}
               </Text>
             </View>
 
@@ -415,7 +416,7 @@ export function SlabBreakdownCard({
                 style={{ color: "#007AFF", fontVariant: ["tabular-nums"] }}
                 className="text-[16px] font-jakarta-bold"
               >
-                {formatCurrency(activeResult.totalTax, currency, {
+                {formatMoney(activeResult.totalTax, currency, {
                   decimals: 0,
                 })}
               </Text>

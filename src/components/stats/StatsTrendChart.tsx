@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import type { StatsTrendPoint, StatsTypeFilter } from "@/db/database";
-import { formatCurrency, getCurrencySymbol } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 
 type ChartMode = "expense" | "in_out" | "trend";
 
@@ -37,20 +37,6 @@ export interface StatsTrendChartProps {
 interface SelectedBucket {
   dateKey: string;
   series: "expense" | "income";
-}
-
-function formatCompactYAxis(value: number, symbol: string): string {
-  const abs = Math.abs(value);
-  if (abs === 0) return `${symbol}0`;
-  if (abs >= 1_000_000) {
-    const m = abs / 1_000_000;
-    return `${symbol}${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
-  }
-  if (abs >= 1_000) {
-    const k = abs / 1_000;
-    return `${symbol}${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
-  }
-  return `${symbol}${Math.round(abs)}`;
 }
 
 function computeChartMetrics(
@@ -278,12 +264,11 @@ export function StatsTrendChart({
     const amount = isInc ? pt.income : pt.expense;
     return {
       label: `${pt.fullLabel} · ${isInc ? "Income" : "Expense"}`,
-      valueText: balancesHidden ? "••••" : formatCurrency(amount, currency),
+      valueText: balancesHidden ? "••••" : formatMoney(amount, currency),
       color: isInc ? "#34C759" : "#007AFF",
     };
   }, [balancesHidden, currency, points, selectedBucket, typeFilter]);
 
-  const symbol = getCurrencySymbol(currency);
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
   const borderColor = isDark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)";
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
@@ -594,7 +579,7 @@ export function StatsTrendChart({
               formatYLabel={(lbl) =>
                 balancesHidden
                   ? "••"
-                  : formatCompactYAxis(Number(lbl) || 0, symbol)
+                  : formatCompactMoney(Number(lbl) || 0, currency)
               }
               isAnimated
               animationDuration={320}
@@ -624,7 +609,7 @@ export function StatsTrendChart({
                       >
                         {balancesHidden
                           ? "••••"
-                          : formatCurrency(Number(pt.value ?? 0), currency)}
+                          : formatMoney(Number(pt.value ?? 0), currency)}
                       </Text>
                     </View>
                   );
@@ -653,7 +638,7 @@ export function StatsTrendChart({
               formatYLabel={(lbl) =>
                 balancesHidden
                   ? "••"
-                  : formatCompactYAxis(Number(lbl) || 0, symbol)
+                  : formatCompactMoney(Number(lbl) || 0, currency)
               }
               isAnimated
               animationDuration={320}
@@ -854,7 +839,7 @@ export function StatsTrendChart({
                     formatYLabel={(lbl) =>
                       balancesHidden
                         ? "••"
-                        : formatCompactYAxis(Number(lbl) || 0, symbol)
+                        : formatCompactMoney(Number(lbl) || 0, currency)
                     }
                     pointerConfig={{
                       pointerStripHeight: fsChartHeight - 10,
@@ -882,7 +867,7 @@ export function StatsTrendChart({
                             >
                               {balancesHidden
                                 ? "••••"
-                                : formatCurrency(
+                                : formatMoney(
                                     Number(pt.value ?? 0),
                                     currency,
                                   )}
@@ -914,7 +899,7 @@ export function StatsTrendChart({
                     formatYLabel={(lbl) =>
                       balancesHidden
                         ? "••"
-                        : formatCompactYAxis(Number(lbl) || 0, symbol)
+                        : formatCompactMoney(Number(lbl) || 0, currency)
                     }
                   />
                 </View>

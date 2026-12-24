@@ -29,7 +29,7 @@ import { TaxGlassHeader } from "@/components/tax/TaxGlassHeader";
 import { TaxSegmentedControl } from "@/components/tax/TaxSegmentedControl";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { TaxCalculationRecord } from "@/db/database";
-import { formatCurrency } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import {
   CURRENT_FINANCIAL_YEAR,
@@ -208,7 +208,7 @@ function FreelanceAndCapitalGainsBody({
   const [saving, setSaving] = useState<boolean>(false);
   const [txSheetOpen, setTxSheetOpen] = useState<boolean>(false);
 
-  const grossReceipts = parseLiveNumericInput(grossReceiptsText);
+  const grossReceipts = parseLiveNumericInput(grossReceiptsText, displayCurrency);
   const maxAllowedExpenseRate = expenseMode === "44ada" ? 50 : 90;
   const expenseRatePct = Math.min(
     maxAllowedExpenseRate,
@@ -247,9 +247,9 @@ function FreelanceAndCapitalGainsBody({
     return c.recommendedRegime === "old" ? c.oldRegime : c.newRegime;
   }, [freelanceResult]);
 
-  const buyValue = parseLiveNumericInput(buyValueText);
-  const sellValue = parseLiveNumericInput(sellValueText);
-  const priorEquityLtcg = parseLiveNumericInput(priorEquityLtcgText);
+  const buyValue = parseLiveNumericInput(buyValueText, displayCurrency);
+  const sellValue = parseLiveNumericInput(sellValueText, displayCurrency);
+  const priorEquityLtcg = parseLiveNumericInput(priorEquityLtcgText, displayCurrency);
   const otherStcgRatePct =
     otherStcgRateText.trim() === ""
       ? 20
@@ -296,15 +296,15 @@ function FreelanceAndCapitalGainsBody({
         formatLiveNumericInput(String(freelanceTotal), displayCurrency),
       );
       setSyncNotice(
-        `Synced ${formatCurrency(freelanceTotal, displayCurrency, { decimals: 0 })} from Freelance records (Sec 44ADA eligible).`,
+        `Synced ${formatMoney(freelanceTotal, displayCurrency, { decimals: 0 })} from Freelance records (Sec 44ADA eligible).`,
       );
       return;
     }
 
-    const formattedBusiness = formatCurrency(businessTotal, displayCurrency, {
+    const formattedBusiness = formatMoney(businessTotal, displayCurrency, {
       decimals: 0,
     });
-    const formattedFreelance = formatCurrency(freelanceTotal, displayCurrency, {
+    const formattedFreelance = formatMoney(freelanceTotal, displayCurrency, {
       decimals: 0,
     });
 
@@ -333,7 +333,7 @@ function FreelanceAndCapitalGainsBody({
                 formatLiveNumericInput(String(combined), displayCurrency),
               );
               setSyncNotice(
-                `Synced ${formatCurrency(combined, displayCurrency, { decimals: 0 })} (Freelance + confirmed Business receipts) for Sec 44ADA.`,
+                `Synced ${formatMoney(combined, displayCurrency, { decimals: 0 })} (Freelance + confirmed Business receipts) for Sec 44ADA.`,
               );
             },
           },
@@ -370,7 +370,7 @@ function FreelanceAndCapitalGainsBody({
         if (grossReceipts <= 0) return;
         const c = freelanceResult.comparison;
         await saveTaxCalculation({
-          title: `${expenseMode === "44ada" ? "44ADA" : "Freelance"} · ${formatCurrency(grossReceipts, displayCurrency, { compact: true })}`,
+          title: `${expenseMode === "44ada" ? "44ADA" : "Freelance"} · ${formatCompactMoney(grossReceipts, displayCurrency)}`,
           calculatorType: "freelance",
           financialYear: CURRENT_FINANCIAL_YEAR,
           grossAmount: grossReceipts,
@@ -392,7 +392,7 @@ function FreelanceAndCapitalGainsBody({
       } else {
         if (sellValue <= 0 && buyValue <= 0) return;
         await saveTaxCalculation({
-          title: `${holdingPeriod === "long" ? "LTCG" : "STCG"} · ${formatCurrency(Math.max(0, capGainsResult.rawGain), displayCurrency, { compact: true })}`,
+          title: `${holdingPeriod === "long" ? "LTCG" : "STCG"} · ${formatCompactMoney(Math.max(0, capGainsResult.rawGain), displayCurrency)}`,
           calculatorType: "capital_gains",
           financialYear: CURRENT_FINANCIAL_YEAR,
           grossAmount: Math.max(0, capGainsResult.rawGain),
@@ -665,9 +665,8 @@ function FreelanceAndCapitalGainsBody({
                       }}
                       className="text-[14px] font-jakarta-bold"
                     >
-                      -
-                      {formatCurrency(
-                        freelanceResult.presumptiveExpense,
+                      {formatMoney(
+                        -freelanceResult.presumptiveExpense,
                         displayCurrency,
                         { decimals: 0 },
                       )}
@@ -689,7 +688,7 @@ function FreelanceAndCapitalGainsBody({
                       }}
                       className="text-[18px] font-jakarta-bold"
                     >
-                      {formatCurrency(
+                      {formatMoney(
                         freelanceResult.netTaxableProfit,
                         displayCurrency,
                         { decimals: 0 },
@@ -719,7 +718,7 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[16px] font-jakarta-bold mt-0.5"
                       >
-                        {formatCurrency(
+                        {formatMoney(
                           freelanceBestResult.totalTax,
                           displayCurrency,
                           { decimals: 0 },
@@ -741,7 +740,7 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[15px] font-jakarta-bold mt-0.5"
                       >
-                        {formatCurrency(
+                        {formatMoney(
                           freelanceBestResult.totalTax / 4,
                           displayCurrency,
                           { decimals: 0 },
@@ -842,7 +841,7 @@ function FreelanceAndCapitalGainsBody({
                     holdingPeriod === "long" && (
                       <TaxAmountField
                         label="Prior Equity LTCG (This FY)"
-                        capLabel={`${formatCurrency(LTCG_EQUITY_ANNUAL_EXEMPTION, displayCurrency, { compact: true })} Limit`}
+                        capLabel={`${formatCompactMoney(LTCG_EQUITY_ANNUAL_EXEMPTION, displayCurrency)} Limit`}
                         helperText="Earlier eligible LTCG realized this year"
                         valueText={priorEquityLtcgText}
                         onChangeText={setPriorEquityLtcgText}
@@ -944,7 +943,7 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[15px] font-jakarta-bold"
                       >
-                        {formatCurrency(capGainsResult.rawGain, displayCurrency)}
+                        {formatMoney(capGainsResult.rawGain, displayCurrency)}
                       </Text>
                     </View>
 
@@ -957,10 +956,9 @@ function FreelanceAndCapitalGainsBody({
                             className="text-[14px] font-jakarta-medium"
                           >
                             Remaining LTCG Exemption (
-                            {formatCurrency(
+                            {formatCompactMoney(
                               capGainsResult.exemptionLimit,
                               displayCurrency,
-                              { compact: true },
                             )}
                             )
                           </Text>
@@ -972,9 +970,8 @@ function FreelanceAndCapitalGainsBody({
                             }}
                             className="text-[15px] font-jakarta-semibold"
                           >
-                            -
-                            {formatCurrency(
-                              capGainsResult.exemptionApplied,
+                            {formatMoney(
+                              -capGainsResult.exemptionApplied,
                               displayCurrency,
                             )}
                           </Text>
@@ -996,7 +993,7 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[15px] font-jakarta-semibold"
                       >
-                        {formatCurrency(
+                        {formatMoney(
                           capGainsResult.taxableGain,
                           displayCurrency,
                         )}
@@ -1018,7 +1015,7 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[15px] font-jakarta-semibold"
                       >
-                        {formatCurrency(
+                        {formatMoney(
                           capGainsResult.baseTax,
                           displayCurrency,
                         )}
@@ -1040,7 +1037,9 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[15px] font-jakarta-semibold"
                       >
-                        +{formatCurrency(capGainsResult.cess, displayCurrency)}
+                        {formatMoney(capGainsResult.cess, displayCurrency, {
+                          sign: "always",
+                        })}
                       </Text>
                     </View>
                   </View>
@@ -1061,7 +1060,7 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[24px] font-jakarta-bold tracking-[-0.5px] mt-0.5"
                       >
-                        {formatCurrency(
+                        {formatMoney(
                           capGainsResult.totalTax,
                           displayCurrency,
                         )}
@@ -1083,7 +1082,7 @@ function FreelanceAndCapitalGainsBody({
                         }}
                         className="text-[18px] font-jakarta-bold mt-0.5"
                       >
-                        {formatCurrency(
+                        {formatMoney(
                           capGainsResult.netProceeds,
                           displayCurrency,
                           { decimals: 0 },
@@ -1137,8 +1136,8 @@ function FreelanceAndCapitalGainsBody({
             categoryId: "bills_utilities",
             notes:
               mode === "freelance"
-                ? `Sec 44ADA Tax on ${formatCurrency(freelanceResult.netTaxableProfit, displayCurrency, { decimals: 0 })} profit`
-                : `${capGainsResult.ruleLabel} on ${formatCurrency(capGainsResult.rawGain, displayCurrency, { decimals: 0 })} gain`,
+                ? `Sec 44ADA Tax on ${formatMoney(freelanceResult.netTaxableProfit, displayCurrency, { decimals: 0 })} profit`
+                : `${capGainsResult.ruleLabel} on ${formatMoney(capGainsResult.rawGain, displayCurrency, { decimals: 0 })} gain`,
           }}
           onClose={() => setTxSheetOpen(false)}
         />

@@ -1,18 +1,12 @@
 import React from "react";
-import {
-  StyleSheet,
-  View,
-  useColorScheme,
-} from "react-native";
+import { StyleSheet, View, useColorScheme } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
-import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
-import { getCurrencySymbol } from "@/lib/currency";
-import { formatLiveNumericInput } from "@/lib/tax-engine";
+import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
 
 export interface TaxAmountFieldProps {
   label: string;
   valueText: string;
-  onChangeText: (formattedText: string) => void;
+  onChangeText: (canonicalText: string) => void;
   currency: string;
   placeholder?: string;
   helperText?: string;
@@ -20,10 +14,12 @@ export interface TaxAmountFieldProps {
   showDivider?: boolean;
   suffix?: string;
   isPercentage?: boolean;
+  maxIntegerDigits?: number;
 }
 
 /**
- * Apple iOS inset grouped numeric input row with live comma formatting and tabular-nums alignment.
+ * Apple iOS inset grouped numeric input row backed by the shared clip-proof
+ * `<CurrencyAmountInput variant="inline" />` component.
  */
 export function TaxAmountField({
   label,
@@ -36,6 +32,7 @@ export function TaxAmountField({
   showDivider = false,
   suffix,
   isPercentage = false,
+  maxIntegerDigits,
 }: TaxAmountFieldProps) {
   const isDark = useColorScheme() === "dark";
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
@@ -44,21 +41,6 @@ export function TaxAmountField({
     ? "rgba(255, 255, 255, 0.08)"
     : "rgba(0, 0, 0, 0.06)";
   const inputBg = isDark ? "#2C2C2E" : "#F2F2F7";
-  const symbol = isPercentage ? "%" : getCurrencySymbol(currency);
-
-  const handleChange = (raw: string) => {
-    if (isPercentage) {
-      const cleaned = raw.replace(/[^\d.]/g, "");
-      const dotIdx = cleaned.indexOf(".");
-      const normalized =
-        dotIdx !== -1
-          ? `${cleaned.slice(0, dotIdx)}.${cleaned.slice(dotIdx + 1).replace(/\./g, "").slice(0, 2)}`
-          : cleaned;
-      onChangeText(normalized);
-      return;
-    }
-    onChangeText(formatLiveNumericInput(raw, currency));
-  };
 
   return (
     <View
@@ -98,41 +80,30 @@ export function TaxAmountField({
         ) : null}
       </View>
 
-      <View
-        style={{ backgroundColor: inputBg, borderCurve: "continuous" }}
-        className="flex-row items-center px-3 h-10 rounded-[12px] min-w-[132px] max-w-[165px]"
-      >
-        {!isPercentage && (
-          <Text
-            style={{ color: textSecondary, fontVariant: ["tabular-nums"] }}
-            className="text-[14px] font-jakarta-semibold mr-1"
-          >
-            {symbol}
-          </Text>
-        )}
-        <TextInput
-          value={valueText}
-          onChangeText={handleChange}
-          keyboardType="decimal-pad"
-          placeholder={placeholder}
-          placeholderTextColor={textSecondary}
-          textAlign="right"
-          selectTextOnFocus
-          style={{
-            color: textPrimary,
-            fontVariant: ["tabular-nums"],
-          }}
-          className="flex-1 text-[15px] font-jakarta-bold py-0"
-        />
-        {(isPercentage || suffix) && (
-          <Text
-            style={{ color: textSecondary, fontVariant: ["tabular-nums"] }}
-            className="text-[13px] font-jakarta-semibold ml-1"
-          >
-            {isPercentage ? "%" : suffix}
-          </Text>
-        )}
-      </View>
+      <CurrencyAmountInput
+        variant="inline"
+        value={valueText}
+        onChangeValue={(result) => onChangeText(result.raw)}
+        currencyCode={isPercentage ? "USD" : currency}
+        showSymbol={!isPercentage}
+        suffix={isPercentage ? "%" : suffix}
+        maxIntegerDigits={maxIntegerDigits ?? (isPercentage ? 3 : 11)}
+        maxDecimals={isPercentage ? 2 : undefined}
+        placeholder={placeholder}
+        selectTextOnFocus
+        baseFontSize={15}
+        minFontSize={12}
+        accessibilityLabel={label}
+        containerStyle={{
+          backgroundColor: inputBg,
+          borderCurve: "continuous",
+          minWidth: 132,
+          maxWidth: 172,
+          height: 40,
+          paddingHorizontal: 10,
+          borderRadius: 12,
+        }}
+      />
     </View>
   );
 }

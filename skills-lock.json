@@ -36,8 +36,8 @@
       "sourceType": "github"
     },
     "clerk-setup": {
-      "commit": "f25dff657c833aba94556b4b117272c1975e04f5",
-      "computedHash": "bc9af918d18cd2a76b1eccc2c11ffa6c1f3b31c3e8204f83b60b216b8e26cfdf",
+      "commit": "2daa3320d35ce7093159b0abbd7bef37fd2da871",
+      "computedHash": "b854646d1ac2038e3fdb842f0d896138edc7f4059787f637ed2e0dafcd074044",
       "skillPath": "skills/clerk-setup/SKILL.md",
       "source": "clerk/skills",
       "sourceType": "github"
@@ -50,8 +50,8 @@
       "sourceType": "github"
     },
     "clerk-webhooks": {
-      "commit": "f25dff657c833aba94556b4b117272c1975e04f5",
-      "computedHash": "b50cef6155462607f633da76c99f761a80eeae52819c6ba0b4ce0293561f165f",
+      "commit": "2daa3320d35ce7093159b0abbd7bef37fd2da871",
+      "computedHash": "aef70038594a6e4be784a00719d54a758bb9b91fbc915143f563216bc362efc9",
       "skillPath": "skills/clerk-webhooks/SKILL.md",
       "source": "clerk/skills",
       "sourceType": "github"
@@ -162,8 +162,8 @@
       "sourceType": "github"
     },
     "expo-migrate-module": {
-      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
-      "computedHash": "cec2c0c413afe390933019334707403f317a9999dcf4f7bd6618e7d19505f854",
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "2023bebf4e915345d193b3f6bc6a2735056c4a8a6c365fb0f528fbade6ea0e1c",
       "skillPath": "plugins/expo-experiments/skills/expo-migrate-module/SKILL.md",
       "source": "expo/skills",
       "sourceType": "github"

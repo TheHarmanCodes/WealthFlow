@@ -38,7 +38,7 @@ import {
   getCategoryById,
   getPaymentMethodLabel,
 } from "@/lib/categories";
-import { formatCurrency } from "@/lib/currency";
+import { formatMoney } from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import { usePreferences } from "@/lib/preferences";
 import {
@@ -219,7 +219,7 @@ function TransactionDetailBody({
   };
 
   const deleteDialogTitle = `Delete “${liveTx.title}”?`;
-  const deleteDialogMessage = `This will reverse ${formatCurrency(
+  const deleteDialogMessage = `This will reverse ${formatMoney(
     liveTx.amount,
     currencyCode,
   )} on ${
@@ -396,7 +396,7 @@ function TransactionDetailBody({
             className="text-[36px] font-jakarta-bold tracking-[-1px] mt-3.5"
           >
             {isIncome ? "+" : "-"}
-            {formatCurrency(liveTx.amount, currencyCode)}
+            {formatMoney(liveTx.amount, currencyCode)}
           </Text>
 
           {sourceBadgeLabel && (
@@ -675,7 +675,7 @@ function TransactionDetailBody({
                         }}
                         className="text-[11px] font-jakarta mt-0.5"
                       >
-                        {formatCurrency(item.unitPrice, currencyCode)} each
+                        {formatMoney(item.unitPrice, currencyCode)} each
                       </Text>
                     </View>
                     <Text
@@ -686,7 +686,7 @@ function TransactionDetailBody({
                       }}
                       className="text-[13px] font-jakarta-bold"
                     >
-                      {formatCurrency(item.totalPrice, currencyCode)}
+                      {formatMoney(item.totalPrice, currencyCode)}
                     </Text>
                   </View>
                 ))}
@@ -710,7 +710,7 @@ function TransactionDetailBody({
                       }}
                       className="text-[13px] font-jakarta-semibold"
                     >
-                      {formatCurrency(liveTx.subTotal, currencyCode)}
+                      {formatMoney(liveTx.subTotal, currencyCode)}
                     </Text>
                   </View>
                 )}
@@ -730,7 +730,7 @@ function TransactionDetailBody({
                       }}
                       className="text-[13px] font-jakarta-semibold"
                     >
-                      {formatCurrency(liveTx.taxAmount, currencyCode)}
+                      {formatMoney(liveTx.taxAmount, currencyCode)}
                     </Text>
                   </View>
                 )}
@@ -745,7 +745,7 @@ function TransactionDetailBody({
                         style={{ fontVariant: ["tabular-nums"] }}
                         className="text-[13px] font-jakarta-semibold text-[#34C759]"
                       >
-                        -{formatCurrency(liveTx.discountAmount, currencyCode)}
+                        {formatMoney(-liveTx.discountAmount, currencyCode)}
                       </Text>
                     </View>
                   )}
@@ -764,7 +764,7 @@ function TransactionDetailBody({
                     }}
                     className="text-[15px] font-jakarta-bold"
                   >
-                    {formatCurrency(liveTx.amount, currencyCode)}
+                    {formatMoney(liveTx.amount, currencyCode)}
                   </Text>
                 </View>
               </View>

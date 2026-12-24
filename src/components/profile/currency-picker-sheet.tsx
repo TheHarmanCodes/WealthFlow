@@ -17,6 +17,7 @@ import {
   CurrencyItem,
   detectDeviceCurrency,
 } from "@/constants/currencies";
+import { formatMoney } from "@/utils/currency";
 import { AnimatedBottomSheet } from "./animated-bottom-sheet";
 import { SearchMagnifyingGlassIcon } from "./profile-icons";
 
@@ -216,8 +217,9 @@ export function CurrencyPickerSheet({
                       <Text
                         numberOfLines={1}
                         className="text-[12px] font-jakarta-regular text-[#6B7280] dark:text-[#98989D] mt-0.5"
+                        style={{ fontVariant: ["tabular-nums"] }}
                       >
-                        {item.code} · {item.countries}
+                        {item.code} · {formatMoney(123456.78, item.code)}
                       </Text>
                     </View>
 

@@ -27,7 +27,7 @@ import { TaxGlassHeader } from "@/components/tax/TaxGlassHeader";
 import { TaxSegmentedControl } from "@/components/tax/TaxSegmentedControl";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { TaxCalculationRecord } from "@/db/database";
-import { formatCurrency } from "@/lib/currency";
+import { formatCompactMoney, formatMoney } from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import {
   CURRENT_FINANCIAL_YEAR,
@@ -115,7 +115,7 @@ function SmartGstBody({
   const [saving, setSaving] = useState<boolean>(false);
   const [txSheetOpen, setTxSheetOpen] = useState<boolean>(false);
 
-  const numericAmount = parseLiveNumericInput(amountText);
+  const numericAmount = parseLiveNumericInput(amountText, displayCurrency);
 
   const result = useMemo(
     () =>
@@ -131,17 +131,17 @@ function SmartGstBody({
   const handleCopyBreakdown = async () => {
     const lines = [
       `Smart GST 2.0 Breakdown (${ratePct}% · ${mode === "exclusive" ? "Add GST" : "Reverse GST"})`,
-      `Base Amount: ${formatCurrency(result.baseAmount, displayCurrency)}`,
+      `Base Amount: ${formatMoney(result.baseAmount, displayCurrency)}`,
       ...(taxType === "intra"
         ? [
-            `CGST (${result.halfRatePct}%): ${formatCurrency(result.cgst, displayCurrency)}`,
-            `SGST (${result.halfRatePct}%): ${formatCurrency(result.sgst, displayCurrency)}`,
+            `CGST (${result.halfRatePct}%): ${formatMoney(result.cgst, displayCurrency)}`,
+            `SGST (${result.halfRatePct}%): ${formatMoney(result.sgst, displayCurrency)}`,
           ]
         : [
-            `IGST (${result.ratePct}%): ${formatCurrency(result.igst, displayCurrency)}`,
+            `IGST (${result.ratePct}%): ${formatMoney(result.igst, displayCurrency)}`,
           ]),
-      `Total GST: ${formatCurrency(result.totalTax, displayCurrency)}`,
-      `Final Gross Amount: ${formatCurrency(result.grossAmount, displayCurrency)}`,
+      `Total GST: ${formatMoney(result.totalTax, displayCurrency)}`,
+      `Final Gross Amount: ${formatMoney(result.grossAmount, displayCurrency)}`,
     ];
     await Clipboard.setStringAsync(lines.join("\n"));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
@@ -156,7 +156,7 @@ function SmartGstBody({
     setSaving(true);
     try {
       await saveTaxCalculation({
-        title: `GST ${ratePct}% · ${formatCurrency(result.grossAmount, displayCurrency, { compact: true })}`,
+        title: `GST ${ratePct}% · ${formatCompactMoney(result.grossAmount, displayCurrency)}`,
         calculatorType: "gst",
         financialYear: CURRENT_FINANCIAL_YEAR,
         grossAmount: result.grossAmount,
@@ -412,7 +412,7 @@ function SmartGstBody({
                     style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                     className="text-[15px] font-jakarta-bold"
                   >
-                    {formatCurrency(result.baseAmount, displayCurrency)}
+                    {formatMoney(result.baseAmount, displayCurrency)}
                   </Text>
                 </View>
 
@@ -433,7 +433,7 @@ function SmartGstBody({
                         }}
                         className="text-[15px] font-jakarta-semibold"
                       >
-                        {formatCurrency(result.cgst, displayCurrency)}
+                        {formatMoney(result.cgst, displayCurrency)}
                       </Text>
                     </View>
                     <View className="flex-row items-center justify-between">
@@ -451,7 +451,7 @@ function SmartGstBody({
                         }}
                         className="text-[15px] font-jakarta-semibold"
                       >
-                        {formatCurrency(result.sgst, displayCurrency)}
+                        {formatMoney(result.sgst, displayCurrency)}
                       </Text>
                     </View>
                   </>
@@ -471,7 +471,7 @@ function SmartGstBody({
                       }}
                       className="text-[15px] font-jakarta-semibold"
                     >
-                      {formatCurrency(result.igst, displayCurrency)}
+                      {formatMoney(result.igst, displayCurrency)}
                     </Text>
                   </View>
                 )}
@@ -488,7 +488,7 @@ function SmartGstBody({
                     style={{ color: "#34C759", fontVariant: ["tabular-nums"] }}
                     className="text-[15px] font-jakarta-bold"
                   >
-                    {formatCurrency(result.totalTax, displayCurrency)}
+                    {formatMoney(result.totalTax, displayCurrency)}
                   </Text>
                 </View>
               </View>
@@ -505,7 +505,7 @@ function SmartGstBody({
                   style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                   className="text-[24px] font-jakarta-bold tracking-[-0.5px]"
                 >
-                  {formatCurrency(result.grossAmount, displayCurrency)}
+                  {formatMoney(result.grossAmount, displayCurrency)}
                 </Text>
               </View>
 
@@ -579,7 +579,7 @@ function SmartGstBody({
             taxAmount: result.totalTax,
             title: `GST (${ratePct}%) Payment`,
             categoryId: "bills_utilities",
-            notes: `GST (${ratePct}% ${taxType === "intra" ? "CGST+SGST" : "IGST"}) · Base ${formatCurrency(result.baseAmount, displayCurrency)} · Gross ${formatCurrency(result.grossAmount, displayCurrency)}`,
+            notes: `GST (${ratePct}% ${taxType === "intra" ? "CGST+SGST" : "IGST"}) · Base ${formatMoney(result.baseAmount, displayCurrency)} · Gross ${formatMoney(result.grossAmount, displayCurrency)}`,
           }}
           onClose={() => setTxSheetOpen(false)}
         />

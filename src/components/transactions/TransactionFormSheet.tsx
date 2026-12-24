@@ -3,7 +3,14 @@ import * as DocumentPicker from "expo-document-picker";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import React, { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,6 +25,7 @@ import {
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import {
@@ -39,11 +47,9 @@ import {
   X,
 } from "lucide-react-native";
 import { AddEditCardSheet } from "@/components/wallet/add-edit-card-sheet";
-import { getCurrencyMeta } from "@/lib/currency";
-import type {
-  CreateTransactionInput,
-  TransactionRecord,
-} from "@/db/database";
+import { parseLocalizedAmount } from "@/utils/currency";
+import { sanitizeAmountInput } from "@/utils/amount-input";
+import type { CreateTransactionInput, TransactionRecord } from "@/db/database";
 import {
   PAYMENT_METHODS,
   PRESET_TRANSACTION_TAGS,
@@ -94,46 +100,6 @@ function buildAttachmentId(): string {
 function extractNameFromUri(uri: string, fallback: string): string {
   const segment = uri.split("/").pop()?.split("?")[0];
   return segment && segment.trim().length > 0 ? segment : fallback;
-}
-
-/**
- * Formats integer portion with locale commas (en-IN for INR, en-US otherwise)
- * while preserving user decimal typing (e.g. "5500" -> "5,500", "163400." -> "1,63,400.").
- */
-function formatLiveAmountInput(raw: string, currencyCode: string): string {
-  const cleaned = raw.replace(/[^\d.]/g, "");
-  if (!cleaned) return "";
-
-  const dotIndex = cleaned.indexOf(".");
-  const hasDot = dotIndex !== -1;
-  const rawInt = hasDot ? cleaned.slice(0, dotIndex) : cleaned;
-  const rawDec = hasDot
-    ? cleaned
-        .slice(dotIndex + 1)
-        .replace(/\./g, "")
-        .slice(0, 2)
-    : "";
-
-  const normalizedInt = rawInt.replace(/^0+(?=\d)/, "");
-  const locale = getCurrencyMeta(currencyCode).locale;
-  let formattedInt = normalizedInt;
-  if (normalizedInt.length > 0) {
-    const intNum = Number(normalizedInt);
-    if (Number.isFinite(intNum)) {
-      formattedInt = intNum.toLocaleString(locale);
-    }
-  } else if (hasDot) {
-    formattedInt = "0";
-  }
-
-  return hasDot ? `${formattedInt}.${rawDec}` : formattedInt;
-}
-
-function parseFormattedAmount(formatted: string): number {
-  const cleaned = formatted.replace(/,/g, "").trim();
-  if (!cleaned) return 0;
-  const num = Number.parseFloat(cleaned);
-  return Number.isFinite(num) ? num : NaN;
 }
 
 type CategoryGridItem =
@@ -233,9 +199,9 @@ function TransactionFormBody({
   }, [assets, displayCurrency, seed?.assetId, primaryAsset]);
 
   const [type, setType] = useState<TransactionType>(resolvedInitialType);
-  const [amountDisplay, setAmountDisplay] = useState<string>(() =>
+  const [amountRaw, setAmountRaw] = useState<string>(() =>
     seed?.amount && seed.amount > 0
-      ? formatLiveAmountInput(String(seed.amount), initialCurrency)
+      ? sanitizeAmountInput(String(seed.amount), initialCurrency).raw
       : "",
   );
   const [categoryId, setCategoryId] = useState<string>(
@@ -260,7 +226,9 @@ function TransactionFormBody({
 
   const sessionCopiedUrisRef = useRef<Set<string>>(new Set());
   const scanTriggeredRef = useRef(false);
-  const amountInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const amountInputRef = useRef<ComponentRef<
+    typeof CurrencyAmountInput
+  > | null>(null);
 
   const [assetPickerOpen, setAssetPickerOpen] = useState<boolean>(
     assets.length === 0,
@@ -270,10 +238,10 @@ function TransactionFormBody({
   const [moreDetailsOpen, setMoreDetailsOpen] = useState<boolean>(() =>
     Boolean(
       autoTriggerScanReceipt ||
-        seed?.paymentMethod ||
-        seed?.notes ||
-        (seed?.tags?.length ?? 0) > 0 ||
-        (seed?.attachments?.length ?? 0) > 0,
+      seed?.paymentMethod ||
+      seed?.notes ||
+      (seed?.tags?.length ?? 0) > 0 ||
+      (seed?.attachments?.length ?? 0) > 0,
     ),
   );
   const [addCardSheetOpen, setAddCardSheetOpen] = useState<boolean>(false);
@@ -306,7 +274,6 @@ function TransactionFormBody({
   );
 
   const activeCurrencyCode = selectedAsset?.currency ?? displayCurrency;
-  const currencyInfo = getCurrencyMeta(activeCurrencyCode);
   const categories = useMemo(
     () => getCategoriesByType(type, customCategories),
     [type, customCategories],
@@ -328,7 +295,9 @@ function TransactionFormBody({
     return cols;
   }, [categories]);
 
-  const rawNumericAmount = parseFormattedAmount(amountDisplay);
+  const rawNumericAmount = amountRaw.trim()
+    ? parseLocalizedAmount(amountRaw, activeCurrencyCode)
+    : 0;
   const showLiquidInsufficientWarning = useMemo(() => {
     if (type !== "expense" || !selectedAsset) return false;
     if (selectedAsset.type === "credit") return false;
@@ -337,10 +306,13 @@ function TransactionFormBody({
     return rawNumericAmount > selectedAsset.balance;
   }, [rawNumericAmount, selectedAsset, type]);
 
-  const handleAmountChange = (val: string) => {
-    setAmountDisplay(formatLiveAmountInput(val, activeCurrencyCode));
-    if (errorMessage) setErrorMessage(null);
-  };
+  const handleAmountChange = useCallback(
+    (result: { raw: string }) => {
+      setAmountRaw(result.raw);
+      if (errorMessage) setErrorMessage(null);
+    },
+    [errorMessage],
+  );
 
   const handleTypeSwitch = (nextType: TransactionType) => {
     if (nextType === type) return;
@@ -665,9 +637,9 @@ function TransactionFormBody({
           });
 
       sessionCopiedUrisRef.current.clear();
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success,
-      ).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
       onSaved?.(savedTx);
       onClose();
     } catch (e) {
@@ -686,9 +658,7 @@ function TransactionFormBody({
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
   const subtleBg = isDark ? "#2C2C2E" : "#F2F2F7";
   const dividerColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
-  const hairlineBorder = isDark
-    ? "rgba(255,255,255,0.09)"
-    : "rgba(0,0,0,0.06)";
+  const hairlineBorder = isDark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)";
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textMuted = isDark ? "#8E8E93" : "#6E6E73";
 
@@ -838,47 +808,25 @@ function TransactionFormBody({
         </View>
 
         {/* 3. Hero Amount Card */}
-        <View
-          style={{
+        <CurrencyAmountInput
+          ref={amountInputRef}
+          variant="hero"
+          align="right"
+          value={amountRaw}
+          onChangeValue={handleAmountChange}
+          currencyCode={activeCurrencyCode}
+          label={type === "income" ? "Income Amount" : "Expense Amount"}
+          accentColor={type === "income" ? "#30D158" : textPrimary}
+          placeholder="0"
+          returnKeyType="done"
+          containerStyle={{
             backgroundColor: cardBg,
             borderColor: hairlineBorder,
             borderWidth: StyleSheet.hairlineWidth,
             borderCurve: "continuous",
           }}
-          className="mx-4 rounded-[22px] py-5 px-4 items-center gap-1"
-        >
-          <Text
-            style={{ color: textMuted }}
-            className="text-[11px] font-jakarta-semibold uppercase tracking-[0.7px]"
-          >
-            {type === "income" ? "Income Amount" : "Expense Amount"}
-          </Text>
-
-          <View className="flex-row items-center justify-center gap-1.5 mt-1">
-            <Text
-              style={{
-                color: type === "income" ? "#30D158" : textPrimary,
-              }}
-              className="text-[34px] font-jakarta-bold"
-            >
-              {currencyInfo.symbol}
-            </Text>
-            <TextInput
-              ref={amountInputRef}
-              value={amountDisplay}
-              onChangeText={handleAmountChange}
-              placeholder="0"
-              placeholderTextColor={textMuted}
-              keyboardType="decimal-pad"
-              returnKeyType="done"
-              style={{
-                color: type === "income" ? "#30D158" : textPrimary,
-                fontVariant: ["tabular-nums"],
-              }}
-              className="text-[40px] font-jakarta-bold min-w-[90px] text-center py-0"
-            />
-          </View>
-        </View>
+          className="mx-4 rounded-[22px] py-5 px-4"
+        />
 
         {/* 4. Details Group (Title, Pay With / Deposit To, Date [+ Time]) */}
         <View className="mx-4 gap-1.5">
@@ -1411,7 +1359,11 @@ function TransactionFormBody({
                 return (
                   <View key={`col_${colIdx}`} className="gap-1.5">
                     {renderItem(topItem)}
-                    {bottomItem ? renderItem(bottomItem) : <View className="h-[68px]" />}
+                    {bottomItem ? (
+                      renderItem(bottomItem)
+                    ) : (
+                      <View className="h-[68px]" />
+                    )}
                   </View>
                 );
               })}

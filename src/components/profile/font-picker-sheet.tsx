@@ -3,6 +3,7 @@ import { Platform, Pressable, View, useColorScheme } from "react-native";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { Check, Smartphone, Type, X } from "lucide-react-native";
 import { AppText } from "@/components/ui/app-text";
+import { formatMoney } from "@/utils/currency";
 import { type AndroidFontPreference } from "@/lib/preferences";
 import { INTER_FONT_FAMILIES } from "@/theme/typography";
 import { AnimatedBottomSheet } from "./animated-bottom-sheet";
@@ -147,7 +148,7 @@ export function FontPickerSheet({
                           fontWeight: option.id === "inter" ? "400" : "600",
                         }}
                       >
-                        ₹48,924.50
+                        {formatMoney(48924.5, "INR")}
                       </AppText>
                     </View>
                     <AppText

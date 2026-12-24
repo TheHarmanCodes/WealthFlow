@@ -79,7 +79,7 @@ import {
   getPaymentMethodLabel,
   type TransactionType,
 } from "@/lib/categories";
-import { formatCurrency } from "@/lib/currency";
+import { formatMoney } from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import {
   groupTransactionsByDate,
@@ -713,7 +713,7 @@ export default function StatsScreen() {
                         >
                           {balancesHidden
                             ? "••••"
-                            : formatCurrency(asset.balance, asset.currency)}
+                            : formatMoney(asset.balance, asset.currency)}
                         </Text>
                       </Pressable>
                     );
@@ -1203,7 +1203,9 @@ export default function StatsScreen() {
         >
           {balancesHidden
             ? "••••••"
-            : `${typeFilter === "all" && heroValue > 0 ? "+" : ""}${formatCurrency(heroValue, currency)}`}
+            : formatMoney(heroValue, currency, {
+                sign: typeFilter === "all" && heroValue > 0 ? "always" : "auto",
+              })}
         </Text>
 
         {/* Period-over-period delta badge */}
@@ -1280,7 +1282,7 @@ export default function StatsScreen() {
             >
               {balancesHidden
                 ? "••••"
-                : formatCurrency(summary.totalSpent, currency, {
+                : formatMoney(summary.totalSpent, currency, {
                     compact: summary.totalSpent >= 100_000,
                   })}
             </Text>
@@ -1317,7 +1319,7 @@ export default function StatsScreen() {
             >
               {balancesHidden
                 ? "••••"
-                : formatCurrency(summary.totalIncome, currency, {
+                : formatMoney(summary.totalIncome, currency, {
                     compact: summary.totalIncome >= 100_000,
                   })}
             </Text>
@@ -1357,7 +1359,7 @@ export default function StatsScreen() {
             >
               {balancesHidden
                 ? "••••"
-                : formatCurrency(summary.avgDailySpend, currency, {
+                : formatMoney(summary.avgDailySpend, currency, {
                     compact: summary.avgDailySpend >= 100_000,
                   })}
             </Text>
@@ -1460,7 +1462,7 @@ export default function StatsScreen() {
                 {highlights.highestExpense
                   ? balancesHidden
                     ? "••••"
-                    : formatCurrency(highlights.highestExpense.amount, currency)
+                    : formatMoney(highlights.highestExpense.amount, currency)
                   : "—"}
               </Text>
               <Text
@@ -1509,7 +1511,7 @@ export default function StatsScreen() {
                 className="text-[11px] font-jakarta mt-0.5"
               >
                 {highlights.topMerchant
-                  ? `${balancesHidden ? "••••" : formatCurrency(highlights.topMerchant.amount, currency)} · ${highlights.topMerchant.count}x`
+                  ? `${balancesHidden ? "••••" : formatMoney(highlights.topMerchant.amount, currency)} · ${highlights.topMerchant.count}x`
                   : "No merchant data"}
               </Text>
             </View>
@@ -1724,10 +1726,14 @@ export default function StatsScreen() {
               const subText = balancesHidden
                 ? "••••"
                 : hasExp && !hasInc
-                  ? `-${formatCurrency(section.spentTotal, currency)}`
+                  ? formatMoney(-section.spentTotal, currency)
                   : !hasExp && hasInc
-                    ? `+${formatCurrency(section.incomeTotal, currency)}`
-                    : `${section.netTotal >= 0 ? "+" : "-"}${formatCurrency(Math.abs(section.netTotal), currency)}`;
+                    ? formatMoney(section.incomeTotal, currency, {
+                        sign: "always",
+                      })
+                    : formatMoney(section.netTotal, currency, {
+                        sign: "always",
+                      });
               const subColor = balancesHidden
                 ? textSecondary
                 : hasExp && !hasInc

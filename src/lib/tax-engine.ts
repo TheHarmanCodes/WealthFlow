@@ -1,4 +1,5 @@
-import { getCurrencyMeta } from "@/lib/currency";
+import { sanitizeAmountInput } from "@/utils/amount-input";
+import { parseLocalizedAmount } from "@/utils/currency";
 
 export const CURRENT_FINANCIAL_YEAR = "2026-27";
 export const CURRENT_FINANCIAL_YEAR_LABEL = "FY 2026–27";
@@ -221,38 +222,14 @@ export function formatLiveNumericInput(
   raw: string,
   currencyCode = "INR",
 ): string {
-  const cleaned = raw.replace(/[^\d.]/g, "");
-  if (!cleaned) return "";
-
-  const dotIndex = cleaned.indexOf(".");
-  const hasDot = dotIndex !== -1;
-  const rawInt = hasDot ? cleaned.slice(0, dotIndex) : cleaned;
-  const rawDec = hasDot
-    ? cleaned
-        .slice(dotIndex + 1)
-        .replace(/\./g, "")
-        .slice(0, 2)
-    : "";
-
-  const normalizedInt = rawInt.replace(/^0+(?=\d)/, "");
-  const locale = getCurrencyMeta(currencyCode).locale;
-  let formattedInt = normalizedInt;
-  if (normalizedInt.length > 0) {
-    const intNum = Number(normalizedInt);
-    if (Number.isFinite(intNum)) {
-      formattedInt = intNum.toLocaleString(locale);
-    }
-  } else if (hasDot) {
-    formattedInt = "0";
-  }
-
-  return hasDot ? `${formattedInt}.${rawDec}` : formattedInt;
+  return sanitizeAmountInput(raw, currencyCode).display;
 }
 
-export function parseLiveNumericInput(formatted: string): number {
-  const cleaned = formatted.replace(/,/g, "").trim();
-  if (!cleaned) return 0;
-  const num = Number.parseFloat(cleaned);
+export function parseLiveNumericInput(
+  formatted: string,
+  currencyCode = "INR",
+): number {
+  const num = parseLocalizedAmount(formatted, currencyCode);
   return Number.isFinite(num) && num >= 0 ? num : 0;
 }
 

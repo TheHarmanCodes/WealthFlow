@@ -11,11 +11,12 @@ import {
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import { ArrowDownUp, Check, X } from "lucide-react-native";
-import { getCurrencyByCode } from "@/constants/currencies";
+import { parseLocalizedAmount } from "@/utils/currency";
 import {
   formatMoney,
   getAvailableBalance,
@@ -30,19 +31,11 @@ export interface TransferMoneySheetProps {
   onClose: () => void;
 }
 
-function parseStrictTransferAmount(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const isValidFormat = trimmed.includes(",")
-    ? /^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d+)?$/.test(
-        trimmed,
-      )
-    : /^\d+(?:\.\d+)?$/.test(trimmed);
-
-  if (!isValidFormat) return null;
-
-  const num = Number(trimmed.replace(/,/g, ""));
+function parseStrictTransferAmount(
+  raw: string,
+  currencyCode = "INR",
+): number | null {
+  const num = parseLocalizedAmount(raw, currencyCode);
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 
@@ -118,8 +111,7 @@ function TransferMoneyBody({
 
   const availableBalance = fromAsset ? getAvailableBalance(fromAsset) : 0;
   const activeCurrency = fromAsset?.currency ?? displayCurrency;
-  const currencyInfo = getCurrencyByCode(activeCurrency);
-  const parsedAmount = parseStrictTransferAmount(amountStr);
+  const parsedAmount = parseStrictTransferAmount(amountStr, activeCurrency);
   const hasCurrencyMismatch = Boolean(
     fromAsset && toAsset && fromAsset.currency !== toAsset.currency,
   );
@@ -348,55 +340,36 @@ function TransferMoneyBody({
           ) : (
             <>
               {/* Amount Hero Card */}
-              <View
-                style={{
+              <CurrencyAmountInput
+                variant="hero"
+                value={amountStr}
+                onChangeValue={(result) => {
+                  setAmountStr(result.raw);
+                  if (error) setError(null);
+                }}
+                currencyCode={activeCurrency}
+                label="Transfer Amount"
+                placeholder="0"
+                baseFontSize={38}
+                minFontSize={22}
+                containerStyle={{
                   backgroundColor: groupBg,
                   borderColor,
                   borderWidth: 1,
                 }}
-                className="rounded-2xl p-5 items-center gap-1.5"
-              >
-                <Text
-                  style={{ color: textMuted }}
-                  className="text-[12px] font-jakarta-semibold uppercase tracking-[0.6px]"
-                >
-                  Transfer Amount
-                </Text>
-
-                <View className="flex-row items-center justify-center gap-1 my-1">
-                  <Text
-                    style={{ color: textPrimary }}
-                    className="text-[32px] font-jakarta-bold"
-                  >
-                    {currencyInfo.symbol}
-                  </Text>
-                  <TextInput
-                    value={amountStr}
-                    onChangeText={(val) => {
-                      setAmountStr(val);
-                      if (error) setError(null);
-                    }}
-                    placeholder="0.00"
-                    placeholderTextColor={textMuted}
-                    keyboardType="decimal-pad"
-                    style={{
-                      color: textPrimary,
-                      fontVariant: ["tabular-nums"],
-                    }}
-                    className="text-[36px] font-jakarta-bold min-w-[110px] text-center py-0"
-                  />
-                </View>
-
-                {fromAsset && (
-                  <Text
-                    style={{ color: textMuted, fontVariant: ["tabular-nums"] }}
-                    className="text-[12px] font-jakarta-medium"
-                  >
-                    Available in {fromAsset.name}:{" "}
-                    {formatMoney(availableBalance, fromAsset.currency)}
-                  </Text>
-                )}
-              </View>
+                className="rounded-2xl p-5"
+                footer={
+                  fromAsset ? (
+                    <Text
+                      style={{ color: textMuted, fontVariant: ["tabular-nums"] }}
+                      className="text-[12px] font-jakarta-medium mt-1.5"
+                    >
+                      Available in {fromAsset.name}:{" "}
+                      {formatMoney(availableBalance, fromAsset.currency)}
+                    </Text>
+                  ) : null
+                }
+              />
 
               {/* From Asset Selector */}
               <View>
