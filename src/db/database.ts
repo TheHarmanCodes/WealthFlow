@@ -3556,6 +3556,8 @@ export function updateUserHapticsEnabled(
   const now = new Date().toISOString();
   const flag = enabled ? 1 : 0;
 
+  getOrInitUserCurrencySettings(uid);
+
   db.runSync(
     `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, haptics_enabled, updated_at)
      VALUES (?, 'INR', 0, ?, ?)
@@ -3568,6 +3570,48 @@ export function updateUserHapticsEnabled(
   return enabled;
 }
 
+function readPriorHapticsEnabled(
+  db: SQLite.SQLiteDatabase,
+  uid: string,
+): boolean {
+  try {
+    const prevRow = db.getFirstSync<{ haptics_enabled?: number | null }>(
+      `SELECT haptics_enabled FROM user_settings WHERE user_id = ?`,
+      [uid],
+    );
+    return prevRow ? prevRow.haptics_enabled !== 0 : true;
+  } catch {
+    return true;
+  }
+}
+
+function readCommittedCurrencySettings(
+  db: SQLite.SQLiteDatabase,
+  uid: string,
+  code: string,
+  now: string,
+  fallbackHapticsEnabled: boolean,
+): UserCurrencySettings {
+  try {
+    const existingRow = db.getFirstSync<UserSettingsRow>(
+      `SELECT * FROM user_settings WHERE user_id = ?`,
+      [uid],
+    );
+    if (existingRow) {
+      return mapUserSettingsRow(existingRow);
+    }
+  } catch {
+    // Write/reset already committed; return the committed values below
+  }
+  return {
+    userId: uid,
+    primaryCurrency: code,
+    currencyConfirmed: true,
+    hapticsEnabled: fallbackHapticsEnabled,
+    updatedAt: now,
+  };
+}
+
 export function confirmUserInitialCurrency(
   userId: string,
   currencyCode: string,
@@ -3576,6 +3620,7 @@ export function confirmUserInitialCurrency(
   const db = getDatabase();
   const code = currencyCode.trim().toUpperCase() || "INR";
   const now = new Date().toISOString();
+  const fallbackHaptics = readPriorHapticsEnabled(db, uid);
 
   db.runSync(
     `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, updated_at)
@@ -3587,20 +3632,7 @@ export function confirmUserInitialCurrency(
     [uid, code, now],
   );
 
-  const existingRow = db.getFirstSync<UserSettingsRow>(
-    `SELECT * FROM user_settings WHERE user_id = ?`,
-    [uid],
-  );
-  if (existingRow) {
-    return mapUserSettingsRow(existingRow);
-  }
-  return {
-    userId: uid,
-    primaryCurrency: code,
-    currencyConfirmed: true,
-    hapticsEnabled: true,
-    updatedAt: now,
-  };
+  return readCommittedCurrencySettings(db, uid, code, now, fallbackHaptics);
 }
 
 export function updateUserPrimaryCurrencyOnly(
@@ -3611,6 +3643,7 @@ export function updateUserPrimaryCurrencyOnly(
   const db = getDatabase();
   const code = newCurrencyCode.trim().toUpperCase() || "INR";
   const now = new Date().toISOString();
+  const fallbackHaptics = readPriorHapticsEnabled(db, uid);
 
   db.runSync(
     `INSERT INTO user_settings (user_id, primary_currency, currency_confirmed, updated_at)
@@ -3622,20 +3655,7 @@ export function updateUserPrimaryCurrencyOnly(
     [uid, code, now],
   );
 
-  const existingRow = db.getFirstSync<UserSettingsRow>(
-    `SELECT * FROM user_settings WHERE user_id = ?`,
-    [uid],
-  );
-  if (existingRow) {
-    return mapUserSettingsRow(existingRow);
-  }
-  return {
-    userId: uid,
-    primaryCurrency: code,
-    currencyConfirmed: true,
-    hapticsEnabled: true,
-    updatedAt: now,
-  };
+  return readCommittedCurrencySettings(db, uid, code, now, fallbackHaptics);
 }
 
 export async function resetUserDataAndChangeCurrency(
@@ -3646,6 +3666,7 @@ export async function resetUserDataAndChangeCurrency(
   const db = getDatabase();
   const code = newCurrencyCode.trim().toUpperCase() || "INR";
   const now = new Date().toISOString();
+  const fallbackHaptics = readPriorHapticsEnabled(db, uid);
 
   const txAttachmentRows = db.getAllSync<{ attachments_json: string | null }>(
     `SELECT attachments_json FROM transactions WHERE user_id = ? AND attachments_json IS NOT NULL`,
@@ -3697,20 +3718,7 @@ export async function resetUserDataAndChangeCurrency(
     }
   }
 
-  const existingRow = db.getFirstSync<UserSettingsRow>(
-    `SELECT * FROM user_settings WHERE user_id = ?`,
-    [uid],
-  );
-  if (existingRow) {
-    return mapUserSettingsRow(existingRow);
-  }
-  return {
-    userId: uid,
-    primaryCurrency: code,
-    currencyConfirmed: true,
-    hapticsEnabled: true,
-    updatedAt: now,
-  };
+  return readCommittedCurrencySettings(db, uid, code, now, fallbackHaptics);
 }
 
 // ── One-Time Legacy AsyncStorage Wallet Migration ─────────────────────────────

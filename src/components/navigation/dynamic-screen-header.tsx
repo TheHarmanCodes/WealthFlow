@@ -195,7 +195,9 @@ export function DynamicScreenHeader({
       }
       if (isClosing.current || !menuVisible) return;
       isClosing.current = true;
-      pendingAfterCloseRef.current = onAfterClose;
+      if (onAfterClose !== undefined) {
+        pendingAfterCloseRef.current = onAfterClose;
+      }
 
       menuOpacity.set(
         withTiming(0, { duration: 130, easing: Easing.in(Easing.quad) }),
@@ -255,17 +257,23 @@ export function DynamicScreenHeader({
   };
 
   const handleItemPress = (action: () => void) => {
-    if (isClosing.current) return;
+    if (
+      isClosing.current ||
+      rippleTimerRef.current !== null ||
+      pendingAfterCloseRef.current !== undefined
+    ) {
+      return;
+    }
+    pendingAfterCloseRef.current = action;
     if (Platform.OS === "android") {
-      if (rippleTimerRef.current !== null) return;
       // Allow native android_ripple to visibly play before collapsing/unmounting the menu
       rippleTimerRef.current = setTimeout(() => {
         rippleTimerRef.current = null;
-        closeMenu(action);
+        closeMenu();
       }, 100);
       return;
     }
-    closeMenu(action);
+    closeMenu();
   };
 
   const topScrimColors = centerPill

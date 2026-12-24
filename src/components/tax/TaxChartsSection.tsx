@@ -324,7 +324,8 @@ export function TaxChartsSection({
                 </Text>
                 <Text
                   numberOfLines={1}
-                  adjustsFontSizeToFit
+                  fit
+                  fitContainerWidth={76}
                   style={{ color: textPrimary, fontVariant: ["tabular-nums"] }}
                   className="text-[12px] font-jakarta-bold mt-0.5"
                 >

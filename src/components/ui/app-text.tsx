@@ -1,4 +1,9 @@
-import React, { type ComponentRef, forwardRef } from "react";
+import React, {
+  type ComponentRef,
+  createContext,
+  forwardRef,
+  useContext,
+} from "react";
 import {
   Platform,
   Text as RNText,
@@ -17,6 +22,8 @@ import {
   parseTypographyClassName,
 } from "@/theme/typography";
 import { tones, type Tone } from "./tones";
+
+const NestedTextContext = createContext(false);
 
 function extractPlainText(node: React.ReactNode): string {
   if (node == null || typeof node === "boolean") return "";
@@ -64,13 +71,15 @@ export interface AppTextProps extends RNTextProps {
   minFontSize?: number;
   fitContainerWidth?: number;
   tabularNums?: boolean;
+  /** Allows controlled previews (e.g. FontPickerSheet) to render an explicit style.fontFamily. */
+  preserveFontFamily?: boolean;
   className?: string;
 }
 
 export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
   function AppText(
     {
-      variant = "body",
+      variant,
       weight,
       textRole,
       tone,
@@ -78,6 +87,7 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
       minFontSize,
       fitContainerWidth,
       tabularNums,
+      preserveFontFamily = false,
       className,
       style,
       allowFontScaling,
@@ -91,6 +101,7 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
     },
     ref,
   ) {
+    const isNested = useContext(NestedTextContext);
     const isDark = useColorScheme() === "dark";
     const {
       resolveTextStyle,
@@ -110,7 +121,7 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
     const explicitSize =
       typeof flatStyle?.fontSize === "number" ? flatStyle.fontSize : classSize;
 
-    const resolvedWeight =
+    const explicitWeight =
       weight ??
       parsed.weight ??
       mapStyleWeightToKey(flatStyle?.fontWeight);
@@ -125,10 +136,18 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
         ? flatStyle.letterSpacing
         : parsed.letterSpacing;
 
+    const hasExplicitVariant = variant !== undefined;
+    const hasExplicitSize = explicitSize !== undefined;
+    const hasExplicitLineHeight =
+      explicitLineHeight !== undefined || parsed.lineHeightRatio !== undefined;
+    const hasExplicitLetterSpacing = explicitLetterSpacing !== undefined;
+    const hasExplicitWeight = explicitWeight !== undefined;
+
+    const effectiveVariant: TypographyTokenName = variant ?? "body";
     const resolved = resolveTextStyle({
-      variant,
+      variant: effectiveVariant,
       size: explicitSize,
-      weight: resolvedWeight,
+      weight: explicitWeight,
       lineHeight: explicitLineHeight,
       lineHeightRatio: parsed.lineHeightRatio,
       letterSpacing: explicitLetterSpacing,
@@ -137,16 +156,34 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
     });
 
     const needsDefaultColor =
-      !tone && !parsed.hasExplicitTextColor && !flatStyle?.color;
+      !isNested && !tone && !parsed.hasExplicitTextColor && !flatStyle?.color;
 
     const finalClassName = cn(
-      tone ? tones[tone] : needsDefaultColor ? (isDark ? "text-white" : "text-ink") : undefined,
+      tone
+        ? tones[tone]
+        : needsDefaultColor
+          ? isDark
+            ? "text-white"
+            : "text-ink"
+          : undefined,
       parsed.cleanClassName || undefined,
     );
 
     const shouldFit = fit || Boolean(adjustsFontSizeToFit);
     const effectiveMaxMultiplier =
       maxFontSizeMultiplier ?? resolved.maxFontSizeMultiplier;
+
+    const shouldApplySize = !isNested || hasExplicitVariant || hasExplicitSize;
+    const shouldApplyLineHeight =
+      !isNested ||
+      hasExplicitVariant ||
+      hasExplicitSize ||
+      hasExplicitLineHeight;
+    const shouldApplyLetterSpacing =
+      !isNested || hasExplicitVariant || hasExplicitLetterSpacing;
+    const shouldApplyFontFace =
+      !preserveFontFamily &&
+      (!isNested || hasExplicitVariant || hasExplicitWeight);
 
     // On Android (especially Oreo API 26-27 & constrained flex passes), native
     // `adjustsFontSizeToFit` can collapse short strings like "₹0" to microscopic sizes.
@@ -159,11 +196,11 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
       const plainText = extractPlainText(children);
       const baseSize = resolved.fontSize;
       const defaultFloor =
-        variant === "heroAmount" || baseSize >= 32
+        effectiveVariant === "heroAmount" || baseSize >= 32
           ? Math.max(20, Math.round(baseSize * 0.6))
           : baseSize >= 26
             ? Math.max(18, Math.round(baseSize * 0.62))
-            : Math.max(11, Math.round(baseSize * (minimumFontScale ?? 0.72)));
+            : Math.max(10, Math.round(baseSize * (minimumFontScale ?? 0.68)));
       const floorSize =
         typeof minFontSize === "number"
           ? Math.min(baseSize, minFontSize)
@@ -178,7 +215,7 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
         baseFontSize: baseSize,
         containerWidth: availableWidth,
         minFontSize: floorSize,
-        weight: resolvedWeight ?? "regular",
+        weight: explicitWeight ?? "regular",
         isInter: isInterActive,
         fontScale:
           allowFontScaling === false
@@ -194,9 +231,9 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
     }
 
     const typographyStyle: TextStyle = {
-      fontSize: fittedFontSize,
-      lineHeight: fittedLineHeight,
-      ...(resolved.letterSpacing !== undefined
+      ...(shouldApplySize ? { fontSize: fittedFontSize } : {}),
+      ...(shouldApplyLineHeight ? { lineHeight: fittedLineHeight } : {}),
+      ...(shouldApplyLetterSpacing && resolved.letterSpacing !== undefined
         ? { letterSpacing: resolved.letterSpacing }
         : {}),
       ...(resolved.fontVariant ? { fontVariant: resolved.fontVariant } : {}),
@@ -205,15 +242,39 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
         : {}),
     };
 
-    // Enforces platform font face & Android weight rule last so legacy inline fontWeight cannot override Inter
-    const fontFaceOverride: TextStyle = {
-      fontFamily: resolved.fontFamily,
-      fontWeight: resolved.fontWeight,
-      ...(isAndroidFit ? { fontSize: fittedFontSize, lineHeight: fittedLineHeight } : {}),
-      ...(resolved.includeFontPadding !== undefined
-        ? { includeFontPadding: resolved.includeFontPadding }
-        : {}),
-    };
+    // Enforces platform font face & Android weight rule last so legacy inline fontWeight cannot override Inter.
+    // Controlled preview text (`preserveFontFamily`) keeps its explicit style.fontFamily/fontWeight intact.
+    const fontFaceOverride: TextStyle = preserveFontFamily
+      ? {
+          ...(resolved.includeFontPadding !== undefined
+            ? { includeFontPadding: resolved.includeFontPadding }
+            : {}),
+          ...(isAndroidFit
+            ? { fontSize: fittedFontSize, lineHeight: fittedLineHeight }
+            : {}),
+        }
+      : {
+          ...(shouldApplyFontFace
+            ? {
+                fontFamily: resolved.fontFamily,
+                fontWeight: resolved.fontWeight,
+              }
+            : {}),
+          ...(isAndroidFit
+            ? { fontSize: fittedFontSize, lineHeight: fittedLineHeight }
+            : {}),
+          ...(resolved.includeFontPadding !== undefined
+            ? { includeFontPadding: resolved.includeFontPadding }
+            : {}),
+        };
+
+    const renderedChildren = isNested ? (
+      children
+    ) : (
+      <NestedTextContext.Provider value={true}>
+        {children}
+      </NestedTextContext.Provider>
+    );
 
     return (
       <RNText
@@ -222,9 +283,7 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
         allowFontScaling={allowFontScaling ?? true}
         maxFontSizeMultiplier={effectiveMaxMultiplier}
         numberOfLines={shouldFit ? (numberOfLines ?? 1) : numberOfLines}
-        ellipsizeMode={
-          shouldFit ? (ellipsizeMode ?? "tail") : ellipsizeMode
-        }
+        ellipsizeMode={shouldFit ? (ellipsizeMode ?? "tail") : ellipsizeMode}
         adjustsFontSizeToFit={
           Platform.OS === "android" ? undefined : shouldFit || undefined
         }
@@ -238,7 +297,7 @@ export const AppText = forwardRef<ComponentRef<typeof RNText>, AppTextProps>(
         style={[typographyStyle, style, fontFaceOverride]}
         {...props}
       >
-        {children}
+        {renderedChildren}
       </RNText>
     );
   },

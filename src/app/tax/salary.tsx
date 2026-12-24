@@ -100,6 +100,8 @@ function SalaryTaxBody({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const blurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const [summaryRowWidth, setSummaryRowWidth] = useState(0);
+  const summaryColWidth = summaryRowWidth > 0 ? Math.max(40, (summaryRowWidth - 16) / 3) : undefined;
 
   const { displayCurrency, saveTaxCalculation, getFinancialYearTaxPrefill } =
     useFinanceStore();
@@ -683,7 +685,15 @@ function SalaryTaxBody({
                 </Text>
               </View>
 
-              <View className="flex-row items-center justify-between gap-2">
+              <View
+                onLayout={(e) => {
+                  const w = Math.round(e.nativeEvent.layout.width);
+                  if (w > 0 && Math.abs(w - summaryRowWidth) >= 2) {
+                    setSummaryRowWidth(w);
+                  }
+                }}
+                className="flex-row items-center justify-between gap-2"
+              >
                 <View className="flex-1">
                   <Text
                     style={{ color: textSecondary }}
@@ -694,7 +704,8 @@ function SalaryTaxBody({
                   <Text
                     selectable
                     numberOfLines={1}
-                    adjustsFontSizeToFit
+                    fit
+                    fitContainerWidth={summaryColWidth}
                     style={{
                       color: textPrimary,
                       fontVariant: ["tabular-nums"],
@@ -717,7 +728,8 @@ function SalaryTaxBody({
                   <Text
                     selectable
                     numberOfLines={1}
-                    adjustsFontSizeToFit
+                    fit
+                    fitContainerWidth={summaryColWidth}
                     style={{
                       color: textPrimary,
                       fontVariant: ["tabular-nums"],

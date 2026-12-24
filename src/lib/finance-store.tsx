@@ -344,7 +344,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             e instanceof Error && e.message.trim()
               ? e.message
               : "Unable to read local database. Please try again.";
-          setHapticsEnabledCache(true);
+          // Fail closed so an unread opt-out does not vibrate on the recovery screen.
+          // Successful retry hydration restores the user's saved haptics preference.
+          setHapticsEnabledCache(false);
           setSnapshot({
             ...EMPTY_SNAPSHOT,
             userId: activeUserId,
@@ -705,13 +707,10 @@ async function prepareTransactionOwnedAttachments(
   const setHapticsEnabled = useCallback(
     async (enabled: boolean): Promise<{ ok: boolean; error?: string }> => {
       const uid = activeUserId ?? activeUserIdRef.current;
-      let prevEnabled = true;
+      const prevEnabled = activeSnapshot.hapticsEnabled;
 
       setHapticsEnabledCache(enabled);
-      setSnapshot((prev) => {
-        prevEnabled = prev.hapticsEnabled;
-        return { ...prev, hapticsEnabled: enabled };
-      });
+      setSnapshot((prev) => ({ ...prev, hapticsEnabled: enabled }));
 
       if (!uid) {
         if (enabled) hapticLight();
@@ -735,7 +734,7 @@ async function prepareTransactionOwnedAttachments(
         };
       }
     },
-    [activeUserId],
+    [activeUserId, activeSnapshot.hapticsEnabled],
   );
 
   const confirmInitialCurrency = useCallback(

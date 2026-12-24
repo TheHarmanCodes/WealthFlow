@@ -109,6 +109,8 @@ export default function ProfileScreen() {
   const [notifSheetOpen, setNotifSheetOpen] = useState(false);
   const [securitySheetOpen, setSecuritySheetOpen] = useState(false);
   const [hapticsError, setHapticsError] = useState<string | null>(null);
+  const [overviewRowWidth, setOverviewRowWidth] = useState(0);
+  const overviewTileInnerWidth = overviewRowWidth > 0 ? Math.max(40, (overviewRowWidth - 24) / 3 - 24) : undefined;
   const autoPromptTriggeredRef = useRef(false);
 
   const refreshSystemStates = useCallback(async () => {
@@ -468,7 +470,15 @@ export default function ProfileScreen() {
               )}
             </View>
 
-            <View className="flex-row gap-3">
+            <View
+              onLayout={(e) => {
+                const w = Math.round(e.nativeEvent.layout.width);
+                if (w > 0 && Math.abs(w - overviewRowWidth) >= 2) {
+                  setOverviewRowWidth(w);
+                }
+              }}
+              className="flex-row gap-3"
+            >
               <View className="flex-1 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3">
                 <Text className="text-[11px] font-jakarta-medium text-[#6E6E73] dark:text-[#8E8E93]">
                   Spent
@@ -476,6 +486,7 @@ export default function ProfileScreen() {
                 <Text
                   fit
                   tabularNums
+                  fitContainerWidth={overviewTileInnerWidth}
                   className="text-[16px] font-jakarta-bold text-black dark:text-white mt-0.5"
                 >
                   {isPrivateVault
@@ -491,6 +502,7 @@ export default function ProfileScreen() {
                 <Text
                   fit
                   tabularNums
+                  fitContainerWidth={overviewTileInnerWidth}
                   className="text-[16px] font-jakarta-bold text-black dark:text-white mt-0.5"
                 >
                   {isPrivateVault
@@ -506,6 +518,7 @@ export default function ProfileScreen() {
                 <Text
                   fit
                   tabularNums
+                  fitContainerWidth={overviewTileInnerWidth}
                   className="text-[16px] font-jakarta-bold text-[#30D158] mt-0.5"
                 >
                   {isPrivateVault

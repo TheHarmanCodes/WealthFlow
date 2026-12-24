@@ -41,6 +41,7 @@ if (!publishableKey) {
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function AuthBiometricGate({ children }: { children: React.ReactNode }) {
+  const isDark = useColorScheme() === "dark";
   const { isSignedIn, isLoaded } = useAuth();
   const { signOut } = useClerk();
   const { hydrated: financeHydrated, hasConfirmedCurrency } = useFinanceStore();
@@ -75,12 +76,14 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [isSignedIn, biometricEnabled]);
 
+  const awaitingLockDecision = Boolean(isSignedIn && !hydrated);
   const showLock = Boolean(
     isSignedIn && hydrated && biometricEnabled && !isUnlocked,
   );
   const showCurrencyOnboarding = Boolean(
     isLoaded &&
       isSignedIn &&
+      hydrated &&
       financeHydrated &&
       !hasConfirmedCurrency &&
       !showLock,
@@ -98,7 +101,14 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
   const handleUnlock = useCallback(() => setUnlocked(true), [setUnlocked]);
   return (
     <View className="flex-1">
-      {children}
+      {awaitingLockDecision ? (
+        <View
+          className="flex-1"
+          style={{ backgroundColor: isDark ? "#000000" : "#FFFFFF" }}
+        />
+      ) : (
+        children
+      )}
       <BiometricLockOverlay
         visible={showLock}
         secureReadError={secureReadFailed}

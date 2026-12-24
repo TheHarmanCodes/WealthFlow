@@ -353,7 +353,7 @@ export function AiChartPlugin({
             xAxisThickness={1}
             xAxisColor={ruleColor}
             rulesColor={ruleColor}
-            yAxisTextStyle={{ color: axisLabelColor, fontSize: 10 }}
+            yAxisTextStyle={chartLabelStyle}
             formatYLabel={(lbl) => formatCompactAxis(Number(lbl) || 0)}
             isAnimated
             animationDuration={350}

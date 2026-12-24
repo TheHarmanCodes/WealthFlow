@@ -128,6 +128,7 @@ export function FontPickerSheet({
                       <AppText
                         variant="body"
                         weight="semibold"
+                        preserveFontFamily
                         className="text-black dark:text-white"
                         style={{
                           fontFamily: option.previewFamily,
@@ -139,6 +140,7 @@ export function FontPickerSheet({
                       <AppText
                         variant="caption"
                         tabularNums
+                        preserveFontFamily
                         className="text-[#007AFF]"
                         style={{
                           fontFamily: option.previewFamily,

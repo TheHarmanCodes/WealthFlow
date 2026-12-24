@@ -182,6 +182,8 @@ export default function StatsScreen() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
   const [analyticsRetryNonce, setAnalyticsRetryNonce] = useState(0);
+  const [kpiRowWidth, setKpiRowWidth] = useState(0);
+  const kpiTileInnerWidth = kpiRowWidth > 0 ? Math.max(40, (kpiRowWidth - 20) / 3 - 26) : undefined;
 
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textSecondary = isDark ? "#8E8E93" : "#6E6E73";
@@ -1238,7 +1240,15 @@ export default function StatsScreen() {
         </View>
 
         {/* Refined 3-Column iOS Inset Metric Sub-Tiles */}
-        <View className="flex-row gap-2.5">
+        <View
+          onLayout={(e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            if (w > 0 && Math.abs(w - kpiRowWidth) >= 2) {
+              setKpiRowWidth(w);
+            }
+          }}
+          className="flex-row gap-2.5"
+        >
           <View
             style={{
               backgroundColor: isDark
@@ -1260,7 +1270,8 @@ export default function StatsScreen() {
             </View>
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              fit
+              fitContainerWidth={kpiTileInnerWidth}
               style={{
                 color: textPrimary,
                 fontVariant: ["tabular-nums"],
@@ -1296,7 +1307,8 @@ export default function StatsScreen() {
             </View>
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              fit
+              fitContainerWidth={kpiTileInnerWidth}
               style={{
                 color: textPrimary,
                 fontVariant: ["tabular-nums"],
@@ -1335,7 +1347,8 @@ export default function StatsScreen() {
             </View>
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              fit
+              fitContainerWidth={kpiTileInnerWidth}
               style={{
                 color: textPrimary,
                 fontVariant: ["tabular-nums"],
@@ -1395,7 +1408,15 @@ export default function StatsScreen() {
 
         <View className="gap-2.5">
           {/* Row 1 */}
-          <View className="flex-row gap-2.5">
+          <View
+          onLayout={(e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            if (w > 0 && Math.abs(w - kpiRowWidth) >= 2) {
+              setKpiRowWidth(w);
+            }
+          }}
+          className="flex-row gap-2.5"
+        >
             {/* Peak Expense */}
             <Pressable
               disabled={!highlights.highestExpense}
@@ -1495,7 +1516,15 @@ export default function StatsScreen() {
           </View>
 
           {/* Row 2 */}
-          <View className="flex-row gap-2.5">
+          <View
+          onLayout={(e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            if (w > 0 && Math.abs(w - kpiRowWidth) >= 2) {
+              setKpiRowWidth(w);
+            }
+          }}
+          className="flex-row gap-2.5"
+        >
             {/* Top Category */}
             <View
               style={{

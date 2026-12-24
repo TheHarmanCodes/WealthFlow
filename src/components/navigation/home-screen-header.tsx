@@ -4,17 +4,6 @@
  * Strictly single-row scrollable header rendered inside the Home tab ScrollView:
  * `[Avatar] [Greeting / FirstName] [Optional Date Pill] [space for ⋮]`
  *
- * On compact screens (`width < 400`), enlarged font scales (`fontScale > 1.05`),
- * or whenever showing the pill would truncate either the greeting or the user's
- * first name, the inline pill is hidden (`null`) so the greeting & name expand
- * into the freed horizontal space. `Date Range Filter` remains accessible in `⋮`.
- */
-/**
- * HomeScreenHeader
- *
- * Strictly single-row scrollable header rendered inside the Home tab ScrollView:
- * `[Avatar] [Greeting / FirstName] [Optional Date Pill] [space for ⋮]`
- *
  * Automatically hides the inline pill whenever the available row width cannot
  * fit the pill alongside the full greeting and first name.
  * `Date Range Filter` remains accessible inside `⋮`.

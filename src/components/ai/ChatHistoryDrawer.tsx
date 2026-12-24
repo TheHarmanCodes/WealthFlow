@@ -172,7 +172,7 @@ function ChatHistoryDrawerBody({
   useSystemBarOverride({
     id: "chat-history-drawer",
     active: true,
-    statusBarStyle: "light",
+    statusBarStyle: isDark ? "light" : "dark",
   });
   const { width: screenWidth } = useWindowDimensions();
   const drawerWidth = Math.min(Math.round(screenWidth * 0.82), 340);
