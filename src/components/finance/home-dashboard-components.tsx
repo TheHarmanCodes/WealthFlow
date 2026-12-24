@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -145,7 +146,7 @@ const styles = StyleSheet.create({
   },
   actionBtnLabel: {
     fontSize: 11,
-    fontFamily: "PlusJakartaSans-Medium",
+    fontWeight: "500",
     textAlign: "center",
   },
   txRow: {
@@ -165,16 +166,16 @@ const styles = StyleSheet.create({
   },
   txTitle: {
     fontSize: 15,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
     flexShrink: 1,
   },
   txSub: {
     fontSize: 12,
-    fontFamily: "PlusJakartaSans-Regular",
+    fontWeight: "400",
   },
   txRight: { alignItems: "flex-end" },
   txAmount: {
     fontSize: 15,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
 });

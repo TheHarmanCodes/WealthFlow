@@ -1,6 +1,5 @@
 import { useSignIn } from "@clerk/expo";
 import { useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { Check, ChevronLeft, Lock, Mail } from "lucide-react-native";
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, useColorScheme, View } from "react-native";
@@ -210,7 +209,6 @@ export default function ForgotPasswordScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <StatusBar style={isDark ? "light" : "dark"} />
       <ScrollView
         ref={scrollViewRef}
         contentContainerStyle={{

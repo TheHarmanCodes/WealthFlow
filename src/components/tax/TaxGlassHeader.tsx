@@ -1,15 +1,15 @@
 import { BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronLeft } from "lucide-react-native";
 import React from "react";
 import {
   Pressable,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export interface TaxGlassHeaderProps {
@@ -150,6 +150,7 @@ export function TaxGlassHeader({
             ]}
           />
           <Text
+            textRole="chrome"
             numberOfLines={1}
             style={{ color: textPrimary }}
             className="text-[15px] font-jakarta-bold tracking-[-0.2px]"
@@ -158,6 +159,7 @@ export function TaxGlassHeader({
           </Text>
           {subtitle ? (
             <Text
+              textRole="chrome"
               numberOfLines={1}
               style={{ color: textSecondary }}
               className="text-[10px] font-jakarta-medium -mt-0.5"

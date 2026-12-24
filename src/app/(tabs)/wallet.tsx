@@ -3,12 +3,12 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { useUser } from "@clerk/expo";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {

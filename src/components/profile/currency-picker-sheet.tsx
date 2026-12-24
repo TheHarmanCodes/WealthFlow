@@ -3,13 +3,13 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
   useWindowDimensions,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { BlurView } from "expo-blur";
 import { Check, RotateCcw, X } from "lucide-react-native";
 import {

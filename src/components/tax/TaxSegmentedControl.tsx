@@ -1,6 +1,7 @@
-import * as Haptics from "expo-haptics";
-import React from "react";
-import { Pressable, Text, View, useColorScheme } from "react-native";
+import { HapticsController as Haptics } from "@/utils/haptics";
+import React, { useState } from "react";
+import { Pressable, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 
 export interface TaxSegmentOption<T extends string> {
   value: T;
@@ -24,6 +25,7 @@ export function TaxSegmentedControl<T extends string>({
   compact = false,
 }: TaxSegmentedControlProps<T>) {
   const isDark = useColorScheme() === "dark";
+  const [trackWidth, setTrackWidth] = useState(0);
   const trackBg = isDark
     ? "rgba(255, 255, 255, 0.08)"
     : "rgba(118, 118, 128, 0.12)";
@@ -31,9 +33,21 @@ export function TaxSegmentedControl<T extends string>({
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textMuted = isDark ? "#8E8E93" : "#6E6E73";
 
+  const horizOptionPad = compact ? 16 : 20; // px-2 = 8*2, px-2.5 = 10*2
+  const optionInnerWidth =
+    trackWidth > 0 && options.length > 0
+      ? Math.max(40, (trackWidth - 8) / options.length - horizOptionPad)
+      : undefined;
+
   return (
     <View
       accessibilityRole="tablist"
+      onLayout={(e) => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        if (w > 0 && Math.abs(w - trackWidth) >= 2) {
+          setTrackWidth(w);
+        }
+      }}
       style={{ backgroundColor: trackBg, borderCurve: "continuous" }}
       className={`flex-row items-center p-1 ${compact ? "rounded-xl" : "rounded-2xl"}`}
     >
@@ -66,7 +80,8 @@ export function TaxSegmentedControl<T extends string>({
           >
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              fit
+              fitContainerWidth={optionInnerWidth}
               style={{ color: selected ? textPrimary : textMuted }}
               className={`${compact ? "text-[12px]" : "text-[13px]"} ${
                 selected ? "font-jakarta-bold" : "font-jakarta-medium"

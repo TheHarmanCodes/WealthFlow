@@ -1,24 +1,37 @@
 /**
  * HomeScreenHeader
  *
- * Scrollable header rendered inside the Home tab ScrollView:
- * - Left: circular avatar (Clerk imageUrl or initials fallback) + greeting + name
- * - Right: date-range pill positioned to the left of the fixed 40×40 three-dot ring
+ * Strictly single-row scrollable header rendered inside the Home tab ScrollView:
+ * `[Avatar] [Greeting / FirstName] [Optional Date Pill] [space for ⋮]`
+ *
+ * Automatically hides the inline pill whenever the available row width cannot
+ * fit the pill alongside the full greeting and first name.
+ * `Date Range Filter` remains accessible inside `⋮`.
+ */
+/**
+ * HomeScreenHeader
+ *
+ * Strictly single-row scrollable header rendered inside the Home tab ScrollView:
+ * `[Avatar] [Greeting / FirstName] [Optional Date Pill] [space for ⋮]`
+ *
+ * Normal/larger screens show the inline date-range pill normally.
+ * Small/narrow screens (`width < 380`) or large font scales (`fontScale > 1.15`)
+ * hide the inline pill so the greeting and first name stay fully readable;
+ * `Date Range Filter` remains accessible inside `⋮`.
  */
 import React from "react";
 import {
   Image,
+  type LayoutChangeEvent,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
+  useWindowDimensions,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { Calendar, ChevronDown } from "lucide-react-native";
-import {
-  formatDateRangeLabel,
-  type DateRange,
-} from "./date-range-dropdown";
+import { formatDateRangeLabel, type DateRange } from "./date-range-dropdown";
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -33,6 +46,7 @@ export interface HomeScreenHeaderProps {
   dateRange: DateRange;
   onPressDateRange: () => void;
   onPressProfile?: () => void;
+  onHeaderLayout?: (height: number) => void;
 }
 
 export function HomeScreenHeader({
@@ -41,20 +55,46 @@ export function HomeScreenHeader({
   dateRange,
   onPressDateRange,
   onPressProfile,
+  onHeaderLayout,
 }: HomeScreenHeaderProps) {
   const isDark = useColorScheme() === "dark";
+  const { width, fontScale } = useWindowDimensions();
 
   const greeting = getGreeting();
-  const displayName = firstName ?? "there";
-  const initials = (firstName ?? "W").slice(0, 1).toUpperCase();
+  const displayName = firstName?.trim() || "there";
+  const initials = (firstName?.trim() || "W").slice(0, 1).toUpperCase();
   const rangeLabel = formatDateRangeLabel(dateRange);
+
+  const isCompactScreen = width < 380 || fontScale > 1.15;
+  const showInlinePill = !isCompactScreen;
+
+  const isMediumWidth = width < 410;
+  const avatarSize = width < 360 ? 36 : isMediumWidth ? 38 : 40;
+  const greetingFontSize = isMediumWidth ? 11.5 : 12;
+  const nameFontSize = isMediumWidth ? 17 : 18;
+
+  const pillHorizontalPad = isMediumWidth ? 10 : 12;
+  const pillVerticalPad = isMediumWidth ? 6.5 : 7.5;
+  const pillFontSize = isMediumWidth ? 12 : 13;
+  const calendarIconSize = isMediumWidth ? 13 : 14;
+  const chevronIconSize = isMediumWidth ? 12 : 13;
 
   const contentColor = isDark ? "#FFFFFF" : "#000000";
   const muteColor = isDark ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.45)";
+  const pillRippleColor = isDark
+    ? "rgba(255,255,255,0.12)"
+    : "rgba(0,0,0,0.08)";
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const roundedH = Math.round(e.nativeEvent.layout.height);
+    if (roundedH > 0 && onHeaderLayout) {
+      onHeaderLayout(roundedH);
+    }
+  };
 
   return (
-    <View style={styles.row}>
-      {/* Left: avatar + greeting */}
+    <View onLayout={handleLayout} style={styles.row}>
+      {/* Left: avatar + greeting (expands when inline pill is hidden) */}
       <View style={styles.leftGroup}>
         <Pressable
           onPress={onPressProfile}
@@ -64,6 +104,9 @@ export function HomeScreenHeader({
           style={[
             styles.avatarRing,
             {
+              width: avatarSize,
+              height: avatarSize,
+              borderRadius: avatarSize / 2,
               borderColor: isDark
                 ? "rgba(255,255,255,0.18)"
                 : "rgba(0,0,0,0.10)",
@@ -83,7 +126,14 @@ export function HomeScreenHeader({
                 { backgroundColor: isDark ? "#1C1C1E" : "#E5E7EB" },
               ]}
             >
-              <Text style={[styles.avatarInitial, { color: contentColor }]}>
+              <Text
+                textRole="chrome"
+                maxFontSizeMultiplier={1.12}
+                style={[
+                  styles.avatarInitial,
+                  { color: contentColor, fontSize: avatarSize <= 36 ? 14 : 16 },
+                ]}
+              >
                 {initials}
               </Text>
             </View>
@@ -91,42 +141,78 @@ export function HomeScreenHeader({
         </Pressable>
 
         <View style={styles.greetingWrap}>
-          <Text style={[styles.greetingSmall, { color: muteColor }]}>
+          <Text
+            textRole="chrome"
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.12}
+            style={[
+              styles.greetingSmall,
+              {
+                color: muteColor,
+                fontSize: greetingFontSize,
+                lineHeight: isMediumWidth ? 15 : 16,
+              },
+            ]}
+          >
             {greeting}
           </Text>
           <Text
+            textRole="chrome"
             numberOfLines={1}
-            style={[styles.greetingName, { color: contentColor }]}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.14}
+            style={[
+              styles.greetingName,
+              {
+                color: contentColor,
+                fontSize: nameFontSize,
+                lineHeight: isMediumWidth ? 20 : 22,
+              },
+            ]}
           >
             {displayName}
           </Text>
         </View>
       </View>
 
-      {/* Right: date-range pill (leaves 50px space on the right for the fixed three-dot ring) */}
-      <Pressable
-        onPress={onPressDateRange}
-        accessibilityRole="button"
-        accessibilityLabel={`Selected date range: ${rangeLabel}. Tap to change.`}
-        style={[
-          styles.rangePill,
-          {
-            backgroundColor: isDark ? "#1C1C1E" : "#FFFFFF",
-            borderColor: isDark
-              ? "rgba(255,255,255,0.14)"
-              : "rgba(0,0,0,0.08)",
-          },
-        ]}
-      >
-        <Calendar size={13} color="#007AFF" strokeWidth={2.2} />
-        <Text
-          numberOfLines={1}
-          style={[styles.rangeLabel, { color: contentColor }]}
+      {/* Right: inline date-range pill on normal/larger screens (hidden on small screens; always in ⋮ menu) */}
+      {showInlinePill ? (
+        <Pressable
+          onPress={onPressDateRange}
+          android_ripple={{ color: pillRippleColor, borderless: false }}
+          accessibilityRole="button"
+          accessibilityLabel={`Selected date range: ${rangeLabel}. Tap to change.`}
+          style={[
+            styles.rangePill,
+            {
+              backgroundColor: isDark ? "#1C1C1E" : "#FFFFFF",
+              borderColor: isDark
+                ? "rgba(255,255,255,0.14)"
+                : "rgba(0,0,0,0.08)",
+              paddingHorizontal: pillHorizontalPad,
+              paddingVertical: pillVerticalPad,
+            },
+          ]}
         >
-          {rangeLabel}
-        </Text>
-        <ChevronDown size={13} color={muteColor} strokeWidth={2.4} />
-      </Pressable>
+          <Calendar size={calendarIconSize} color="#007AFF" strokeWidth={2.2} />
+          <Text
+            textRole="chrome"
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.12}
+            style={[
+              styles.rangeLabel,
+              { color: contentColor, fontSize: pillFontSize },
+            ]}
+          >
+            {rangeLabel}
+          </Text>
+          <ChevronDown
+            size={chevronIconSize}
+            color={muteColor}
+            strokeWidth={2.4}
+          />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -139,12 +225,12 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingRight: 50, // leaves clean gap before the fixed 40×40 three-dot ring
     marginBottom: 18,
-    gap: 8,
+    gap: 6,
   },
   leftGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 9,
     flex: 1,
     minWidth: 0,
   },
@@ -153,11 +239,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   avatarRing: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     borderWidth: 1.5,
     overflow: "hidden",
+    flexShrink: 0,
   },
   avatarImage: {
     width: "100%",
@@ -170,30 +254,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarInitial: {
-    fontSize: 16,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
   },
   greetingSmall: {
-    fontSize: 12,
-    fontFamily: "PlusJakartaSans-Medium",
-    lineHeight: 16,
+    fontWeight: "500",
   },
   greetingName: {
-    fontSize: 18,
-    fontFamily: "PlusJakartaSans-Bold",
+    fontWeight: "700",
     letterSpacing: -0.4,
   },
   rangePill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+    gap: 4,
     borderRadius: 999,
     borderWidth: 1,
+    flexShrink: 0,
+    overflow: "hidden",
   },
   rangeLabel: {
-    fontSize: 12,
-    fontFamily: "PlusJakartaSans-SemiBold",
+    fontWeight: "600",
+    flexShrink: 0,
   },
 });

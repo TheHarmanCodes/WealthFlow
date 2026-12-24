@@ -1,7 +1,6 @@
 import { useSignIn, useSSO } from "@clerk/expo";
 import * as AuthSession from "expo-auth-session";
 import { useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import {
   ChevronLeft,
@@ -664,7 +663,6 @@ export default function SignInScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <StatusBar style={isDark ? "light" : "dark"} />
       <ScrollView
         contentContainerStyle={{
           paddingTop: Math.max(insets.top, 16) + 12,

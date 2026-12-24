@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
-import * as Haptics from "expo-haptics";
+import { Pressable, StyleSheet, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import {
   ArrowLeftRight,
   Pencil,

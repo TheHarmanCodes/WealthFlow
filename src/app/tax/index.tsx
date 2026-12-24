@@ -1,5 +1,5 @@
 import { BlurTargetView, BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useRouter } from "expo-router";
 import {
   Briefcase,
@@ -13,10 +13,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DeductionMeterCard } from "@/components/tax/DeductionMeterCard";

@@ -4,10 +4,10 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
@@ -24,7 +24,6 @@ import Animated, {
 import {
   LiquidGlassCircleButton,
   LiquidGlassSurface,
-  useGlassRipple,
 } from "./liquid-glass-circle-button";
 
 // ─── Header top margin & status-bar scrim controls ────────────────────────────
@@ -86,7 +85,6 @@ function MenuOptionRow({
   destructive = false,
   onPress,
 }: MenuOptionRowProps) {
-  const { handlePressIn, handlePressOut, rippleStyle } = useGlassRipple(isDark);
   const contentColor = destructive
     ? isDark
       ? "#FF453A"
@@ -94,20 +92,30 @@ function MenuOptionRow({
     : isDark
       ? "#FFFFFF"
       : "#000000";
+  const rippleColor = isDark
+    ? "rgba(255, 255, 255, 0.16)"
+    : "rgba(0, 0, 0, 0.12)";
+  const iosPressedBg = isDark
+    ? "rgba(255, 255, 255, 0.10)"
+    : "rgba(0, 0, 0, 0.06)";
 
   return (
     <Pressable
       onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
+      android_ripple={{
+        color: rippleColor,
+        borderless: false,
+        foreground: true,
+      }}
       accessibilityRole="button"
       accessibilityLabel={label}
-      className="relative flex-row items-center gap-2.5 px-4 py-3 overflow-hidden"
+      style={({ pressed }) =>
+        Platform.OS === "ios" && pressed
+          ? { backgroundColor: iosPressedBg }
+          : undefined
+      }
+      className="flex-row items-center gap-2.5 px-4 py-3"
     >
-      <Animated.View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFill, rippleStyle]}
-      />
       <View className="w-4 items-center justify-center">{icon}</View>
       <Text
         numberOfLines={1}
@@ -141,6 +149,16 @@ export function DynamicScreenHeader({
   const buttonRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const isClosing = useRef(false);
   const pendingAfterCloseRef = useRef<(() => void) | undefined>(undefined);
+  const rippleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rippleTimerRef.current !== null) {
+        clearTimeout(rippleTimerRef.current);
+        rippleTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Origin-anchored popover animation state (expands from / collapses to the 40×40 ring)
   const menuScale = useSharedValue(0.15);
@@ -171,9 +189,15 @@ export function DynamicScreenHeader({
 
   const closeMenu = useCallback(
     (onAfterClose?: () => void) => {
+      if (rippleTimerRef.current !== null) {
+        clearTimeout(rippleTimerRef.current);
+        rippleTimerRef.current = null;
+      }
       if (isClosing.current || !menuVisible) return;
       isClosing.current = true;
-      pendingAfterCloseRef.current = onAfterClose;
+      if (onAfterClose !== undefined) {
+        pendingAfterCloseRef.current = onAfterClose;
+      }
 
       menuOpacity.set(
         withTiming(0, { duration: 130, easing: Easing.in(Easing.quad) }),
@@ -233,7 +257,23 @@ export function DynamicScreenHeader({
   };
 
   const handleItemPress = (action: () => void) => {
-    closeMenu(action);
+    if (
+      isClosing.current ||
+      rippleTimerRef.current !== null ||
+      pendingAfterCloseRef.current !== undefined
+    ) {
+      return;
+    }
+    pendingAfterCloseRef.current = action;
+    if (Platform.OS === "android") {
+      // Allow native android_ripple to visibly play before collapsing/unmounting the menu
+      rippleTimerRef.current = setTimeout(() => {
+        rippleTimerRef.current = null;
+        closeMenu();
+      }, 100);
+      return;
+    }
+    closeMenu();
   };
 
   const topScrimColors = centerPill
@@ -425,8 +465,11 @@ export function DynamicScreenHeader({
               onPress={(e) => e.stopPropagation()}
               className="rounded-[24px]"
             >
-              {/* Full-bleed clipping container (borderless so Android clips flush) */}
-              <View className="rounded-[24px] overflow-hidden py-1">
+              {/* Full-bleed clipping container (borderless so Android clips ripples flush) */}
+              <View
+                style={{ borderRadius: 24, overflow: "hidden" }}
+                className="rounded-[24px] overflow-hidden py-1"
+              >
                 <LiquidGlassSurface
                   blurTarget={blurTarget}
                   tintAlphaLight={0.48}

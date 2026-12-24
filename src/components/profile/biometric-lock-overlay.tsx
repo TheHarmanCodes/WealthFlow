@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { Image } from "expo-image";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Lock } from "lucide-react-native";
+import {
+  useSystemBarOverride,
+  useSystemBarSyncOnVisibility,
+} from "@/components/navigation/system-bars-controller";
 import {
   getBiometricCapabilities,
   promptBiometricAuth,
@@ -37,6 +42,14 @@ export function BiometricLockOverlay({
       : null,
   );
   const promptingRef = useRef(false);
+
+  useSystemBarSyncOnVisibility(visible);
+  useSystemBarOverride({
+    id: "biometric-lock-overlay-dimmed",
+    active: visible && !promptActive,
+    statusBarStyle: "light",
+    navigationBarStyle: "light",
+  });
 
   const attemptUnlock = useCallback(async () => {
     if (promptingRef.current) return;

@@ -15,7 +15,7 @@
  *  Profile → User (lucide — unchanged)
  */
 
-import React from "react";
+import React, { useState } from "react";
 import { Platform, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
@@ -82,7 +82,7 @@ interface TabBarPillItem {
   name: string;
   label: string;
   isFocused: boolean;
-  onPress: () => void;
+  onPress: () => boolean | void;
   onLongPress?: () => void;
 }
 
@@ -100,6 +100,18 @@ function FloatingGlassTabBarPill({
   intensityOverride,
 }: FloatingGlassTabBarPillProps) {
   const useNativeIosGlass = Platform.OS === "ios" && isLiquidGlassAvailable();
+  const actualFocusedKey = items.find((item) => item.isFocused)?.key ?? null;
+  const [optimisticKey, setOptimisticKey] = useState<string | null>(null);
+  const [prevFocusedKey, setPrevFocusedKey] = useState<string | null>(
+    actualFocusedKey,
+  );
+
+  if (prevFocusedKey !== actualFocusedKey) {
+    setPrevFocusedKey(actualFocusedKey);
+    setOptimisticKey(null);
+  }
+
+  const effectiveFocusedKey = optimisticKey ?? actualFocusedKey;
 
   return (
     <View className="w-full max-w-[420px] h-16 rounded-full">
@@ -115,20 +127,29 @@ function FloatingGlassTabBarPill({
 
         {/* Tab items */}
         <View className="flex-1 flex-row items-center px-3">
-          {items.map((item) => (
-            <GlassTabItem
-              key={item.key}
-              name={item.name}
-              label={item.label}
-              isFocused={item.isFocused}
-              isDark={isDark}
-              onPress={item.onPress}
-              onLongPress={item.onLongPress ?? (() => {})}
-              renderIcon={({ color, size }) => (
-                <TabIcon route={item.name} color={color} size={size} />
-              )}
-            />
-          ))}
+          {items.map((item) => {
+            const isItemFocused = item.key === effectiveFocusedKey;
+            return (
+              <GlassTabItem
+                key={item.key}
+                name={item.name}
+                label={item.label}
+                isFocused={isItemFocused}
+                isDark={isDark}
+                onPressStart={() => setOptimisticKey(item.key)}
+                onPress={() => {
+                  const result = item.onPress();
+                  if (result === false) {
+                    setOptimisticKey(null);
+                  }
+                }}
+                onLongPress={item.onLongPress ?? (() => {})}
+                renderIcon={({ color, size }) => (
+                  <TabIcon route={item.name} color={color} size={size} />
+                )}
+              />
+            );
+          })}
         </View>
       </View>
 
@@ -136,7 +157,7 @@ function FloatingGlassTabBarPill({
       {!useNativeIosGlass && (
         <View
           pointerEvents="none"
-          className="absolute inset-0 rounded-full border border-black/[0.08] dark:border-white/[0.12]"
+          className="absolute inset-0 rounded-full border border-black/8 dark:border-white/12"
         />
       )}
     </View>
@@ -229,7 +250,10 @@ export function FloatingGlassTabBar({
           target: route.key,
           canPreventDefault: true,
         });
-        if (!isFocused && !event.defaultPrevented) {
+        if (event.defaultPrevented) {
+          return false;
+        }
+        if (!isFocused) {
           navigateToTab(route.key);
         }
       },

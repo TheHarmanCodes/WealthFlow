@@ -1,5 +1,6 @@
 import React, { useCallback, useRef } from "react";
-import { ScrollView, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { ScrollView, StyleSheet, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { BlurTargetView } from "expo-blur";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -73,6 +74,8 @@ export function TabScreenWrapper({
           {!hideTitle && (
             <View className="min-h-[40px] justify-center pr-14 mb-4">
               <Text
+                variant="screenTitle"
+                textRole="chrome"
                 numberOfLines={1}
                 className="text-[28px] tracking-[-0.5px] font-jakarta-bold text-black dark:text-white"
               >

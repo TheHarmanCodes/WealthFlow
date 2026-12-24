@@ -1,14 +1,16 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { Maximize2, X } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
-  Text,
+  type TextStyle,
   View,
   useColorScheme,
   useWindowDimensions,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { useTypography } from "@/lib/font-preference-context";
 import {
   BarChart,
   LineChart,
@@ -16,6 +18,7 @@ import {
   type lineDataItem,
 } from "react-native-gifted-charts";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import type { StatsTrendPoint, StatsTypeFilter } from "@/db/database";
 import { formatCurrency, getCurrencySymbol } from "@/lib/currency";
 
@@ -108,7 +111,7 @@ function buildChartDatasets({
   mode,
   primarySeries,
   labelInterval,
-  axisColor,
+  labelTextStyle,
   barWidth,
   spacing,
   innerGap,
@@ -118,7 +121,7 @@ function buildChartDatasets({
   mode: ChartMode;
   primarySeries: "expense" | "income";
   labelInterval: number;
-  axisColor: string;
+  labelTextStyle: TextStyle;
   barWidth: number;
   spacing: number;
   innerGap: number;
@@ -134,7 +137,7 @@ function buildChartDatasets({
       return {
         value: val,
         label: showLabel ? pt.label : "",
-        labelTextStyle: { color: axisColor, fontSize: 10 },
+        labelTextStyle,
         dataPointColor: primaryColor,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
@@ -157,7 +160,7 @@ function buildChartDatasets({
         label: showLabel ? pt.label : "",
         spacing: innerGap,
         labelWidth: Math.max(30, barWidth * 2 + innerGap + 8),
-        labelTextStyle: { color: axisColor, fontSize: 10 },
+        labelTextStyle,
         frontColor: "#34C759",
         barBorderTopLeftRadius: 6,
         barBorderTopRightRadius: 6,
@@ -194,7 +197,7 @@ function buildChartDatasets({
       value: val,
       label: showLabel ? pt.label : "",
       labelWidth: Math.max(34, barWidth + spacing),
-      labelTextStyle: { color: axisColor, fontSize: 10 },
+      labelTextStyle,
       frontColor: primaryColor,
       barBorderTopLeftRadius: 6,
       barBorderTopRightRadius: 6,
@@ -223,12 +226,14 @@ export function StatsTrendChart({
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { getChartLabelStyle } = useTypography();
 
   const [mode, setMode] = useState<ChartMode>(defaultMode);
   const [selectedBucket, setSelectedBucket] = useState<SelectedBucket | null>(
     null,
   );
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  useSystemBarSyncOnVisibility(fullscreenOpen);
 
   const isIncomeOnly = typeFilter === "income";
   const primarySeries: "expense" | "income" = isIncomeOnly
@@ -287,6 +292,14 @@ export function StatsTrendChart({
   const axisColor = isDark ? "#98989D" : "#6E6E73";
   const segBg = isDark ? "rgba(255,255,255,0.08)" : "#F2F2F7";
   const segActiveBg = isDark ? "#2C2C2E" : "#FFFFFF";
+  const portraitAxisTextStyle = useMemo(
+    () => getChartLabelStyle({ size: 10, weight: "medium", color: axisColor }),
+    [axisColor, getChartLabelStyle],
+  );
+  const fsAxisTextStyle = useMemo(
+    () => getChartLabelStyle({ size: 11, weight: "medium", color: axisColor }),
+    [axisColor, getChartLabelStyle],
+  );
 
   // Card inner plot width: screenWidth - 40 (outer margin) - 36 (card padding) - 24 (safety)
   const portraitChartWidth = Math.max(220, windowWidth - 102);
@@ -321,16 +334,16 @@ export function StatsTrendChart({
         mode: effectiveMode,
         primarySeries,
         labelInterval: portraitLabelInterval,
-        axisColor,
+        labelTextStyle: portraitAxisTextStyle,
         barWidth: portraitMetrics.barWidth,
         spacing: portraitMetrics.spacing,
         innerGap: portraitMetrics.innerGap,
         onSelectBucket: setSelectedBucket,
       }),
     [
-      axisColor,
       effectiveMode,
       points,
+      portraitAxisTextStyle,
       portraitLabelInterval,
       portraitMetrics,
       primarySeries,
@@ -371,15 +384,15 @@ export function StatsTrendChart({
         mode: effectiveMode,
         primarySeries,
         labelInterval: fsLabelInterval,
-        axisColor,
+        labelTextStyle: fsAxisTextStyle,
         barWidth: fsMetrics.barWidth,
         spacing: fsMetrics.spacing,
         innerGap: fsMetrics.innerGap,
         onSelectBucket: setSelectedBucket,
       }),
     [
-      axisColor,
       effectiveMode,
+      fsAxisTextStyle,
       fsLabelInterval,
       fsMetrics,
       points,
@@ -577,7 +590,7 @@ export function StatsTrendChart({
               xAxisThickness={1}
               xAxisColor={ruleColor}
               rulesColor={ruleColor}
-              yAxisTextStyle={{ color: axisColor, fontSize: 10 }}
+              yAxisTextStyle={portraitAxisTextStyle}
               formatYLabel={(lbl) =>
                 balancesHidden
                   ? "••"
@@ -636,7 +649,7 @@ export function StatsTrendChart({
               xAxisColor={ruleColor}
               rulesColor={ruleColor}
               rulesType="solid"
-              yAxisTextStyle={{ color: axisColor, fontSize: 10 }}
+              yAxisTextStyle={portraitAxisTextStyle}
               formatYLabel={(lbl) =>
                 balancesHidden
                   ? "••"
@@ -654,6 +667,7 @@ export function StatsTrendChart({
         visible={fullscreenOpen}
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setFullscreenOpen(false)}
       >
         <View
@@ -836,7 +850,7 @@ export function StatsTrendChart({
                     xAxisThickness={1}
                     xAxisColor={ruleColor}
                     rulesColor={ruleColor}
-                    yAxisTextStyle={{ color: axisColor, fontSize: 11 }}
+                    yAxisTextStyle={fsAxisTextStyle}
                     formatYLabel={(lbl) =>
                       balancesHidden
                         ? "••"
@@ -896,7 +910,7 @@ export function StatsTrendChart({
                     xAxisColor={ruleColor}
                     rulesColor={ruleColor}
                     rulesType="solid"
-                    yAxisTextStyle={{ color: axisColor, fontSize: 11 }}
+                    yAxisTextStyle={fsAxisTextStyle}
                     formatYLabel={(lbl) =>
                       balancesHidden
                         ? "••"

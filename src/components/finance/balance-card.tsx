@@ -44,7 +44,9 @@ export function BalanceCard({
             Total Balance
           </Text>
           <Text
-            variant="display"
+            variant="heroAmount"
+            fit
+            tabularNums
             tone="ink"
             className={cn(
               "text-[42px] font-jakarta-bold tracking-tight mt-1",
@@ -75,6 +77,8 @@ export function BalanceCard({
               </Text>
               <Text
                 variant="title"
+                fit
+                tabularNums
                 tone="ink"
                 className={cn(
                   "text-[20px] font-jakarta-bold tracking-tight mt-0.5",
@@ -104,6 +108,8 @@ export function BalanceCard({
               </Text>
               <Text
                 variant="title"
+                fit
+                tabularNums
                 tone="ink"
                 className={cn(
                   "text-[20px] font-jakarta-bold tracking-tight mt-0.5",

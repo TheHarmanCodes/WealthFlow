@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
+import { AppText } from "@/components/ui/app-text";
 import { cn } from "@/lib/cn";
 
 const RIPPLE_RADIUS = 45; // ~96px diameter circular ripple
-const RIPPLE_GREY_LIGHT = "rgba(0, 0, 0, 0.28)";
-const RIPPLE_GREY_DARK = "rgba(255, 255, 255, 0.32)";
+const RIPPLE_GREY_LIGHT = "rgba(0, 0, 0, 0.12)";
+const RIPPLE_GREY_DARK = "rgba(255, 255, 255, 0.28)";
 const RIPPLE_BLUE = "rgba(0, 122, 255, 0.36)";
 const NAV_DELAY_MS = 65; // Lets the ripple bloom before switching screens
 const RIPPLE_SETTLE_MS = 380; // Lets the incoming grey ripple finish before swapping to blue
@@ -24,6 +25,7 @@ export interface GlassTabItemProps {
   isFocused: boolean;
   isDark: boolean;
   onPress: () => void;
+  onPressStart?: () => void;
   onLongPress: () => void;
   renderIcon: (props: { color: string; size: number }) => React.ReactNode;
 }
@@ -33,6 +35,7 @@ export function GlassTabItem({
   isFocused,
   isDark,
   onPress,
+  onPressStart,
   onLongPress,
   renderIcon,
 }: GlassTabItemProps) {
@@ -85,6 +88,7 @@ export function GlassTabItem({
       onPress();
       return;
     }
+    onPressStart?.();
     const timer = setTimeout(() => {
       if (sharedNavTimer === timer) {
         sharedNavTimer = null;
@@ -115,17 +119,19 @@ export function GlassTabItem({
         <View className="h-5 items-center justify-center">
           {renderIcon({ color: iconColor, size: 26 })}
         </View>
-        <Text
+        <AppText
+          variant="tabLabel"
+          weight={isFocused ? "bold" : "medium"}
           numberOfLines={1}
           className={cn(
-            "text-[10px] leading-[13px] text-center",
+            "text-center",
             isFocused
-              ? "font-jakarta-bold text-[#007AFF]"
-              : "font-jakarta-medium text-black dark:text-white",
+              ? "text-[#007AFF]"
+              : "text-black dark:text-white",
           )}
         >
           {label}
-        </Text>
+        </AppText>
       </View>
     </Pressable>
   );

@@ -1,7 +1,8 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Pressable, StyleSheet, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { formatCurrency } from "@/lib/currency";
 import type { RegimeTaxResult } from "@/lib/tax-engine";
 

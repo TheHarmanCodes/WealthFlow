@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import {
   View,
-  TextInput,
   type TextInputProps,
   Pressable,
 } from "react-native";
 import { Search, X } from "lucide-react-native";
 import { cn } from "@/lib/cn";
+import { AppTextInput } from "./app-text-input";
 
 export interface InputProps extends TextInputProps {
   className?: string;
@@ -43,11 +43,11 @@ export function Input({
       )}
     >
       {leftIcon && <View className="items-center justify-center">{leftIcon}</View>}
-      <TextInput
+      <AppTextInput
         value={value}
         placeholderTextColor="#9CA3AF"
         className={cn(
-          "flex-1 font-jakarta text-base text-ink p-0 h-full",
+          "flex-1 text-base text-ink p-0 h-full",
           className
         )}
         onFocus={(e) => {

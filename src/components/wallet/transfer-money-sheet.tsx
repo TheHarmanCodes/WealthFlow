@@ -6,13 +6,14 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import { ArrowDownUp, Check, X } from "lucide-react-native";
 import { getCurrencyByCode } from "@/constants/currencies";
 import {
@@ -50,9 +51,12 @@ export function TransferMoneySheet({
   initialFromId,
   onClose,
 }: TransferMoneySheetProps) {
+  useSystemBarSyncOnVisibility(visible);
   return (
     <Modal
       visible={visible}
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={onClose}

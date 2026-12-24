@@ -1,6 +1,6 @@
 import { useUser } from "@clerk/expo";
 import * as FileSystem from "expo-file-system/legacy";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import * as Sharing from "expo-sharing";
 import {
   Activity,
@@ -30,12 +30,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarOverride } from "@/components/navigation/system-bars-controller";
 import Svg, {
   Circle,
   Defs,
@@ -172,10 +173,17 @@ export default function StatsScreen() {
   const [cardPickerOpen, setCardPickerOpen] = useState(false);
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  useSystemBarOverride({
+    id: "stats-filter-modal",
+    active: cardPickerOpen || categoryPickerOpen || sortMenuOpen,
+    statusBarStyle: "light",
+  });
   const [detailTx, setDetailTx] = useState<TransactionRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
   const [analyticsRetryNonce, setAnalyticsRetryNonce] = useState(0);
+  const [kpiRowWidth, setKpiRowWidth] = useState(0);
+  const kpiTileInnerWidth = kpiRowWidth > 0 ? Math.max(40, (kpiRowWidth - 20) / 3 - 26) : undefined;
 
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textSecondary = isDark ? "#8E8E93" : "#6E6E73";
@@ -601,6 +609,8 @@ export default function StatsScreen() {
           {/* Card / Asset Picker Modal */}
           <Modal
             visible={cardPickerOpen}
+            statusBarTranslucent
+            navigationBarTranslucent
             transparent
             animationType="fade"
             onRequestClose={() => setCardPickerOpen(false)}
@@ -716,6 +726,8 @@ export default function StatsScreen() {
           {/* Category Picker Modal */}
           <Modal
             visible={categoryPickerOpen}
+            statusBarTranslucent
+            navigationBarTranslucent
             transparent
             animationType="fade"
             onRequestClose={() => setCategoryPickerOpen(false)}
@@ -819,6 +831,8 @@ export default function StatsScreen() {
           {/* Sort Order Modal */}
           <Modal
             visible={sortMenuOpen}
+            statusBarTranslucent
+            navigationBarTranslucent
             transparent
             animationType="fade"
             onRequestClose={() => setSortMenuOpen(false)}
@@ -1226,7 +1240,15 @@ export default function StatsScreen() {
         </View>
 
         {/* Refined 3-Column iOS Inset Metric Sub-Tiles */}
-        <View className="flex-row gap-2.5">
+        <View
+          onLayout={(e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            if (w > 0 && Math.abs(w - kpiRowWidth) >= 2) {
+              setKpiRowWidth(w);
+            }
+          }}
+          className="flex-row gap-2.5"
+        >
           <View
             style={{
               backgroundColor: isDark
@@ -1248,7 +1270,8 @@ export default function StatsScreen() {
             </View>
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              fit
+              fitContainerWidth={kpiTileInnerWidth}
               style={{
                 color: textPrimary,
                 fontVariant: ["tabular-nums"],
@@ -1284,7 +1307,8 @@ export default function StatsScreen() {
             </View>
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              fit
+              fitContainerWidth={kpiTileInnerWidth}
               style={{
                 color: textPrimary,
                 fontVariant: ["tabular-nums"],
@@ -1323,7 +1347,8 @@ export default function StatsScreen() {
             </View>
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              fit
+              fitContainerWidth={kpiTileInnerWidth}
               style={{
                 color: textPrimary,
                 fontVariant: ["tabular-nums"],
@@ -1383,7 +1408,15 @@ export default function StatsScreen() {
 
         <View className="gap-2.5">
           {/* Row 1 */}
-          <View className="flex-row gap-2.5">
+          <View
+          onLayout={(e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            if (w > 0 && Math.abs(w - kpiRowWidth) >= 2) {
+              setKpiRowWidth(w);
+            }
+          }}
+          className="flex-row gap-2.5"
+        >
             {/* Peak Expense */}
             <Pressable
               disabled={!highlights.highestExpense}
@@ -1483,7 +1516,15 @@ export default function StatsScreen() {
           </View>
 
           {/* Row 2 */}
-          <View className="flex-row gap-2.5">
+          <View
+          onLayout={(e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            if (w > 0 && Math.abs(w - kpiRowWidth) >= 2) {
+              setKpiRowWidth(w);
+            }
+          }}
+          className="flex-row gap-2.5"
+        >
             {/* Top Category */}
             <View
               style={{

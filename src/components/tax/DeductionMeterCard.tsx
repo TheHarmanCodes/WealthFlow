@@ -1,5 +1,6 @@
 import React from "react";
-import { StyleSheet, Text, View, useColorScheme } from "react-native";
+import { StyleSheet, View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { formatCurrency } from "@/lib/currency";
 import {
   SECTION_80CCD1B_CAP,

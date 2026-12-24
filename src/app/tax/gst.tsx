@@ -1,6 +1,6 @@
 import { BlurTargetView } from "expo-blur";
 import * as Clipboard from "expo-clipboard";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   BookmarkCheck,
@@ -17,10 +17,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TaxAmountField } from "@/components/tax/TaxAmountField";
 import { TaxGlassHeader } from "@/components/tax/TaxGlassHeader";

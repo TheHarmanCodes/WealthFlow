@@ -4,14 +4,15 @@ import {
   Modal,
   Platform,
   Pressable,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { Image } from "expo-image";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import * as Sharing from "expo-sharing";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import {
   CheckCircle2,
   FileSpreadsheet,
@@ -37,6 +38,7 @@ export function AttachmentPreviewModal({
 }: AttachmentPreviewModalProps) {
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
+  useSystemBarSyncOnVisibility(visible && Boolean(attachment));
   const [sharing, setSharing] = useState(false);
   const [sharedOk, setSharedOk] = useState(false);
 
@@ -74,6 +76,8 @@ export function AttachmentPreviewModal({
       visible={visible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={{ flex: 1, backgroundColor: bgColor }}>

@@ -5,12 +5,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { AppText as Text } from "@/components/ui/app-text";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -64,9 +65,12 @@ export function CardDetailSheet({
   onClose,
   onEdit,
 }: CardDetailSheetProps) {
+  useSystemBarSyncOnVisibility(visible && Boolean(asset));
   return (
     <Modal
       visible={visible && Boolean(asset)}
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={onClose}

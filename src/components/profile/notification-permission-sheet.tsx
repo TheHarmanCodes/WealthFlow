@@ -2,11 +2,11 @@ import React, { useState } from "react";
 import {
   Linking,
   Pressable,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { AppText as Text } from "@/components/ui/app-text";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import {
   Bell,
   BellRing,

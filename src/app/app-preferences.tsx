@@ -6,17 +6,18 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { BlurTargetView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TopStatusBarScrim } from "@/components/navigation/top-status-bar-scrim";
 import {
   ArrowLeft,
   Calendar,
@@ -969,6 +970,11 @@ export default function AppPreferencesScreen() {
       </BlurTargetView>
 
       {/* Fixed Top Bar Overlay */}
+      <TopStatusBarScrim
+        height={headerTop + 56}
+        isDark={isDark}
+        lightSurfaceRgb="248, 250, 252"
+      />
       <View
         pointerEvents="box-none"
         style={{

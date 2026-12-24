@@ -1,12 +1,13 @@
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import React, { useMemo, useState } from "react";
 import {
   StyleSheet,
-  Text,
   View,
   useColorScheme,
   useWindowDimensions,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
+import { useTypography } from "@/lib/font-preference-context";
 import {
   BarChart,
   LineChart,
@@ -47,6 +48,7 @@ export function AiChartPlugin({
 }: AiChartPluginProps) {
   const isDark = useColorScheme() === "dark";
   const { width: windowWidth } = useWindowDimensions();
+  const { getChartLabelStyle } = useTypography();
   const currency = widget.currency || defaultCurrency;
 
   const [selectedInfo, setSelectedInfo] = useState<{
@@ -63,6 +65,10 @@ export function AiChartPlugin({
   const textMuted = isDark ? "#8E8E93" : "#6E6E73";
   const ruleColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
   const axisLabelColor = isDark ? "#98989D" : "#6E6E73";
+  const chartLabelStyle = useMemo(
+    () => getChartLabelStyle({ size: 10, weight: "medium", color: axisLabelColor }),
+    [axisLabelColor, getChartLabelStyle],
+  );
 
   // Account for 16px outer padding + 16px card inner padding + Y-axis labels
   const chartInnerWidth = Math.max(210, Math.min(windowWidth - 116, 360));
@@ -91,7 +97,7 @@ export function AiChartPlugin({
           label: lbl,
           spacing: 4,
           labelWidth: 38,
-          labelTextStyle: { color: axisLabelColor, fontSize: 10 },
+          labelTextStyle: chartLabelStyle,
           frontColor: c1,
           onPress: () => {
             Haptics.selectionAsync().catch(() => {});
@@ -128,7 +134,7 @@ export function AiChartPlugin({
       return {
         value: val,
         label: lbl,
-        labelTextStyle: { color: axisLabelColor, fontSize: 10 },
+        labelTextStyle: chartLabelStyle,
         frontColor: color,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
@@ -141,7 +147,7 @@ export function AiChartPlugin({
       };
     });
   }, [
-    axisLabelColor,
+    chartLabelStyle,
     currency,
     primarySeries,
     secondarySeries,
@@ -157,7 +163,7 @@ export function AiChartPlugin({
       return {
         value: val,
         label: lbl,
-        labelTextStyle: { color: axisLabelColor, fontSize: 10 },
+        labelTextStyle: chartLabelStyle,
         dataPointColor: color,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
@@ -169,7 +175,7 @@ export function AiChartPlugin({
         },
       };
     });
-  }, [axisLabelColor, currency, primarySeries, widget.labels]);
+  }, [chartLabelStyle, currency, primarySeries, widget.labels]);
 
   const donutItems = useMemo(() => {
     const values = primarySeries.data;
@@ -307,7 +313,7 @@ export function AiChartPlugin({
               xAxisColor={ruleColor}
               rulesColor={ruleColor}
               rulesType="solid"
-              yAxisTextStyle={{ color: axisLabelColor, fontSize: 10 }}
+              yAxisTextStyle={chartLabelStyle}
               formatYLabel={(lbl) => formatCompactAxis(Number(lbl) || 0)}
               isAnimated
               animationDuration={350}
@@ -347,7 +353,7 @@ export function AiChartPlugin({
             xAxisThickness={1}
             xAxisColor={ruleColor}
             rulesColor={ruleColor}
-            yAxisTextStyle={{ color: axisLabelColor, fontSize: 10 }}
+            yAxisTextStyle={chartLabelStyle}
             formatYLabel={(lbl) => formatCompactAxis(Number(lbl) || 0)}
             isAnimated
             animationDuration={350}

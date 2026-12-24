@@ -13,13 +13,13 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Text,
   View,
   useColorScheme,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 import { useAuth } from "@clerk/expo";
 import { BlurTargetView } from "expo-blur";
-import * as Haptics from "expo-haptics";
+import { HapticsController as Haptics } from "@/utils/haptics";
 import { useFocusEffect } from "expo-router";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

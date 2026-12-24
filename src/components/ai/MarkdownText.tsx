@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
-import { Text, View, useColorScheme } from "react-native";
+import { View, useColorScheme } from "react-native";
+import { AppText as Text } from "@/components/ui/app-text";
 
 export interface MarkdownTextProps {
   children: string;

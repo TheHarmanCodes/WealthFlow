@@ -1,10 +1,10 @@
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/cn";
 import { Eye, EyeOff } from "lucide-react-native";
 import React, { useState } from "react";
 import {
   Pressable,
-  TextInput,
   useColorScheme,
   View,
   type TextInputProps,
