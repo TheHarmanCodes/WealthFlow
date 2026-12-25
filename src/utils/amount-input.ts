@@ -7,8 +7,10 @@ export interface SanitizeAmountOptions {
   maxDecimals?: number;
   /** Whether a leading minus sign is permitted. Defaults to `false`. */
   allowNegative?: boolean;
-  /** Previous canonical raw value (used to cleanly reject over-limit appends without mutating valid input). */
+  /** Previous canonical raw value (used to cleanly reject over-limit appends and preserve separator identity). */
   previousRaw?: string;
+  /** Previous formatted display value (used to distinguish edits of generated grouping separators from pasted foreign decimals). */
+  previousDisplay?: string;
 }
 
 export interface SanitizedAmountResult {
@@ -156,6 +158,31 @@ export function formatRawAmountDisplay(
     : `${signPrefix}${formattedInt}`;
 }
 
+function isSubsequence(shorter: string, longer: string): boolean {
+  let i = 0;
+  for (let j = 0; j < longer.length && i < shorter.length; j += 1) {
+    if (shorter[i] === longer[j]) i += 1;
+  }
+  return i === shorter.length;
+}
+
+/**
+ * Returns `true` when `nextStripped` is a deletion/edit of a previous non-decimal
+ * display string that already contained the given grouping separator.
+ */
+function isEditingGeneratedGroupingSeparator(
+  previousRaw: string | undefined,
+  previousDisplay: string | undefined,
+  nextStripped: string,
+  groupSep: string,
+): boolean {
+  if (!previousRaw || previousRaw.includes(".")) return false;
+  if (!previousDisplay || !previousDisplay.includes(groupSep)) return false;
+  const prevClean = previousDisplay.replace(/[^0-9.,]/g, "");
+  if (!prevClean || nextStripped.length > prevClean.length) return false;
+  return isSubsequence(nextStripped, prevClean);
+}
+
 /**
  * Pure sanitizer & live formatter for currency/amount `<TextInput>` fields.
  * Handles typed input, pasted formatted strings (`"₹ 1,25,000.50"`, `"1.234,56"` in EUR),
@@ -213,10 +240,16 @@ export function sanitizeAmountInput(
   let hasDecimal = false;
 
   if (maxDecimals === 0) {
-    // Zero-decimal currencies (e.g. JPY, KRW): ignore decimal separator entirely.
-    // If user pasted a fractional value like "12.5" or "12,50" (<= 2 trailing digits after a single sep),
-    // strip the fractional tail instead of turning "12.5" into "125".
-    if (dotCount === 1 && commaCount === 0 && stripped.length - lastDot - 1 <= 2) {
+    // Zero-decimal currencies (e.g. JPY, KRW): identify the decimal separator before
+    // stripping grouping characters so pasted "1,234.50" becomes "1234", not "123450".
+    if (dotCount > 0 && commaCount > 0) {
+      const decimalIdx = Math.max(lastDot, lastComma);
+      intRaw = stripped.slice(0, decimalIdx).replace(/\D/g, "");
+    } else if (
+      dotCount === 1 &&
+      commaCount === 0 &&
+      stripped.length - lastDot - 1 <= 2
+    ) {
       intRaw = stripped.slice(0, lastDot).replace(/\D/g, "");
     } else if (
       commaCount === 1 &&
@@ -245,16 +278,31 @@ export function sanitizeAmountInput(
       decRaw = stripped.slice(firstComma + 1).replace(/\D/g, "");
     } else if (dotCount > 0) {
       const afterDot = stripped.slice(lastDot + 1);
-      // Treat a single dot with trailing `0..maxDecimals` digits (e.g. OS decimal-pad ".") as decimal;
-      // treat multiple dots or exact 3-digit grouping (`1.234`) as thousands separators.
-      if (dotCount === 1 && afterDot.length !== 3 && afterDot.length <= maxDecimals) {
-        hasDecimal = true;
-        intRaw = stripped.slice(0, lastDot).replace(/\D/g, "");
-        decRaw = afterDot.replace(/\D/g, "");
-      } else if (dotCount === 1 && stripped.length - lastDot - 1 === 0) {
+      const isEditingGroupedDots = isEditingGeneratedGroupingSeparator(
+        options?.previousRaw,
+        options?.previousDisplay,
+        stripped,
+        ".",
+      );
+      const isNewlyEnteredTrailingDot =
+        stripped.endsWith(".") && !options?.previousDisplay?.endsWith(".");
+
+      if (isNewlyEnteredTrailingDot) {
+        // Recognize a newly typed trailing dot even when earlier dots are grouping separators (e.g. "1.000." -> "1000.").
         hasDecimal = true;
         intRaw = stripped.slice(0, lastDot).replace(/\D/g, "");
         decRaw = "";
+      } else if (isEditingGroupedDots) {
+        // Deleting digits from a grouped EUR integer like "1.234" -> "1.23" must remain an integer ("123"), not "1.23".
+        intRaw = stripped.replace(/\D/g, "");
+      } else if (
+        dotCount === 1 &&
+        afterDot.length !== 3 &&
+        afterDot.length <= maxDecimals
+      ) {
+        hasDecimal = true;
+        intRaw = stripped.slice(0, lastDot).replace(/\D/g, "");
+        decRaw = afterDot.replace(/\D/g, "");
       } else {
         intRaw = stripped.replace(/\D/g, "");
       }
@@ -270,8 +318,15 @@ export function sanitizeAmountInput(
       decRaw = stripped.slice(firstDot + 1).replace(/\D/g, "");
     } else if (commaCount === 1 && stripped.length - lastComma - 1 !== 3) {
       const afterComma = stripped.slice(lastComma + 1);
-      // Treat pasted European decimals like "12,5" / "12,50" (<= maxDecimals digits, not 3-digit group) as decimal.
-      if (afterComma.length <= maxDecimals) {
+      const isEditingGroupedComma = isEditingGeneratedGroupingSeparator(
+        options?.previousRaw,
+        options?.previousDisplay,
+        stripped,
+        ",",
+      );
+      // Only treat a lone comma as a pasted foreign decimal when it is NOT an edit
+      // of an existing generated grouping separator (e.g. "1,234" -> "1,23" must stay "123").
+      if (!isEditingGroupedComma && afterComma.length <= maxDecimals) {
         hasDecimal = true;
         intRaw = stripped.slice(0, lastComma).replace(/\D/g, "");
         decRaw = afterComma.replace(/\D/g, "");
@@ -404,11 +459,19 @@ export function computeCaretAfterFormat(
 ): number {
   const { decimal } = getAmountLocaleSeparators(currencyCode);
   const clampedCaret = Math.max(0, Math.min(editedInput.length, editedCaret));
+  const trailingDotIsDecimal =
+    decimal === "," &&
+    !editedInput.includes(",") &&
+    editedInput.endsWith(".");
 
   let logicalBefore = 0;
   for (let i = 0; i < clampedCaret; i += 1) {
     const ch = editedInput[i];
-    if (isDigitChar(ch) || ch === "." || ch === decimal) {
+    if (
+      isDigitChar(ch) ||
+      ch === decimal ||
+      (trailingDotIsDecimal && i === editedInput.length - 1)
+    ) {
       logicalBefore += 1;
     }
   }
@@ -427,4 +490,16 @@ export function computeCaretAfterFormat(
   }
 
   return formattedDisplay.length;
+}
+
+/**
+ * Parses a canonical dot-decimal string (e.g. `"1.234"`, `"100."`, `"580000.5"`)
+ * without locale inference. Returns `NaN` for empty or malformed strings.
+ */
+export function parseCanonicalAmount(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed || !/^-?\d+(?:\.\d*)?$/.test(trimmed)) return NaN;
+  const num = Number.parseFloat(trimmed);
+  if (!Number.isFinite(num)) return NaN;
+  return Object.is(num, -0) || Math.abs(num) < 1e-9 ? 0 : num;
 }

@@ -47,8 +47,7 @@ import {
   X,
 } from "lucide-react-native";
 import { AddEditCardSheet } from "@/components/wallet/add-edit-card-sheet";
-import { parseLocalizedAmount } from "@/utils/currency";
-import { sanitizeAmountInput } from "@/utils/amount-input";
+import { parseCanonicalAmount } from "@/utils/amount-input";
 import type { CreateTransactionInput, TransactionRecord } from "@/db/database";
 import {
   PAYMENT_METHODS,
@@ -192,16 +191,12 @@ function TransactionFormBody({
   const resolvedInitialType: TransactionType =
     seed?.type ?? initialType ?? "expense";
 
-  const initialCurrency = useMemo(() => {
-    const targetAsset =
-      assets.find((a) => a.id === seed?.assetId) ?? primaryAsset;
-    return targetAsset?.currency ?? displayCurrency;
-  }, [assets, displayCurrency, seed?.assetId, primaryAsset]);
-
   const [type, setType] = useState<TransactionType>(resolvedInitialType);
   const [amountRaw, setAmountRaw] = useState<string>(() =>
-    seed?.amount && seed.amount > 0
-      ? sanitizeAmountInput(String(seed.amount), initialCurrency).raw
+    typeof seed?.amount === "number" &&
+    Number.isFinite(seed.amount) &&
+    seed.amount > 0
+      ? String(seed.amount)
       : "",
   );
   const [categoryId, setCategoryId] = useState<string>(
@@ -296,7 +291,7 @@ function TransactionFormBody({
   }, [categories]);
 
   const rawNumericAmount = amountRaw.trim()
-    ? parseLocalizedAmount(amountRaw, activeCurrencyCode)
+    ? parseCanonicalAmount(amountRaw)
     : 0;
   const showLiquidInsufficientWarning = useMemo(() => {
     if (type !== "expense" || !selectedAsset) return false;

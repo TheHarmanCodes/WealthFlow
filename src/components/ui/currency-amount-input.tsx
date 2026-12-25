@@ -428,6 +428,7 @@ export const CurrencyAmountInput = forwardRef<
         maxDecimals: effectiveMaxDecimals,
         allowNegative,
         previousRaw: canonicalRaw,
+        previousDisplay: prevBody,
       });
 
       if (result.hitMaxLimit) {

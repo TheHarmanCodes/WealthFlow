@@ -33,7 +33,6 @@ import {
   CURRENT_FINANCIAL_YEAR,
   GST_2026_SLABS,
   calculateGst,
-  formatLiveNumericInput,
   parseLiveNumericInput,
   type GstMode,
   type GstTaxType,
@@ -104,18 +103,16 @@ function SmartGstBody({
   );
   const [amountText, setAmountText] = useState<string>(() => {
     if (typeof initialPayload?.amount === "number") {
-      return initialPayload.amount > 0
-        ? formatLiveNumericInput(String(initialPayload.amount), displayCurrency)
-        : "";
+      return initialPayload.amount > 0 ? String(initialPayload.amount) : "";
     }
-    return formatLiveNumericInput("10000", displayCurrency);
+    return "10000";
   });
   const [copied, setCopied] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [txSheetOpen, setTxSheetOpen] = useState<boolean>(false);
 
-  const numericAmount = parseLiveNumericInput(amountText, displayCurrency);
+  const numericAmount = parseLiveNumericInput(amountText);
 
   const result = useMemo(
     () =>

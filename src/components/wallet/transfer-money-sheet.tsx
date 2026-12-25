@@ -16,7 +16,6 @@ import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import { ArrowDownUp, Check, X } from "lucide-react-native";
-import { parseLocalizedAmount } from "@/utils/currency";
 import {
   formatMoney,
   getAvailableBalance,
@@ -31,11 +30,10 @@ export interface TransferMoneySheetProps {
   onClose: () => void;
 }
 
-function parseStrictTransferAmount(
-  raw: string,
-  currencyCode = "INR",
-): number | null {
-  const num = parseLocalizedAmount(raw, currencyCode);
+function parseStrictTransferAmount(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed || !/^\d+(?:\.\d*)?$/.test(trimmed)) return null;
+  const num = Number.parseFloat(trimmed);
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 
@@ -111,7 +109,7 @@ function TransferMoneyBody({
 
   const availableBalance = fromAsset ? getAvailableBalance(fromAsset) : 0;
   const activeCurrency = fromAsset?.currency ?? displayCurrency;
-  const parsedAmount = parseStrictTransferAmount(amountStr, activeCurrency);
+  const parsedAmount = parseStrictTransferAmount(amountStr);
   const hasCurrencyMismatch = Boolean(
     fromAsset && toAsset && fromAsset.currency !== toAsset.currency,
   );

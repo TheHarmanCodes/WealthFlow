@@ -45,11 +45,8 @@ import {
 } from "@/lib/categories";
 import { useFinanceStore } from "@/lib/finance-store";
 import { WALLET_THEMES } from "@/lib/wallet-constants";
-import {
-  formatMoney,
-  isWholeAmount,
-  parseLocalizedAmount,
-} from "@/utils/currency";
+import { parseCanonicalAmount } from "@/utils/amount-input";
+import { formatMoney, isWholeAmount } from "@/utils/currency";
 
 export interface AiActionCardProps {
   messageId: string;
@@ -144,7 +141,7 @@ function SingleTransactionActionCardView({
   const handleSave = async () => {
     if (isLocked || saving) return;
     setErrorMsg(null);
-    const parsedAmount = parseLocalizedAmount(amountText, currency);
+    const parsedAmount = parseCanonicalAmount(amountText);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setErrorMsg("Enter a valid amount greater than 0.");
       return;
@@ -590,7 +587,7 @@ function SingleTransactionActionCardView({
         <View className="flex-row gap-2 pt-0.5">
           <Pressable
             onPress={() => {
-              const parsedAmount = parseLocalizedAmount(amountText, currency);
+              const parsedAmount = parseCanonicalAmount(amountText);
               const resolvedAmount =
                 Number.isFinite(parsedAmount) && parsedAmount > 0
                   ? parsedAmount

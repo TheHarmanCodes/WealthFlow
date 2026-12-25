@@ -640,7 +640,9 @@ export function parseLocalizedAmount(
     }
   }
 
-  if (!/^\d+(?:\.\d+)?$/.test(canonical)) return NaN;
+  // Accept optional trailing decimal after integer digits (e.g. "100." -> 100),
+  // while still rejecting empty input and a lone separator (".").
+  if (!/^\d+(?:\.\d*)?$/.test(canonical)) return NaN;
   const parsed = Number.parseFloat(canonical);
   if (!Number.isFinite(parsed)) return NaN;
   const signed = isNegative ? -parsed : parsed;

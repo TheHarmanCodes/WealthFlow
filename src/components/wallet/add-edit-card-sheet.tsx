@@ -17,7 +17,7 @@ import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import { Check, ChevronRight, X } from "lucide-react-native";
-import { parseLocalizedAmount } from "@/utils/currency";
+import { parseCanonicalAmount } from "@/utils/amount-input";
 import { PillSwitch } from "@/components/ui/pill-switch";
 import {
   WALLET_BRANDS,
@@ -194,8 +194,8 @@ function AddEditCardForm({
   };
 
   const previewAsset: WalletAsset = useMemo(() => {
-    const parsedBalance = parseLocalizedAmount(balanceStr, activeCurrency);
-    const parsedLimit = parseLocalizedAmount(creditLimitStr, activeCurrency);
+    const parsedBalance = parseCanonicalAmount(balanceStr);
+    const parsedLimit = parseCanonicalAmount(creditLimitStr);
     const cleanLast4 = last4Digits.replace(/\D/g, "").slice(0, 4);
 
     return {
@@ -265,7 +265,7 @@ function AddEditCardForm({
       nextErrors.name = "Enter a name (at least 2 characters).";
     }
 
-    const parsedBalance = parseLocalizedAmount(balanceStr, activeCurrency);
+    const parsedBalance = parseCanonicalAmount(balanceStr);
     if (
       !balanceStr.trim() ||
       !Number.isFinite(parsedBalance) ||
@@ -278,7 +278,7 @@ function AddEditCardForm({
     }
 
     if (type === "credit") {
-      const parsedLimit = parseLocalizedAmount(creditLimitStr, activeCurrency);
+      const parsedLimit = parseCanonicalAmount(creditLimitStr);
       if (
         !creditLimitStr.trim() ||
         !Number.isFinite(parsedLimit) ||
@@ -324,12 +324,12 @@ function AddEditCardForm({
     setSaving(true);
     try {
       const parsedBalance =
-        Math.round(parseLocalizedAmount(balanceStr, activeCurrency) * 100) /
+        Math.round(parseCanonicalAmount(balanceStr) * 100) /
         100;
       const parsedLimit =
         type === "credit"
           ? Math.round(
-              parseLocalizedAmount(creditLimitStr, activeCurrency) * 100,
+              parseCanonicalAmount(creditLimitStr) * 100,
             ) / 100
           : undefined;
       const parsedBillingDay =

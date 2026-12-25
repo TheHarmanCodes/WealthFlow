@@ -37,7 +37,6 @@ import {
   LTCG_EQUITY_ANNUAL_EXEMPTION,
   calculateCapitalGains,
   calculateFreelance44Ada,
-  formatLiveNumericInput,
   getFinancialYearBounds,
   parseLiveNumericInput,
   type AgeGroup,
@@ -129,13 +128,10 @@ function FreelanceAndCapitalGainsBody({
       typeof initialPayload?.grossReceipts === "number"
     ) {
       return initialPayload.grossReceipts > 0
-        ? formatLiveNumericInput(
-            String(initialPayload.grossReceipts),
-            displayCurrency,
-          )
+        ? String(initialPayload.grossReceipts)
         : "";
     }
-    return formatLiveNumericInput("1800000", displayCurrency);
+    return "1800000";
   });
   const [expensePctText, setExpensePctText] = useState<string>(() =>
     initialScenario?.calculatorType === "freelance" &&
@@ -163,14 +159,9 @@ function FreelanceAndCapitalGainsBody({
       initialScenario?.calculatorType === "capital_gains" &&
       typeof initialPayload?.buyValue === "number"
     ) {
-      return initialPayload.buyValue > 0
-        ? formatLiveNumericInput(
-            String(initialPayload.buyValue),
-            displayCurrency,
-          )
-        : "";
+      return initialPayload.buyValue > 0 ? String(initialPayload.buyValue) : "";
     }
-    return formatLiveNumericInput("500000", displayCurrency);
+    return "500000";
   });
   const [sellValueText, setSellValueText] = useState<string>(() => {
     if (
@@ -178,22 +169,16 @@ function FreelanceAndCapitalGainsBody({
       typeof initialPayload?.sellValue === "number"
     ) {
       return initialPayload.sellValue > 0
-        ? formatLiveNumericInput(
-            String(initialPayload.sellValue),
-            displayCurrency,
-          )
+        ? String(initialPayload.sellValue)
         : "";
     }
-    return formatLiveNumericInput("825000", displayCurrency);
+    return "825000";
   });
   const [priorEquityLtcgText, setPriorEquityLtcgText] = useState<string>(() =>
     initialScenario?.calculatorType === "capital_gains" &&
     typeof initialPayload?.priorEquityLtcg === "number" &&
     initialPayload.priorEquityLtcg > 0
-      ? formatLiveNumericInput(
-          String(initialPayload.priorEquityLtcg),
-          displayCurrency,
-        )
+      ? String(initialPayload.priorEquityLtcg)
       : "",
   );
   const [otherStcgRateText, setOtherStcgRateText] = useState<string>(() =>
@@ -208,7 +193,7 @@ function FreelanceAndCapitalGainsBody({
   const [saving, setSaving] = useState<boolean>(false);
   const [txSheetOpen, setTxSheetOpen] = useState<boolean>(false);
 
-  const grossReceipts = parseLiveNumericInput(grossReceiptsText, displayCurrency);
+  const grossReceipts = parseLiveNumericInput(grossReceiptsText);
   const maxAllowedExpenseRate = expenseMode === "44ada" ? 50 : 90;
   const expenseRatePct = Math.min(
     maxAllowedExpenseRate,
@@ -247,9 +232,9 @@ function FreelanceAndCapitalGainsBody({
     return c.recommendedRegime === "old" ? c.oldRegime : c.newRegime;
   }, [freelanceResult]);
 
-  const buyValue = parseLiveNumericInput(buyValueText, displayCurrency);
-  const sellValue = parseLiveNumericInput(sellValueText, displayCurrency);
-  const priorEquityLtcg = parseLiveNumericInput(priorEquityLtcgText, displayCurrency);
+  const buyValue = parseLiveNumericInput(buyValueText);
+  const sellValue = parseLiveNumericInput(sellValueText);
+  const priorEquityLtcg = parseLiveNumericInput(priorEquityLtcgText);
   const otherStcgRatePct =
     otherStcgRateText.trim() === ""
       ? 20
@@ -292,9 +277,7 @@ function FreelanceAndCapitalGainsBody({
     }
 
     if (businessTotal <= 0) {
-      setGrossReceiptsText(
-        formatLiveNumericInput(String(freelanceTotal), displayCurrency),
-      );
+      setGrossReceiptsText(String(freelanceTotal));
       setSyncNotice(
         `Synced ${formatMoney(freelanceTotal, displayCurrency, { decimals: 0 })} from Freelance records (Sec 44ADA eligible).`,
       );
@@ -317,9 +300,7 @@ function FreelanceAndCapitalGainsBody({
           {
             text: "Freelance Only",
             onPress: () => {
-              setGrossReceiptsText(
-                formatLiveNumericInput(String(freelanceTotal), displayCurrency),
-              );
+              setGrossReceiptsText(String(freelanceTotal));
               setSyncNotice(
                 `Synced ${formattedFreelance} from Freelance records (${formattedBusiness} Business kept separate).`,
               );
@@ -329,9 +310,7 @@ function FreelanceAndCapitalGainsBody({
             text: "Include Business",
             onPress: () => {
               const combined = freelanceTotal + businessTotal;
-              setGrossReceiptsText(
-                formatLiveNumericInput(String(combined), displayCurrency),
-              );
+              setGrossReceiptsText(String(combined));
               setSyncNotice(
                 `Synced ${formatMoney(combined, displayCurrency, { decimals: 0 })} (Freelance + confirmed Business receipts) for Sec 44ADA.`,
               );
@@ -350,9 +329,7 @@ function FreelanceAndCapitalGainsBody({
         {
           text: "Confirm & Sync",
           onPress: () => {
-            setGrossReceiptsText(
-              formatLiveNumericInput(String(businessTotal), displayCurrency),
-            );
+            setGrossReceiptsText(String(businessTotal));
             setSyncNotice(
               `Synced ${formattedBusiness} from Business records (confirmed eligible for Sec 44ADA).`,
             );

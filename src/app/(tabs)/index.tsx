@@ -286,9 +286,9 @@ export default function HomeScreen() {
         createdAt: Date.now(),
       });
 
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success,
-      ).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
       router.navigate("/(tabs)/ai");
     } catch (err) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
@@ -442,9 +442,7 @@ export default function HomeScreen() {
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textSecondary = isDark ? "#8E8E93" : "#6E6E73";
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
-  const sectionBorder = isDark
-    ? "rgba(255,255,255,0.08)"
-    : "rgba(0,0,0,0.06)";
+  const sectionBorder = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
 
   const homeMenuItems: HeaderMenuItem[] = useMemo(
     () => [
@@ -534,10 +532,7 @@ export default function HomeScreen() {
 
   return (
     <View
-      style={[
-        styles.root,
-        { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
-      ]}
+      style={[styles.root, { backgroundColor: isDark ? "#000000" : "#F8FAFC" }]}
     >
       <BlurTargetView ref={blurTargetRef} style={styles.root}>
         <ScrollView
@@ -595,7 +590,10 @@ export default function HomeScreen() {
               <View
                 className="flex-1 pr-3 min-w-0"
                 onLayout={(e) => {
-                  const next = Math.max(0, Math.round(e.nativeEvent.layout.width - 12));
+                  const next = Math.max(
+                    0,
+                    Math.round(e.nativeEvent.layout.width - 12),
+                  );
                   if (Math.abs(next - balanceColWidth) >= 2) {
                     setBalanceColWidth(next);
                   }
@@ -607,10 +605,7 @@ export default function HomeScreen() {
                   fitContainerWidth={effectiveBalanceColWidth}
                   fit
                   tabularNums
-                  style={[
-                    styles.balanceAmountText,
-                    { color: textPrimary },
-                  ]}
+                  style={[styles.balanceAmountText, { color: textPrimary }]}
                 >
                   {balancesHidden
                     ? "••••••"
@@ -755,7 +750,10 @@ export default function HomeScreen() {
               <View
                 style={{ flexShrink: 1, flexGrow: 1, minWidth: 0 }}
                 onLayout={(e) => {
-                  const next = Math.max(0, Math.round(e.nativeEvent.layout.width));
+                  const next = Math.max(
+                    0,
+                    Math.round(e.nativeEvent.layout.width),
+                  );
                   if (Math.abs(next - spentColWidth) >= 2) {
                     setSpentColWidth(next);
                   }
@@ -925,11 +923,11 @@ export default function HomeScreen() {
                       className="px-2.5 py-1 rounded-[10px]"
                     >
                       <Text
-                        style={{ color: selected ? textPrimary : textSecondary }}
+                        style={{
+                          color: selected ? textPrimary : textSecondary,
+                        }}
                         className={`text-[11px] ${
-                          selected
-                            ? "font-jakarta-bold"
-                            : "font-jakarta-medium"
+                          selected ? "font-jakarta-bold" : "font-jakarta-medium"
                         }`}
                       >
                         {tab.label}
@@ -1023,12 +1021,15 @@ export default function HomeScreen() {
                               ? 0
                               : undefined,
                           })
-                        : formatMoney(section.netTotal, displayCurrency, {
-                            sign: "always",
-                            decimals: isWholeAmount(section.netTotal)
-                              ? 0
-                              : undefined,
-                          });
+                        : `${section.netTotal >= 0 ? "+" : "-"}${formatMoney(
+                            Math.abs(section.netTotal),
+                            displayCurrency,
+                            {
+                              decimals: isWholeAmount(section.netTotal)
+                                ? 0
+                                : undefined,
+                            },
+                          )}`;
                   const subColor = balancesHidden
                     ? textSecondary
                     : hasExp && !hasInc
@@ -1163,8 +1164,8 @@ export default function HomeScreen() {
                           className="text-[12px] font-jakarta mt-0.5"
                         >
                           {bucket.count}{" "}
-                          {bucket.count === 1 ? "transaction" : "transactions"} ·{" "}
-                          {bucket.percentage}%
+                          {bucket.count === 1 ? "transaction" : "transactions"}{" "}
+                          · {bucket.percentage}%
                         </Text>
                       </View>
 

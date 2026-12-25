@@ -39,7 +39,6 @@ import {
   SECTION_80CCD1B_CAP,
   SECTION_80C_CAP,
   compareSalaryTax,
-  formatLiveNumericInput,
   get80DCapForAge,
   getFinancialYearBounds,
   parseLiveNumericInput,
@@ -112,24 +111,18 @@ function SalaryTaxBody({
     [initialScenario],
   );
 
-  // Inputs (all freely editable for live "What-If" simulations)
+  // Inputs (canonical dot-decimal strings; TaxAmountField formats for display)
   const [grossSalaryText, setGrossSalaryText] = useState<string>(() => {
     if (initialPayload && typeof initialPayload.grossSalary === "number") {
       return initialPayload.grossSalary > 0
-        ? formatLiveNumericInput(
-            String(initialPayload.grossSalary),
-            displayCurrency,
-          )
+        ? String(initialPayload.grossSalary)
         : "";
     }
-    return formatLiveNumericInput("1500000", displayCurrency);
+    return "1500000";
   });
   const [otherIncomeText, setOtherIncomeText] = useState<string>(() =>
     initialPayload?.otherIncome && initialPayload.otherIncome > 0
-      ? formatLiveNumericInput(
-          String(initialPayload.otherIncome),
-          displayCurrency,
-        )
+      ? String(initialPayload.otherIncome)
       : "",
   );
   const [ageGroup, setAgeGroup] = useState<AgeGroup>(() => {
@@ -147,46 +140,31 @@ function SalaryTaxBody({
   const [sec80CText, setSec80CText] = useState<string>(() =>
     initialPayload?.deductions?.section80C &&
     initialPayload.deductions.section80C > 0
-      ? formatLiveNumericInput(
-          String(initialPayload.deductions.section80C),
-          displayCurrency,
-        )
+      ? String(initialPayload.deductions.section80C)
       : "",
   );
   const [sec80DText, setSec80DText] = useState<string>(() =>
     initialPayload?.deductions?.section80D &&
     initialPayload.deductions.section80D > 0
-      ? formatLiveNumericInput(
-          String(initialPayload.deductions.section80D),
-          displayCurrency,
-        )
+      ? String(initialPayload.deductions.section80D)
       : "",
   );
   const [hraText, setHraText] = useState<string>(() =>
     initialPayload?.deductions?.hraExemption &&
     initialPayload.deductions.hraExemption > 0
-      ? formatLiveNumericInput(
-          String(initialPayload.deductions.hraExemption),
-          displayCurrency,
-        )
+      ? String(initialPayload.deductions.hraExemption)
       : "",
   );
   const [sec24bText, setSec24bText] = useState<string>(() =>
     initialPayload?.deductions?.homeLoanInterest24b &&
     initialPayload.deductions.homeLoanInterest24b > 0
-      ? formatLiveNumericInput(
-          String(initialPayload.deductions.homeLoanInterest24b),
-          displayCurrency,
-        )
+      ? String(initialPayload.deductions.homeLoanInterest24b)
       : "",
   );
   const [npsText, setNpsText] = useState<string>(() =>
     initialPayload?.deductions?.nps80CCD1B &&
     initialPayload.deductions.nps80CCD1B > 0
-      ? formatLiveNumericInput(
-          String(initialPayload.deductions.nps80CCD1B),
-          displayCurrency,
-        )
+      ? String(initialPayload.deductions.nps80CCD1B)
       : "",
   );
 
@@ -197,13 +175,13 @@ function SalaryTaxBody({
   const [saving, setSaving] = useState<boolean>(false);
   const [txSheetOpen, setTxSheetOpen] = useState<boolean>(false);
 
-  const grossSalary = parseLiveNumericInput(grossSalaryText, displayCurrency);
-  const otherIncome = parseLiveNumericInput(otherIncomeText, displayCurrency);
-  const section80C = parseLiveNumericInput(sec80CText, displayCurrency);
-  const section80D = parseLiveNumericInput(sec80DText, displayCurrency);
-  const hraExemption = parseLiveNumericInput(hraText, displayCurrency);
-  const homeLoanInterest24b = parseLiveNumericInput(sec24bText, displayCurrency);
-  const nps80CCD1B = parseLiveNumericInput(npsText, displayCurrency);
+  const grossSalary = parseLiveNumericInput(grossSalaryText);
+  const otherIncome = parseLiveNumericInput(otherIncomeText);
+  const section80C = parseLiveNumericInput(sec80CText);
+  const section80D = parseLiveNumericInput(sec80DText);
+  const hraExemption = parseLiveNumericInput(hraText);
+  const homeLoanInterest24b = parseLiveNumericInput(sec24bText);
+  const nps80CCD1B = parseLiveNumericInput(npsText);
   const customFlatRatePct =
     customFlatRateText.trim() === ""
       ? 20
@@ -267,30 +245,16 @@ function SalaryTaxBody({
       prefill.section80CInvestments + prefill.eligibleTuitionExpenses;
 
     setGrossSalaryText(
-      prefill.salaryIncome > 0
-        ? formatLiveNumericInput(String(prefill.salaryIncome), displayCurrency)
-        : "",
+      prefill.salaryIncome > 0 ? String(prefill.salaryIncome) : "",
     );
-    setOtherIncomeText(
-      totalOther > 0
-        ? formatLiveNumericInput(String(totalOther), displayCurrency)
-        : "",
-    );
-    setSec80CText(
-      eightyCCombined > 0
-        ? formatLiveNumericInput(String(eightyCCombined), displayCurrency)
-        : "",
-    );
+    setOtherIncomeText(totalOther > 0 ? String(totalOther) : "");
+    setSec80CText(eightyCCombined > 0 ? String(eightyCCombined) : "");
     setSec80DText(
-      prefill.healthInsurance > 0
-        ? formatLiveNumericInput(String(prefill.healthInsurance), displayCurrency)
-        : "",
+      prefill.healthInsurance > 0 ? String(prefill.healthInsurance) : "",
     );
     setHraText("");
     setNpsText(
-      prefill.npsContribution > 0
-        ? formatLiveNumericInput(String(prefill.npsContribution), displayCurrency)
-        : "",
+      prefill.npsContribution > 0 ? String(prefill.npsContribution) : "",
     );
     setSavedNotice(false);
     const rentNote =

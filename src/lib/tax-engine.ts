@@ -1,5 +1,4 @@
 import { sanitizeAmountInput } from "@/utils/amount-input";
-import { parseLocalizedAmount } from "@/utils/currency";
 
 export const CURRENT_FINANCIAL_YEAR = "2026-27";
 export const CURRENT_FINANCIAL_YEAR_LABEL = "FY 2026–27";
@@ -225,11 +224,10 @@ export function formatLiveNumericInput(
   return sanitizeAmountInput(raw, currencyCode).display;
 }
 
-export function parseLiveNumericInput(
-  formatted: string,
-  currencyCode = "INR",
-): number {
-  const num = parseLocalizedAmount(formatted, currencyCode);
+export function parseLiveNumericInput(canonical: string): number {
+  const trimmed = canonical.trim();
+  if (!trimmed || !/^-?\d*(?:\.\d*)?$/.test(trimmed)) return 0;
+  const num = Number.parseFloat(trimmed);
   return Number.isFinite(num) && num >= 0 ? num : 0;
 }
 
