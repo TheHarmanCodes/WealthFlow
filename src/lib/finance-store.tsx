@@ -51,7 +51,7 @@ import {
   type UserProfileSettings,
 } from "@/db/database";
 import type { CustomCategoryRecord } from "@/lib/categories";
-import { getCurrencySymbol } from "@/lib/currency";
+import { getCurrencySymbol } from "@/utils/currency";
 import { usePreferences } from "@/lib/preferences";
 import { hapticLight, setHapticsEnabledCache } from "@/utils/haptics";
 import {

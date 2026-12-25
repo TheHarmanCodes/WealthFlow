@@ -5,6 +5,7 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { formatMoney } from "@/utils/currency";
 import { AppText as Text } from "@/components/ui/app-text";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import {
@@ -26,6 +27,7 @@ interface NotificationPermissionSheetProps {
   isFirstTimePrompt: boolean;
   permissionState: PushPermissionState;
   canAskAgain: boolean;
+  currencyCode?: string;
   currencySymbol: string;
   channels: NotificationChannels;
   pushEnabled: boolean;
@@ -40,6 +42,7 @@ export function NotificationPermissionSheet({
   isFirstTimePrompt,
   permissionState,
   canAskAgain,
+  currencyCode = "INR",
   currencySymbol,
   channels,
   pushEnabled,
@@ -124,7 +127,9 @@ export function NotificationPermissionSheet({
                 Weekly Wealth Digest Ready
               </Text>
               <Text className="text-[13px] font-jakarta-regular text-[#4B5563] dark:text-[#D1D5DB] mt-0.5 leading-[18px]">
-                You spent {currencySymbol}4,280 less than last week and stayed
+                You spent{" "}
+                {formatMoney(4280, currencyCode, { decimals: 0 })} less than
+                last week and stayed
                 under budget across all 4 categories.
               </Text>
             </View>

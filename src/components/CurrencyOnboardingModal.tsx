@@ -17,10 +17,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import {
   SUPPORTED_CURRENCIES,
-  formatCurrency,
+  formatMoney,
   getCurrencyMeta,
   type CurrencyMeta,
-} from "@/lib/currency";
+} from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 
 interface CurrencyOnboardingModalProps {
@@ -94,7 +94,7 @@ export function CurrencyOnboardingModal({
   }) => {
     const isSelected = item.code === selectedMeta.code;
     const isLast = index === filtered.length - 1;
-    const sample = formatCurrency(125000, item.code);
+    const sample = formatMoney(123456.78, item.code);
 
     return (
       <View>

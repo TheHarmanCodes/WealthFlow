@@ -59,7 +59,11 @@ import {
   usePreferences,
 } from "@/lib/preferences";
 import { useFinanceStore } from "@/lib/finance-store";
-import { formatMoney } from "@/lib/wallet-constants";
+import {
+  formatCompactMoney,
+  formatMoney,
+  isWholeAmount,
+} from "@/utils/currency";
 
 function maskEmailAddress(email: string): string {
   const atIndex = email.indexOf("@");
@@ -491,7 +495,11 @@ export default function ProfileScreen() {
                 >
                   {isPrivateVault
                     ? "••••••"
-                    : formatMoney(monthlyStats.spent, displayCurrency)}
+                    : formatMoney(monthlyStats.spent, displayCurrency, {
+                        decimals: isWholeAmount(monthlyStats.spent)
+                          ? 0
+                          : undefined,
+                      })}
                 </Text>
               </View>
 
@@ -523,9 +531,7 @@ export default function ProfileScreen() {
                 >
                   {isPrivateVault
                     ? "••••••"
-                    : formatMoney(totalLiquidBalance, displayCurrency, {
-                        compact: true,
-                      })}
+                    : formatCompactMoney(totalLiquidBalance, displayCurrency)}
                 </Text>
               </View>
             </View>
@@ -904,6 +910,7 @@ export default function ProfileScreen() {
         isFirstTimePrompt={!prefs.hasSeenNotificationPrompt}
         permissionState={pushState.status}
         canAskAgain={pushState.canAskAgain}
+        currencyCode={displayCurrency}
         currencySymbol={activeCurrency.symbol}
         channels={prefs.notificationChannels}
         pushEnabled={prefs.pushEnabled}

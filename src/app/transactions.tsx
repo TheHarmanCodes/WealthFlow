@@ -28,7 +28,7 @@ import {
   type TransactionDateSection,
 } from "@/lib/format-date";
 import { usePreferences } from "@/lib/preferences";
-import { formatMoney } from "@/lib/wallet-constants";
+import { formatMoney, isWholeAmount } from "@/utils/currency";
 
 function formatSectionSubtotal(
   section: TransactionDateSection,
@@ -42,19 +42,26 @@ function formatSectionSubtotal(
   const hasIncome = section.incomeTotal > 0;
   if (hasExpenses && !hasIncome) {
     return {
-      text: `-${formatMoney(section.spentTotal, currencyCode)}`,
+      text: formatMoney(-section.spentTotal, currencyCode, {
+        decimals: isWholeAmount(section.spentTotal) ? 0 : undefined,
+      }),
       color: "#FF3B30",
     };
   }
   if (!hasExpenses && hasIncome) {
     return {
-      text: `+${formatMoney(section.incomeTotal, currencyCode)}`,
+      text: formatMoney(section.incomeTotal, currencyCode, {
+        sign: "always",
+        decimals: isWholeAmount(section.incomeTotal) ? 0 : undefined,
+      }),
       color: "#30D158",
     };
   }
-  const sign = section.netTotal >= 0 ? "+" : "-";
   return {
-    text: `${sign}${formatMoney(Math.abs(section.netTotal), currencyCode)}`,
+    text: formatMoney(section.netTotal, currencyCode, {
+      sign: "always",
+      decimals: isWholeAmount(section.netTotal) ? 0 : undefined,
+    }),
     color: section.netTotal >= 0 ? "#30D158" : "#FF3B30",
   };
 }

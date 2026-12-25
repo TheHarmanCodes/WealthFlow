@@ -23,7 +23,7 @@ import { DeductionMeterCard } from "@/components/tax/DeductionMeterCard";
 import { TaxGlassHeader } from "@/components/tax/TaxGlassHeader";
 import { TaxScenarioRow } from "@/components/tax/TaxScenarioRow";
 import type { TaxCalculationRecord } from "@/db/database";
-import { formatCurrency } from "@/lib/currency";
+import { formatMoney } from "@/utils/currency";
 import { useFinanceStore } from "@/lib/finance-store";
 import {
   CURRENT_FINANCIAL_YEAR,
@@ -312,7 +312,7 @@ export default function TaxStudioHubScreen() {
                   }}
                   className="text-[36px] font-jakarta-bold tracking-[-1px]"
                 >
-                  {formatCurrency(snapshot.estimatedTax, displayCurrency, {
+                  {formatMoney(snapshot.estimatedTax, displayCurrency, {
                     decimals: 0,
                   })}
                 </Text>
@@ -340,7 +340,7 @@ export default function TaxStudioHubScreen() {
                     }}
                     className="text-[14px] font-jakarta-bold mt-0.5"
                   >
-                    {formatCurrency(snapshot.grossAmount, displayCurrency, {
+                    {formatMoney(snapshot.grossAmount, displayCurrency, {
                       decimals: 0,
                     })}
                   </Text>
@@ -361,7 +361,7 @@ export default function TaxStudioHubScreen() {
                     }}
                     className="text-[14px] font-jakarta-bold mt-0.5"
                   >
-                    {formatCurrency(snapshot.monthlyTds, displayCurrency, {
+                    {formatMoney(snapshot.monthlyTds, displayCurrency, {
                       decimals: 0,
                     })}
                   </Text>

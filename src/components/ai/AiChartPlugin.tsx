@@ -17,7 +17,11 @@ import {
   type pieDataItem,
 } from "react-native-gifted-charts";
 import type { AiChartWidget } from "@/lib/ai-chat-schema";
-import { formatMoney } from "@/lib/wallet-constants";
+import {
+  formatCompactMoney,
+  formatMoney,
+  isWholeAmount,
+} from "@/utils/currency";
 
 const FALLBACK_PALETTE = [
   "#007AFF",
@@ -29,13 +33,6 @@ const FALLBACK_PALETTE = [
   "#5856D6",
   "#EAB308",
 ];
-
-function formatCompactAxis(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${Math.round(value / 1_000)}k`;
-  return String(Math.round(value));
-}
 
 export interface AiChartPluginProps {
   widget: AiChartWidget;
@@ -103,7 +100,7 @@ export function AiChartPlugin({
             Haptics.selectionAsync().catch(() => {});
             setSelectedInfo({
               label: `${lbl} · ${primarySeries.name}`,
-              valueText: formatMoney(v1, currency),
+              valueText: formatMoney(v1, currency, { decimals: isWholeAmount(v1) ? 0 : undefined }),
               color: c1,
             });
           },
@@ -116,7 +113,7 @@ export function AiChartPlugin({
             Haptics.selectionAsync().catch(() => {});
             setSelectedInfo({
               label: `${lbl} · ${secondarySeries.name}`,
-              valueText: formatMoney(v2, currency),
+              valueText: formatMoney(v2, currency, { decimals: isWholeAmount(v2) ? 0 : undefined }),
               color: c2,
             });
           },
@@ -140,7 +137,7 @@ export function AiChartPlugin({
           Haptics.selectionAsync().catch(() => {});
           setSelectedInfo({
             label: `${lbl} · ${primarySeries.name}`,
-            valueText: formatMoney(val, currency),
+            valueText: formatMoney(val, currency, { decimals: isWholeAmount(val) ? 0 : undefined }),
             color,
           });
         },
@@ -169,7 +166,7 @@ export function AiChartPlugin({
           Haptics.selectionAsync().catch(() => {});
           setSelectedInfo({
             label: `${lbl} · ${primarySeries.name}`,
-            valueText: formatMoney(val, currency),
+            valueText: formatMoney(val, currency, { decimals: isWholeAmount(val) ? 0 : undefined }),
             color,
           });
         },
@@ -194,7 +191,7 @@ export function AiChartPlugin({
           Haptics.selectionAsync().catch(() => {});
           setSelectedInfo({
             label: `${label} (${pct}%)`,
-            valueText: formatMoney(value, currency),
+            valueText: formatMoney(value, currency, { decimals: isWholeAmount(value) ? 0 : undefined }),
             color,
           });
         },
@@ -314,7 +311,7 @@ export function AiChartPlugin({
               rulesColor={ruleColor}
               rulesType="solid"
               yAxisTextStyle={chartLabelStyle}
-              formatYLabel={(lbl) => formatCompactAxis(Number(lbl) || 0)}
+              formatYLabel={(lbl) => formatCompactMoney(Number(lbl) || 0, currency)}
               isAnimated
               animationDuration={350}
             />
@@ -354,7 +351,7 @@ export function AiChartPlugin({
             xAxisColor={ruleColor}
             rulesColor={ruleColor}
             yAxisTextStyle={chartLabelStyle}
-            formatYLabel={(lbl) => formatCompactAxis(Number(lbl) || 0)}
+            formatYLabel={(lbl) => formatCompactMoney(Number(lbl) || 0, currency)}
             isAnimated
             animationDuration={350}
             pointerConfig={{
@@ -381,7 +378,11 @@ export function AiChartPlugin({
                       style={{ fontVariant: ["tabular-nums"] }}
                       className="text-[11px] font-jakarta-bold text-white"
                     >
-                      {formatMoney(Number(pt.value ?? 0), currency)}
+                      {formatMoney(Number(pt.value ?? 0), currency, {
+                        decimals: isWholeAmount(Number(pt.value ?? 0))
+                          ? 0
+                          : undefined,
+                      })}
                     </Text>
                   </View>
                 );
@@ -419,7 +420,9 @@ export function AiChartPlugin({
                     }}
                     className="text-[13px] font-jakarta-bold mt-0.5"
                   >
-                    {formatMoney(donutItems.total, currency)}
+                    {formatMoney(donutItems.total, currency, {
+                      decimals: isWholeAmount(donutItems.total) ? 0 : undefined,
+                    })}
                   </Text>
                 </View>
               )}
@@ -463,7 +466,9 @@ export function AiChartPlugin({
                     }}
                     className="text-[13px] font-jakarta-bold min-w-[74px] text-right"
                   >
-                    {formatMoney(item.value, currency)}
+                    {formatMoney(item.value, currency, {
+                      decimals: isWholeAmount(item.value) ? 0 : undefined,
+                    })}
                   </Text>
                 </View>
               </View>
@@ -485,9 +490,17 @@ export function AiChartPlugin({
             ? widget.tableRows
             : widget.labels.map((lbl, idx) => ({
                 label: lbl,
-                primary: formatMoney(Number(primarySeries.data[idx] ?? 0), currency),
+                primary: formatMoney(Number(primarySeries.data[idx] ?? 0), currency, {
+                  decimals: isWholeAmount(Number(primarySeries.data[idx] ?? 0))
+                    ? 0
+                    : undefined,
+                }),
                 secondary: secondarySeries
-                  ? formatMoney(Number(secondarySeries.data[idx] ?? 0), currency)
+                  ? formatMoney(Number(secondarySeries.data[idx] ?? 0), currency, {
+                      decimals: isWholeAmount(Number(secondarySeries.data[idx] ?? 0))
+                        ? 0
+                        : undefined,
+                    })
                   : undefined,
                 delta: undefined,
                 color: undefined,

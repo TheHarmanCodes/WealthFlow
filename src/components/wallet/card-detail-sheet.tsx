@@ -34,8 +34,8 @@ import {
 } from "@/lib/categories";
 import { useFinanceStore } from "@/lib/finance-store";
 import { usePreferences } from "@/lib/preferences";
+import { formatMoney, isWholeAmount } from "@/utils/currency";
 import {
-  formatMoney,
   getAvailableBalance,
   type WalletAsset,
 } from "@/lib/wallet-constants";
@@ -238,7 +238,14 @@ function CardDetailBody({
             >
               {balancesHidden
                 ? "••••"
-                : `${isInbound ? "+" : "-"}${formatMoney(xfer.amount, liveAsset.currency)}`}
+                : formatMoney(
+                    isInbound ? xfer.amount : -xfer.amount,
+                    liveAsset.currency,
+                    {
+                      sign: isInbound ? "always" : "auto",
+                      decimals: isWholeAmount(xfer.amount) ? 0 : undefined,
+                    },
+                  )}
             </Text>
           </View>
         </React.Fragment>
@@ -311,7 +318,14 @@ function CardDetailBody({
           >
             {balancesHidden
               ? "••••"
-              : `${isIncome ? "+" : "-"}${formatMoney(tx.amount, liveAsset.currency)}`}
+              : formatMoney(
+                  isIncome ? tx.amount : -tx.amount,
+                  liveAsset.currency,
+                  {
+                    sign: isIncome ? "always" : "auto",
+                    decimals: isWholeAmount(tx.amount) ? 0 : undefined,
+                  },
+                )}
           </Text>
         </Pressable>
       </React.Fragment>

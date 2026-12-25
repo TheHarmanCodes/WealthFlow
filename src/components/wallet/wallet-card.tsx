@@ -12,8 +12,12 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import {
-  WALLET_THEMES,
+  formatCompactMoney,
   formatMoney,
+  isWholeAmount,
+} from "@/utils/currency";
+import {
+  WALLET_THEMES,
   type WalletAsset,
 } from "@/lib/wallet-store";
 import { BrandLogoMark, EmvChipSvg, NfcWaveSvg } from "./brand-icons";
@@ -335,7 +339,9 @@ export function WalletCard({
                   >
                     {balancesHidden
                       ? "••••••"
-                      : formatMoney(creditUsed, asset.currency)}{" "}
+                      : formatMoney(creditUsed, asset.currency, {
+                          decimals: isWholeAmount(creditUsed) ? 0 : undefined,
+                        })}{" "}
                     <Text
                       style={{
                         fontSize: compact ? 11 : 13,
@@ -346,9 +352,7 @@ export function WalletCard({
                       /{" "}
                       {balancesHidden
                         ? "••••"
-                        : formatMoney(creditLimit, asset.currency, {
-                            compact: true,
-                          })}
+                        : formatCompactMoney(creditLimit, asset.currency)}
                     </Text>
                   </Text>
                 ) : (
@@ -363,7 +367,11 @@ export function WalletCard({
                   >
                     {balancesHidden
                       ? "••••••"
-                      : formatMoney(asset.balance, asset.currency)}
+                      : formatMoney(asset.balance, asset.currency, {
+                          decimals: isWholeAmount(asset.balance)
+                            ? 0
+                            : undefined,
+                        })}
                   </Text>
                 )}
               </View>

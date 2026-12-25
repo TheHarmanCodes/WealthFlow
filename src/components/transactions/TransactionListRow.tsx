@@ -15,7 +15,7 @@ import {
   type CategoryMeta,
   type CustomCategoryRecord,
 } from "@/lib/categories";
-import { formatCurrency } from "@/lib/currency";
+import { formatMoney } from "@/utils/currency";
 import { formatSmartTransactionDate } from "@/lib/format-date";
 
 export interface TransactionListRowProps {
@@ -58,7 +58,11 @@ export function TransactionListRow({
       getCategoryById(tx.categoryId, tx.type, customCategories),
     [categoryMetaOverride, customCategories, tx.categoryId, tx.type],
   );
-  const formattedAmount = formatCurrency(tx.amount, currencyCode);
+  const formattedAmount = formatMoney(
+    isIncome ? tx.amount : -tx.amount,
+    currencyCode,
+    { sign: isIncome ? "always" : "auto" },
+  );
   const showTime = includeTime || tx.hasExplicitTime;
   const dateLabel = formatSmartTransactionDate(tx.occurredAt, showTime);
   const timeOnlyLabel = useMemo(() => {
@@ -168,7 +172,7 @@ export function TransactionListRow({
         accessibilityLabel={
           balancesHidden
             ? `${tx.title}, amount hidden`
-            : `${tx.title} ${isIncome ? "+" : "-"}${formattedAmount}`
+            : `${tx.title} ${formattedAmount}`
         }
         style={styles.rowInner}
       >
@@ -222,7 +226,7 @@ export function TransactionListRow({
           >
             {balancesHidden
               ? "••••"
-              : `${isIncome ? "+" : "-"}${formattedAmount}`}
+              : formattedAmount}
           </Text>
         </View>
       </Pressable>

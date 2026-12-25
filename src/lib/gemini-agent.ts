@@ -16,7 +16,7 @@ import {
   queryTransactionsFiltered,
   type TransactionRecord,
 } from "@/db/database";
-import { formatCurrency, getCurrencySymbol } from "@/lib/currency";
+import { formatMoney, getCurrencySymbol } from "@/utils/currency";
 import {
   readAiAttachmentPayload,
   type AiActionCard,
@@ -529,7 +529,7 @@ function buildSystemInstruction(userId: string): string {
     (assets.find((a) => a.isPrimary) ?? assets[0])?.currency ||
     "INR";
   const currencySymbol = getCurrencySymbol(primaryCurrency);
-  const exampleAmount = formatCurrency(16743, primaryCurrency, {
+  const exampleAmount = formatMoney(16743, primaryCurrency, {
     decimals: 0,
   });
 

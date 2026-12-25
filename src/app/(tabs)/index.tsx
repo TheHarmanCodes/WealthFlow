@@ -80,7 +80,11 @@ import {
   type TransactionDateSection,
 } from "@/lib/format-date";
 import { usePreferences } from "@/lib/preferences";
-import { formatMoney } from "@/lib/wallet-constants";
+import {
+  formatCompactMoney,
+  formatMoney,
+  isWholeAmount,
+} from "@/utils/currency";
 
 interface CategoryBucket {
   key: string;
@@ -282,9 +286,9 @@ export default function HomeScreen() {
         createdAt: Date.now(),
       });
 
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success,
-      ).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
       router.navigate("/(tabs)/ai");
     } catch (err) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
@@ -438,9 +442,7 @@ export default function HomeScreen() {
   const textPrimary = isDark ? "#FFFFFF" : "#000000";
   const textSecondary = isDark ? "#8E8E93" : "#6E6E73";
   const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
-  const sectionBorder = isDark
-    ? "rgba(255,255,255,0.08)"
-    : "rgba(0,0,0,0.06)";
+  const sectionBorder = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
 
   const homeMenuItems: HeaderMenuItem[] = useMemo(
     () => [
@@ -530,10 +532,7 @@ export default function HomeScreen() {
 
   return (
     <View
-      style={[
-        styles.root,
-        { backgroundColor: isDark ? "#000000" : "#F8FAFC" },
-      ]}
+      style={[styles.root, { backgroundColor: isDark ? "#000000" : "#F8FAFC" }]}
     >
       <BlurTargetView ref={blurTargetRef} style={styles.root}>
         <ScrollView
@@ -591,7 +590,10 @@ export default function HomeScreen() {
               <View
                 className="flex-1 pr-3 min-w-0"
                 onLayout={(e) => {
-                  const next = Math.max(0, Math.round(e.nativeEvent.layout.width - 12));
+                  const next = Math.max(
+                    0,
+                    Math.round(e.nativeEvent.layout.width - 12),
+                  );
                   if (Math.abs(next - balanceColWidth) >= 2) {
                     setBalanceColWidth(next);
                   }
@@ -603,14 +605,15 @@ export default function HomeScreen() {
                   fitContainerWidth={effectiveBalanceColWidth}
                   fit
                   tabularNums
-                  style={[
-                    styles.balanceAmountText,
-                    { color: textPrimary },
-                  ]}
+                  style={[styles.balanceAmountText, { color: textPrimary }]}
                 >
                   {balancesHidden
                     ? "••••••"
-                    : formatMoney(totalLiquidBalance, displayCurrency)}
+                    : formatMoney(totalLiquidBalance, displayCurrency, {
+                        decimals: isWholeAmount(totalLiquidBalance)
+                          ? 0
+                          : undefined,
+                      })}
                 </Text>
 
                 <View className="flex-row items-center flex-wrap gap-2 mt-2">
@@ -643,9 +646,7 @@ export default function HomeScreen() {
                         Due{" "}
                         {balancesHidden
                           ? "••••"
-                          : formatMoney(totalCreditDue, displayCurrency, {
-                              compact: true,
-                            })}
+                          : formatCompactMoney(totalCreditDue, displayCurrency)}
                       </Text>
                     </View>
                   )}
@@ -749,7 +750,10 @@ export default function HomeScreen() {
               <View
                 style={{ flexShrink: 1, flexGrow: 1, minWidth: 0 }}
                 onLayout={(e) => {
-                  const next = Math.max(0, Math.round(e.nativeEvent.layout.width));
+                  const next = Math.max(
+                    0,
+                    Math.round(e.nativeEvent.layout.width),
+                  );
                   if (Math.abs(next - spentColWidth) >= 2) {
                     setSpentColWidth(next);
                   }
@@ -772,7 +776,9 @@ export default function HomeScreen() {
                 >
                   {balancesHidden
                     ? "••••••"
-                    : formatMoney(totalSpent, displayCurrency)}
+                    : formatMoney(totalSpent, displayCurrency, {
+                        decimals: isWholeAmount(totalSpent) ? 0 : undefined,
+                      })}
                 </Text>
               </View>
 
@@ -785,9 +791,10 @@ export default function HomeScreen() {
                   <Text className="text-[#30D158] font-jakarta-bold">
                     {balancesHidden
                       ? "••••"
-                      : `+${formatMoney(totalIncome, displayCurrency, {
+                      : formatMoney(totalIncome, displayCurrency, {
                           compact: true,
-                        })}`}
+                          sign: "always",
+                        })}
                   </Text>
                 </Text>
               </View>
@@ -863,7 +870,11 @@ export default function HomeScreen() {
                       >
                         {balancesHidden
                           ? "••••"
-                          : formatMoney(item.amount, displayCurrency)}
+                          : formatMoney(item.amount, displayCurrency, {
+                              decimals: isWholeAmount(item.amount)
+                                ? 0
+                                : undefined,
+                            })}
                       </Text>
                     </View>
                   </View>
@@ -912,11 +923,11 @@ export default function HomeScreen() {
                       className="px-2.5 py-1 rounded-[10px]"
                     >
                       <Text
-                        style={{ color: selected ? textPrimary : textSecondary }}
+                        style={{
+                          color: selected ? textPrimary : textSecondary,
+                        }}
                         className={`text-[11px] ${
-                          selected
-                            ? "font-jakarta-bold"
-                            : "font-jakarta-medium"
+                          selected ? "font-jakarta-bold" : "font-jakarta-medium"
                         }`}
                       >
                         {tab.label}
@@ -998,10 +1009,27 @@ export default function HomeScreen() {
                   const subText = balancesHidden
                     ? "••••"
                     : hasExp && !hasInc
-                      ? `-${formatMoney(section.spentTotal, displayCurrency)}`
+                      ? formatMoney(-section.spentTotal, displayCurrency, {
+                          decimals: isWholeAmount(section.spentTotal)
+                            ? 0
+                            : undefined,
+                        })
                       : !hasExp && hasInc
-                        ? `+${formatMoney(section.incomeTotal, displayCurrency)}`
-                        : `${section.netTotal >= 0 ? "+" : "-"}${formatMoney(Math.abs(section.netTotal), displayCurrency)}`;
+                        ? formatMoney(section.incomeTotal, displayCurrency, {
+                            sign: "always",
+                            decimals: isWholeAmount(section.incomeTotal)
+                              ? 0
+                              : undefined,
+                          })
+                        : `${section.netTotal >= 0 ? "+" : "-"}${formatMoney(
+                            Math.abs(section.netTotal),
+                            displayCurrency,
+                            {
+                              decimals: isWholeAmount(section.netTotal)
+                                ? 0
+                                : undefined,
+                            },
+                          )}`;
                   const subColor = balancesHidden
                     ? textSecondary
                     : hasExp && !hasInc
@@ -1136,8 +1164,8 @@ export default function HomeScreen() {
                           className="text-[12px] font-jakarta mt-0.5"
                         >
                           {bucket.count}{" "}
-                          {bucket.count === 1 ? "transaction" : "transactions"} ·{" "}
-                          {bucket.percentage}%
+                          {bucket.count === 1 ? "transaction" : "transactions"}{" "}
+                          · {bucket.percentage}%
                         </Text>
                       </View>
 
@@ -1151,7 +1179,16 @@ export default function HomeScreen() {
                         >
                           {balancesHidden
                             ? "••••"
-                            : `${isIncome ? "+" : "-"}${formatMoney(bucket.total, displayCurrency)}`}
+                            : formatMoney(
+                                isIncome ? bucket.total : -bucket.total,
+                                displayCurrency,
+                                {
+                                  sign: isIncome ? "always" : "auto",
+                                  decimals: isWholeAmount(bucket.total)
+                                    ? 0
+                                    : undefined,
+                                },
+                              )}
                         </Text>
                         {isExpanded ? (
                           <ChevronUp size={16} color={textSecondary} />

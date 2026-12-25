@@ -11,12 +11,13 @@ import {
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
 import { LinearGradient } from "expo-linear-gradient";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import { Check, ChevronRight, X } from "lucide-react-native";
-import { getCurrencyByCode } from "@/constants/currencies";
+import { parseCanonicalAmount } from "@/utils/amount-input";
 import { PillSwitch } from "@/components/ui/pill-switch";
 import {
   WALLET_BRANDS,
@@ -168,7 +169,6 @@ function AddEditCardForm({
 
   const isEditing = Boolean(editingAsset);
   const activeCurrency = editingAsset?.currency ?? displayCurrency;
-  const currencyInfo = getCurrencyByCode(activeCurrency);
 
   const handleTypeChange = (nextType: WalletAssetType) => {
     Haptics.selectionAsync().catch(() => {});
@@ -194,8 +194,8 @@ function AddEditCardForm({
   };
 
   const previewAsset: WalletAsset = useMemo(() => {
-    const parsedBalance = Number.parseFloat(balanceStr.replace(/,/g, ""));
-    const parsedLimit = Number.parseFloat(creditLimitStr.replace(/,/g, ""));
+    const parsedBalance = parseCanonicalAmount(balanceStr);
+    const parsedLimit = parseCanonicalAmount(creditLimitStr);
     const cleanLast4 = last4Digits.replace(/\D/g, "").slice(0, 4);
 
     return {
@@ -265,7 +265,7 @@ function AddEditCardForm({
       nextErrors.name = "Enter a name (at least 2 characters).";
     }
 
-    const parsedBalance = Number.parseFloat(balanceStr.replace(/,/g, ""));
+    const parsedBalance = parseCanonicalAmount(balanceStr);
     if (
       !balanceStr.trim() ||
       !Number.isFinite(parsedBalance) ||
@@ -278,7 +278,7 @@ function AddEditCardForm({
     }
 
     if (type === "credit") {
-      const parsedLimit = Number.parseFloat(creditLimitStr.replace(/,/g, ""));
+      const parsedLimit = parseCanonicalAmount(creditLimitStr);
       if (
         !creditLimitStr.trim() ||
         !Number.isFinite(parsedLimit) ||
@@ -324,11 +324,12 @@ function AddEditCardForm({
     setSaving(true);
     try {
       const parsedBalance =
-        Math.round(Number.parseFloat(balanceStr.replace(/,/g, "")) * 100) / 100;
+        Math.round(parseCanonicalAmount(balanceStr) * 100) /
+        100;
       const parsedLimit =
         type === "credit"
           ? Math.round(
-              Number.parseFloat(creditLimitStr.replace(/,/g, "")) * 100,
+              parseCanonicalAmount(creditLimitStr) * 100,
             ) / 100
           : undefined;
       const parsedBillingDay =
@@ -704,30 +705,23 @@ function AddEditCardForm({
                 >
                   {type === "credit" ? "Current Bill" : "Balance"}
                 </Text>
-                <View className="flex-1 flex-row items-center justify-end gap-1">
-                  <Text
-                    style={{ color: textMuted }}
-                    className="text-[15px] font-jakarta-semibold"
-                  >
-                    {currencyInfo.symbol}
-                  </Text>
-                  <TextInput
-                    value={balanceStr}
-                    onChangeText={(val) => {
-                      setBalanceStr(val);
-                      if (errors.balance)
-                        setErrors((e) => ({ ...e, balance: undefined }));
-                    }}
-                    placeholder="0.00"
-                    placeholderTextColor={textMuted}
-                    keyboardType="decimal-pad"
-                    style={{
-                      color: textPrimary,
-                      fontVariant: ["tabular-nums"],
-                    }}
-                    className="min-w-[80px] text-right text-[15px] font-jakarta-semibold py-0.5"
-                  />
-                </View>
+                <CurrencyAmountInput
+                  variant="inline"
+                  value={balanceStr}
+                  onChangeValue={(result) => {
+                    setBalanceStr(result.raw);
+                    if (errors.balance)
+                      setErrors((e) => ({ ...e, balance: undefined }));
+                  }}
+                  currencyCode={activeCurrency}
+                  placeholder="0"
+                  baseFontSize={15}
+                  minFontSize={12.5}
+                  accessibilityLabel={
+                    type === "credit" ? "Current bill amount" : "Account balance"
+                  }
+                  containerStyle={{ flex: 1, justifyContent: "flex-end" }}
+                />
               </View>
               {errors.balance && (
                 <Text className="text-[12px] font-jakarta-medium text-[#FF3B30] mt-1 text-right">
@@ -754,33 +748,24 @@ function AddEditCardForm({
                     >
                       Credit Limit
                     </Text>
-                    <View className="flex-1 flex-row items-center justify-end gap-1">
-                      <Text
-                        style={{ color: textMuted }}
-                        className="text-[15px] font-jakarta-semibold"
-                      >
-                        {currencyInfo.symbol}
-                      </Text>
-                      <TextInput
-                        value={creditLimitStr}
-                        onChangeText={(val) => {
-                          setCreditLimitStr(val);
-                          if (errors.creditLimit)
-                            setErrors((e) => ({
-                              ...e,
-                              creditLimit: undefined,
-                            }));
-                        }}
-                        placeholder="100000"
-                        placeholderTextColor={textMuted}
-                        keyboardType="decimal-pad"
-                        style={{
-                          color: textPrimary,
-                          fontVariant: ["tabular-nums"],
-                        }}
-                        className="min-w-[80px] text-right text-[15px] font-jakarta-semibold py-0.5"
-                      />
-                    </View>
+                    <CurrencyAmountInput
+                      variant="inline"
+                      value={creditLimitStr}
+                      onChangeValue={(result) => {
+                        setCreditLimitStr(result.raw);
+                        if (errors.creditLimit)
+                          setErrors((e) => ({
+                            ...e,
+                            creditLimit: undefined,
+                          }));
+                      }}
+                      currencyCode={activeCurrency}
+                      placeholder="100000"
+                      baseFontSize={15}
+                      minFontSize={12.5}
+                      accessibilityLabel="Credit limit"
+                      containerStyle={{ flex: 1, justifyContent: "flex-end" }}
+                    />
                   </View>
                   {errors.creditLimit && (
                     <Text className="text-[12px] font-jakarta-medium text-[#FF3B30] mt-1 text-right">
