@@ -12,14 +12,13 @@ import {
 import React, { useMemo, useRef, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SlabBreakdownCard } from "@/components/tax/SlabBreakdownCard";
@@ -417,24 +416,19 @@ function FreelanceAndCapitalGainsBody({
       : capGainsResult.totalTax;
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: bgColor }}
-    >
-      <View style={{ flex: 1, backgroundColor: bgColor }}>
-        <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{
-              paddingTop: headerTop + 62,
-              paddingHorizontal: 20,
-              paddingBottom: Math.max(insets.bottom, 20) + 32,
-              gap: 20,
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentInsetAdjustmentBehavior="automatic"
-          >
+    <View style={{ flex: 1, backgroundColor: bgColor }}>
+      <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
+        <KeyboardAwareScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            paddingTop: headerTop + 62,
+            paddingHorizontal: 20,
+            paddingBottom: Math.max(insets.bottom, 20) + 32,
+            gap: 20,
+          }}
+          contentInsetAdjustmentBehavior="automatic"
+          {...KEYBOARD_AWARE_SCROLL_PROPS}
+        >
             {/* Segmented Mode Switcher */}
             <TaxSegmentedControl<FreelanceGainsMode>
               value={mode}
@@ -1090,7 +1084,7 @@ function FreelanceAndCapitalGainsBody({
                   : "Log Capital Gains Tax as Expense"}
               </Text>
             </Pressable>
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </BlurTargetView>
 
         <TaxGlassHeader
@@ -1119,6 +1113,5 @@ function FreelanceAndCapitalGainsBody({
           onClose={() => setTxSheetOpen(false)}
         />
       </View>
-    </KeyboardAvoidingView>
   );
 }

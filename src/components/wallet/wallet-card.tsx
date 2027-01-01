@@ -154,6 +154,7 @@ export function WalletCard({
         className="flex-1 rounded-[22px] overflow-hidden"
       >
         <LinearGradient
+          key={theme.id}
           colors={theme.colors}
           locations={theme.locations}
           start={theme.start ?? { x: 0, y: 0 }}

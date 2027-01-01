@@ -119,11 +119,11 @@ function buildChartDatasets({
   if (mode === "trend") {
     const lineData: lineDataItem[] = points.map((pt, idx) => {
       const showLabel = idx % labelInterval === 0 || idx === points.length - 1;
-      const val = isIncomePrimary ? pt.income : pt.expense;
+      const val = Number(isIncomePrimary ? pt.income : pt.expense) || 0;
       return {
         value: val,
         label: showLabel ? pt.label : "",
-        labelTextStyle,
+        labelTextStyle: { ...labelTextStyle },
         dataPointColor: primaryColor,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
@@ -557,6 +557,7 @@ export function StatsTrendChart({
           <View className="overflow-hidden pt-2">
             <LineChart
               data={portraitDatasets.lineData}
+              interpolateMissingValues={false}
               width={portraitChartWidth}
               height={165}
               spacing={portraitMetrics.lineSpacing}
@@ -817,6 +818,7 @@ export function StatsTrendChart({
                 <View className="overflow-hidden">
                   <LineChart
                     data={fsDatasets.lineData}
+                    interpolateMissingValues={false}
                     width={fsChartWidth}
                     height={fsChartHeight}
                     spacing={fsMetrics.lineSpacing}

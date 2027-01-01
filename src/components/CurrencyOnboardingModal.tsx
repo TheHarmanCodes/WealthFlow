@@ -4,13 +4,12 @@ import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -165,7 +164,7 @@ export function CurrencyOnboardingModal({
       onRequestClose={() => {}}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
         className="flex-1 bg-[#F2F2F7] dark:bg-black"
         style={{ paddingTop: insets.top }}
       >

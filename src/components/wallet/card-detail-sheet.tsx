@@ -35,12 +35,10 @@ import {
 import { useFinanceStore } from "@/lib/finance-store";
 import { usePreferences } from "@/lib/preferences";
 import { formatMoney, isWholeAmount } from "@/utils/currency";
-import {
-  getAvailableBalance,
-  type WalletAsset,
-} from "@/lib/wallet-constants";
+import { getAvailableBalance, type WalletAsset } from "@/lib/wallet-constants";
 import { BrandLogoMark } from "./brand-icons";
 import { WalletCard } from "./wallet-card";
+import { LiquidGlassCircleButton } from "../navigation/liquid-glass-circle-button";
 
 export interface CardDetailSheetProps {
   visible: boolean;
@@ -307,11 +305,7 @@ function CardDetailBody({
 
           <Text
             style={{
-              color: isIncome
-                ? "#30D158"
-                : isDark
-                  ? "#FF453A"
-                  : "#FF3B30",
+              color: isIncome ? "#30D158" : isDark ? "#FF453A" : "#FF3B30",
               fontVariant: ["tabular-nums"],
             }}
             className="text-[14px] font-jakarta-bold"
@@ -332,6 +326,7 @@ function CardDetailBody({
     );
   };
 
+  const iconColor = isDark ? "#FFFFFF" : "#000000";
   return (
     <View style={{ flex: 1, backgroundColor: bgColor }}>
       {/* Header with prominent Edit button on top-right */}
@@ -343,18 +338,14 @@ function CardDetailBody({
         }}
         className="flex-row items-center justify-between px-5 pb-3.5 gap-3"
       >
-        <Pressable
+        <LiquidGlassCircleButton
           onPress={onClose}
-          hitSlop={10}
-          style={{
-            backgroundColor: isDark
-              ? "rgba(255,255,255,0.10)"
-              : "rgba(0,0,0,0.06)",
-          }}
-          className="w-8 h-8 rounded-full items-center justify-center"
+          accessibilityLabel="Close"
+          disableRipple
+          className="w-8 h-8"
         >
-          <X size={16} color={textPrimary} />
-        </Pressable>
+          <X size={18} color={iconColor} strokeWidth={2.2} />
+        </LiquidGlassCircleButton>
 
         <View className="flex-row items-center gap-2 flex-1 justify-center">
           <BrandLogoMark

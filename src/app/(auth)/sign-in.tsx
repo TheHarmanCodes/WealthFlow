@@ -14,10 +14,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
-  ScrollView,
   useColorScheme,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ZodError } from "zod";
 
@@ -663,7 +664,7 @@ export default function SignInScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <ScrollView
+      <KeyboardAwareScrollView
         contentContainerStyle={{
           paddingTop: Math.max(insets.top, 16) + 12,
           paddingBottom: Math.max(insets.bottom, 16) + 20,
@@ -671,9 +672,7 @@ export default function SignInScreen() {
           flexGrow: 1,
           justifyContent: "center",
         }}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
+        {...KEYBOARD_AWARE_SCROLL_PROPS}
       >
         {/* Main Card Container */}
         <View
@@ -983,7 +982,7 @@ export default function SignInScreen() {
             </View>
           )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

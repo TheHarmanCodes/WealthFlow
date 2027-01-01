@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -9,6 +8,8 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
@@ -265,10 +266,7 @@ function TransferMoneyBody({
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: bgColor }}
-    >
+    <View style={{ flex: 1, backgroundColor: bgColor }}>
         {/* Header */}
         <View
           style={{
@@ -301,7 +299,7 @@ function TransferMoneyBody({
           <View className="w-8" />
         </View>
 
-        <ScrollView
+        <KeyboardAwareScrollView
           className="flex-1"
           contentContainerStyle={{
             paddingHorizontal: 20,
@@ -309,8 +307,7 @@ function TransferMoneyBody({
             paddingBottom: Math.max(insets.bottom, 24) + 32,
             gap: 20,
           }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          {...KEYBOARD_AWARE_SCROLL_PROPS}
         >
           {assets.length < 2 ? (
             <View
@@ -546,7 +543,7 @@ function TransferMoneyBody({
               </Pressable>
             </>
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
+      </View>
   );
 }

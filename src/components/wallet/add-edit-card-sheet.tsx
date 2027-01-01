@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -9,6 +8,8 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
@@ -35,6 +36,7 @@ import { BrandLogoMark } from "./brand-icons";
 import { BrandPickerModal } from "./brand-picker-modal";
 import { CardPatternOverlay } from "./card-patterns";
 import { WalletCard } from "./wallet-card";
+import { LiquidGlassCircleButton } from "../navigation/liquid-glass-circle-button";
 
 export interface AddEditCardSheetProps {
   visible: boolean;
@@ -324,13 +326,10 @@ function AddEditCardForm({
     setSaving(true);
     try {
       const parsedBalance =
-        Math.round(parseCanonicalAmount(balanceStr) * 100) /
-        100;
+        Math.round(parseCanonicalAmount(balanceStr) * 100) / 100;
       const parsedLimit =
         type === "credit"
-          ? Math.round(
-              parseCanonicalAmount(creditLimitStr) * 100,
-            ) / 100
+          ? Math.round(parseCanonicalAmount(creditLimitStr) * 100) / 100
           : undefined;
       const parsedBillingDay =
         type === "credit" && billingDayStr.trim()
@@ -389,12 +388,10 @@ function AddEditCardForm({
 
   const selectedBrandMeta = WALLET_BRANDS.find((b) => b.id === brandId);
   const showCardFields = type === "bank" || type === "credit";
+  const iconColor = isDark ? "#FFFFFF" : "#000000";
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: bgColor }}
-    >
+    <View style={{ flex: 1, backgroundColor: bgColor }}>
       {/* Top Modal Header */}
       <View
         style={{
@@ -404,18 +401,14 @@ function AddEditCardForm({
         }}
         className="flex-row items-center justify-between px-5 pb-3.5"
       >
-        <Pressable
+        <LiquidGlassCircleButton
           onPress={onClose}
-          hitSlop={10}
-          className="w-8 h-8 rounded-full items-center justify-center"
-          style={{
-            backgroundColor: isDark
-              ? "rgba(255,255,255,0.10)"
-              : "rgba(0,0,0,0.06)",
-          }}
+          accessibilityLabel="Close"
+          disableRipple
+          className="w-8 h-8"
         >
-          <X size={16} color={textPrimary} />
-        </Pressable>
+          <X size={18} color={iconColor} strokeWidth={2.2} />
+        </LiquidGlassCircleButton>
 
         <Text
           style={{ color: textPrimary }}
@@ -436,7 +429,7 @@ function AddEditCardForm({
         </Pressable>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 20,
@@ -444,8 +437,7 @@ function AddEditCardForm({
           paddingBottom: Math.max(insets.bottom, 24) + 32,
           gap: 20,
         }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        {...KEYBOARD_AWARE_SCROLL_PROPS}
       >
         {/* Live Interactive Preview */}
         <View className="items-center">
@@ -606,6 +598,7 @@ function AddEditCardForm({
                     className="overflow-hidden items-center justify-center"
                   >
                     <LinearGradient
+                      key={activeTheme.id}
                       colors={activeTheme.colors}
                       locations={activeTheme.locations}
                       start={activeTheme.start ?? { x: 0, y: 0 }}
@@ -718,7 +711,9 @@ function AddEditCardForm({
                   baseFontSize={15}
                   minFontSize={12.5}
                   accessibilityLabel={
-                    type === "credit" ? "Current bill amount" : "Account balance"
+                    type === "credit"
+                      ? "Current bill amount"
+                      : "Account balance"
                   }
                   containerStyle={{ flex: 1, justifyContent: "flex-end" }}
                 />
@@ -1072,7 +1067,7 @@ function AddEditCardForm({
                 : "Add to Wallet"}
           </Text>
         </Pressable>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <BrandPickerModal
         visible={brandPickerOpen}
@@ -1084,6 +1079,6 @@ function AddEditCardForm({
         }}
         onClose={() => setBrandPickerOpen(false)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }

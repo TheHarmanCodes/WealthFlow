@@ -2,15 +2,14 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { Image } from "expo-image";
@@ -949,7 +948,7 @@ function EditProfileBody({
         style={[styles.modalRoot, { backgroundColor: bgColor }, modalAnimStyle]}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior="padding"
           style={styles.flex1}
         >
           {/* Top Floating Bar — Apple Music Style (X left, ✓ right) */}
