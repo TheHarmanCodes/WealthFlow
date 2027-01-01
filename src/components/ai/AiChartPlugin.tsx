@@ -156,11 +156,11 @@ export function AiChartPlugin({
   const lineData = useMemo<lineDataItem[]>(() => {
     const color = primarySeries.color || "#007AFF";
     return widget.labels.map((lbl, idx) => {
-      const val = Number(primarySeries.data[idx] ?? 0);
+      const val = Number(primarySeries.data[idx] ?? 0) || 0;
       return {
         value: val,
         label: lbl,
-        labelTextStyle: chartLabelStyle,
+        labelTextStyle: { ...chartLabelStyle },
         dataPointColor: color,
         onPress: () => {
           Haptics.selectionAsync().catch(() => {});
@@ -322,6 +322,7 @@ export function AiChartPlugin({
         <View className="pt-1 overflow-hidden">
           <LineChart
             data={lineData}
+            interpolateMissingValues={false}
             width={chartInnerWidth}
             height={165}
             spacing={Math.max(

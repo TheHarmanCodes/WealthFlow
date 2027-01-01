@@ -8,20 +8,25 @@ import React, {
 import {
   ActivityIndicator,
   FlatList,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   View,
   useColorScheme,
 } from "react-native";
+import {
+  KeyboardAvoidingView,
+  useReanimatedKeyboardAnimation,
+} from "react-native-keyboard-controller";
 import { AppText as Text } from "@/components/ui/app-text";
 import { useAuth } from "@clerk/expo";
 import { BlurTargetView } from "expo-blur";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { useFocusEffect } from "expo-router";
-import Animated, { FadeOut } from "react-native-reanimated";
+import Animated, {
+  FadeOut,
+  interpolate,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   CheckCircle2,
@@ -127,7 +132,15 @@ export default function AIScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const { progress: keyboardProgress } = useReanimatedKeyboardAnimation();
+  const closedComposerPadding = insets.bottom + 84;
+  const composerAnimatedStyle = useAnimatedStyle(() => ({
+    paddingBottom: interpolate(
+      keyboardProgress.value,
+      [0, 1],
+      [closedComposerPadding, 10],
+    ),
+  }));
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dismissedSuggestions, setDismissedSuggestions] = useState(false);
@@ -193,19 +206,6 @@ export default function AIScreen() {
       active = false;
     };
   }, [financeHydrated, userId, userLoaded]);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener("keyboardDidShow", () => {
-      setKeyboardVisible(true);
-    });
-    const hideSub = Keyboard.addListener("keyboardDidHide", () => {
-      setKeyboardVisible(false);
-    });
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -739,7 +739,6 @@ export default function AIScreen() {
     },
   ];
 
-  const composerBottomPadding = keyboardVisible ? 10 : insets.bottom + 84;
   const sessionReady = Boolean(userId && hydratedForUserId === userId);
   const isWaitingForAuth =
     !userLoaded || !userId || !financeHydrated || !sessionReady;
@@ -749,7 +748,7 @@ export default function AIScreen() {
       <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior="padding"
           keyboardVerticalOffset={0}
         >
           {isWaitingForAuth ? (
@@ -858,8 +857,8 @@ export default function AIScreen() {
               />
 
               {/* Bottom Docked One-Time Suggestions & Composer */}
-              <View
-                style={{ paddingBottom: composerBottomPadding }}
+              <Animated.View
+                style={composerAnimatedStyle}
                 className="pt-1"
               >
                 {handoffQuickSuggestions.length > 0 &&
@@ -931,7 +930,7 @@ export default function AIScreen() {
                   errorMessage={errorMessage}
                   onDismissError={() => setErrorMessage(null)}
                 />
-              </View>
+              </Animated.View>
             </>
           )}
         </KeyboardAvoidingView>

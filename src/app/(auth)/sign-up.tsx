@@ -13,13 +13,11 @@ import {
 } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
-  Keyboard,
-  Platform,
   Pressable,
-  ScrollView,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ZodError } from "zod";
 
@@ -67,32 +65,8 @@ export default function SignUpScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      () => {
-        setKeyboardOpen(true);
-        if (currentStep === 3) {
-          setTimeout(() => {
-            scrollViewRef.current?.scrollToEnd({ animated: true });
-          }, 100);
-        }
-      },
-    );
-    const hideSub = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => {
-        setKeyboardOpen(false);
-      },
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [currentStep]);
+  const scrollViewRef =
+    useRef<ComponentRef<typeof KeyboardAwareScrollView>>(null);
 
   useEffect(() => {
     // Scroll to top when changing steps
@@ -347,19 +321,19 @@ export default function SignUpScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <ScrollView
+      <KeyboardAwareScrollView
         ref={scrollViewRef}
         contentContainerStyle={{
           paddingTop: Math.max(insets.top, 16) + 12,
-          paddingBottom: keyboardOpen ? 140 : Math.max(insets.bottom, 16) + 20,
+          paddingBottom: Math.max(insets.bottom, 16) + 20,
           paddingHorizontal: 10,
           flexGrow: 1,
-          justifyContent:
-            currentStep === 3 || keyboardOpen ? "flex-start" : "center",
+          justifyContent: currentStep === 3 ? "flex-start" : "center",
         }}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
+        bottomOffset={40}
+        extraKeyboardSpace={24}
       >
         {/* Main Card Container */}
         <View
@@ -746,11 +720,6 @@ export default function SignUpScreen() {
                 error={errors.otpCode || clerkErrors.fields?.code?.message}
                 onResend={handleResendCode}
                 cooldownSeconds={60}
-                onFocus={() => {
-                  setTimeout(() => {
-                    scrollViewRef.current?.scrollToEnd({ animated: true });
-                  }, 120);
-                }}
               />
 
               {/* Back & Complete Registration */}
@@ -786,7 +755,7 @@ export default function SignUpScreen() {
             </View>
           )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

@@ -48,6 +48,7 @@ import {
 import { WALLET_THEMES } from "@/lib/wallet-constants";
 import { AttachmentPreviewModal } from "./AttachmentPreviewModal";
 import { CategoryBadge } from "./CategoryBadge";
+import { LiquidGlassCircleButton } from "../navigation/liquid-glass-circle-button";
 
 export interface TransactionDetailSheetProps {
   visible: boolean;
@@ -191,9 +192,9 @@ function TransactionDetailBody({
       } else {
         setCopiedRef(false);
         setCopyError(true);
-        Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Error,
-        ).catch(() => {});
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+          () => {},
+        );
       }
     } catch {
       setCopiedRef(false);
@@ -248,11 +249,9 @@ function TransactionDetailBody({
     ]);
   };
 
-  const imageAttachments = liveTx.attachments.filter(
-    (a) => a.kind === "image",
-  );
+  const imageAttachments = liveTx.attachments.filter((a) => a.kind === "image");
   const docAttachments = liveTx.attachments.filter((a) => a.kind !== "image");
-
+  const iconColor = isDark ? "#FFFFFF" : "#000000";
   return (
     <View style={{ flex: 1, backgroundColor: bgColor }}>
       {/* Sticky Full-Bleed Safe-Area Header */}
@@ -265,23 +264,17 @@ function TransactionDetailBody({
         }}
         className="flex-row items-center justify-between px-4 pb-3 gap-3"
       >
-        <Pressable
+        <LiquidGlassCircleButton
           onPress={() => {
             Haptics.selectionAsync().catch(() => {});
             onClose();
           }}
-          hitSlop={10}
-          style={{
-            backgroundColor: isDark
-              ? "rgba(255,255,255,0.12)"
-              : "rgba(0,0,0,0.06)",
-          }}
-          className="w-9 h-9 rounded-full items-center justify-center active:opacity-75"
-          accessibilityRole="button"
           accessibilityLabel="Close transaction details"
+          disableRipple
+          className="w-8 h-8"
         >
-          <X size={17} color={textPrimary} strokeWidth={2.3} />
-        </Pressable>
+          <X size={18} color={iconColor} strokeWidth={2.3} />
+        </LiquidGlassCircleButton>
 
         <Text
           style={{ color: textPrimary }}
@@ -369,9 +362,7 @@ function TransactionDetailBody({
 
           <View
             style={{
-              backgroundColor: isDark
-                ? "rgba(255,255,255,0.08)"
-                : "#F2F2F7",
+              backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#F2F2F7",
               borderCurve: "continuous",
             }}
             className="flex-row items-center gap-1.5 px-3 py-1 rounded-full mt-2"
@@ -974,9 +965,7 @@ function TransactionDetailBody({
           {Platform.OS === "web" && webConfirmDelete && (
             <View
               style={{
-                backgroundColor: isDark
-                  ? "rgba(255, 59, 48, 0.14)"
-                  : "#FFEAEA",
+                backgroundColor: isDark ? "rgba(255, 59, 48, 0.14)" : "#FFEAEA",
                 borderColor: "rgba(255, 59, 48, 0.35)",
                 borderWidth: 1,
                 borderCurve: "continuous",

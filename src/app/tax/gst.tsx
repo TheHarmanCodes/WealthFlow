@@ -12,14 +12,13 @@ import {
 } from "lucide-react-native";
 import React, { useMemo, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TaxAmountField } from "@/components/tax/TaxAmountField";
@@ -191,24 +190,19 @@ function SmartGstBody({
   const headerTop = Math.max(insets.top, 12) + 8;
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: bgColor }}
-    >
-      <View style={{ flex: 1, backgroundColor: bgColor }}>
-        <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{
-              paddingTop: headerTop + 62,
-              paddingHorizontal: 20,
-              paddingBottom: Math.max(insets.bottom, 20) + 32,
-              gap: 20,
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentInsetAdjustmentBehavior="automatic"
-          >
+    <View style={{ flex: 1, backgroundColor: bgColor }}>
+      <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
+        <KeyboardAwareScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            paddingTop: headerTop + 62,
+            paddingHorizontal: 20,
+            paddingBottom: Math.max(insets.bottom, 20) + 32,
+            gap: 20,
+          }}
+          contentInsetAdjustmentBehavior="automatic"
+          {...KEYBOARD_AWARE_SCROLL_PROPS}
+        >
             {/* 1. Segmented Mode Toggle */}
             <View className="gap-2">
               <TaxSegmentedControl<GstMode>
@@ -556,7 +550,7 @@ function SmartGstBody({
                 </Pressable>
               </View>
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </BlurTargetView>
 
         <TaxGlassHeader
@@ -581,6 +575,5 @@ function SmartGstBody({
           onClose={() => setTxSheetOpen(false)}
         />
       </View>
-    </KeyboardAvoidingView>
   );
 }

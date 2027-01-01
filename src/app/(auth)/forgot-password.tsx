@@ -2,7 +2,9 @@ import { useSignIn } from "@clerk/expo";
 import { useRouter } from "expo-router";
 import { Check, ChevronLeft, Lock, Mail } from "lucide-react-native";
 import { type ComponentRef, useRef, useState } from "react";
-import { Pressable, ScrollView, useColorScheme, View } from "react-native";
+import { Pressable, useColorScheme, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ZodError } from "zod";
 
@@ -36,7 +38,8 @@ export default function ForgotPasswordScreen() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollViewRef =
+    useRef<ComponentRef<typeof KeyboardAwareScrollView>>(null);
 
   // Stage 1: Request Reset Code
   // This function handles the first step of the forgot password flow,
@@ -209,7 +212,7 @@ export default function ForgotPasswordScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <ScrollView
+      <KeyboardAwareScrollView
         ref={scrollViewRef}
         contentContainerStyle={{
           paddingTop: Math.max(insets.top, 16) + 12,
@@ -218,9 +221,7 @@ export default function ForgotPasswordScreen() {
           flexGrow: 1,
           justifyContent: "center",
         }}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
+        {...KEYBOARD_AWARE_SCROLL_PROPS}
       >
         <View
           key="auth-card-forgot-password"
@@ -464,7 +465,7 @@ export default function ForgotPasswordScreen() {
             </View>
           )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

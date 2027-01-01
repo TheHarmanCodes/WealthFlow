@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -9,6 +8,7 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { Directory, File, Paths } from "expo-file-system";
@@ -121,7 +121,7 @@ export function BrandPickerModal({
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
         style={{ flex: 1, backgroundColor: bgColor }}
       >
         {/* Header */}

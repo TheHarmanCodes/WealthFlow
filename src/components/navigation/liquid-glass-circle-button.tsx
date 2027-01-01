@@ -16,8 +16,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { usePreferences } from "@/lib/preferences";
+import { cn } from "@/lib/cn";
 
-// ─── Navbar-matched ripple & glass constants ──────────────────────────────────
+// Navbar-matched ripple & glass constants
 const BUTTON_RIPPLE_SIZE = 54;
 const RIPPLE_SCALE_FROM = 0.55;
 const FADE_IN_OPACITY_MS = 100;
@@ -89,7 +90,7 @@ export interface LiquidGlassSurfaceProps {
  * - iOS (when native Liquid Glass is available): uses system GlassView controlled by device settings.
  * - Android / fallback: uses expo-blur BlurView driven by user's glassBlurIntensity preference.
  */
-// 1. Inside LiquidGlassSurface (lines 89–134)
+// 1. Inside LiquidGlassSurface
 export function LiquidGlassSurface({
   blurTarget,
   intensityOverride,
@@ -142,7 +143,9 @@ export interface LiquidGlassCircleButtonProps {
   blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   intensityOverride?: number;
   buttonRef?: React.RefObject<React.ComponentRef<typeof View> | null>;
+  disableRipple?: boolean;
   children: React.ReactNode;
+  className?: string;
 }
 
 /**
@@ -155,7 +158,9 @@ export function LiquidGlassCircleButton({
   blurTarget,
   intensityOverride,
   buttonRef,
+  disableRipple = false,
   children,
+  className,
 }: LiquidGlassCircleButtonProps) {
   const isDark = useColorScheme() === "dark";
   const { handlePressIn, handlePressOut, rippleStyle } = useGlassRipple(isDark);
@@ -165,27 +170,32 @@ export function LiquidGlassCircleButton({
     <View
       ref={buttonRef}
       collapsable={false}
-      className="w-10 h-10 rounded-full items-center justify-center"
+      className={cn(
+        "w-10 h-10 rounded-full items-center justify-center",
+        className,
+      )}
     >
       {/* Unclipped circular touch ripple */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          {
-            position: "absolute",
-            width: BUTTON_RIPPLE_SIZE,
-            height: BUTTON_RIPPLE_SIZE,
-            borderRadius: 9999,
-          },
-          rippleStyle,
-        ]}
-      />
+      {!disableRipple && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: "absolute",
+              width: BUTTON_RIPPLE_SIZE,
+              height: BUTTON_RIPPLE_SIZE,
+              borderRadius: 9999,
+            },
+            rippleStyle,
+          ]}
+        />
+      )}
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
+        onPressIn={disableRipple ? undefined : handlePressIn}
+        onPressOut={disableRipple ? undefined : handlePressOut}
         onPress={onPress}
         className="w-full h-full rounded-full items-center justify-center"
       >
@@ -196,7 +206,7 @@ export function LiquidGlassCircleButton({
           <LiquidGlassSurface
             blurTarget={blurTarget}
             intensityOverride={intensityOverride}
-            interactive
+            interactive={!disableRipple}
           />
         </View>
 

@@ -13,14 +13,13 @@ import {
 } from "lucide-react-native";
 import React, { useMemo, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SlabBreakdownCard } from "@/components/tax/SlabBreakdownCard";
@@ -338,24 +337,19 @@ function SalaryTaxBody({
     comparison.recommendedRegime === "old" ? "#AF52DE" : "#007AFF";
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: bgColor }}
-    >
-      <View style={{ flex: 1, backgroundColor: bgColor }}>
-        <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{
-              paddingTop: headerTop + 62,
-              paddingHorizontal: 20,
-              paddingBottom: Math.max(insets.bottom, 20) + 116,
-              gap: 20,
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentInsetAdjustmentBehavior="automatic"
-          >
+    <View style={{ flex: 1, backgroundColor: bgColor }}>
+      <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
+        <KeyboardAwareScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            paddingTop: headerTop + 62,
+            paddingHorizontal: 20,
+            paddingBottom: Math.max(insets.bottom, 20) + 116,
+            gap: 20,
+          }}
+          contentInsetAdjustmentBehavior="automatic"
+          {...KEYBOARD_AWARE_SCROLL_PROPS}
+        >
             {/* Top Utility Bar: Sync from My Records + Save */}
             <View className="gap-2">
               <View className="flex-row items-center justify-between gap-2.5">
@@ -799,7 +793,7 @@ function SalaryTaxBody({
                 comparison.recommendedRegime === "old" ? "old" : "new"
               }
             />
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </BlurTargetView>
 
         {/* Floating BlurView Glass Top Header */}
@@ -894,6 +888,5 @@ function SalaryTaxBody({
           onClose={() => setTxSheetOpen(false)}
         />
       </View>
-    </KeyboardAvoidingView>
   );
 }

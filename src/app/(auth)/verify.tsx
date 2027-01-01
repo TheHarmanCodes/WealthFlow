@@ -1,15 +1,14 @@
 import { useSignUp } from "@clerk/expo";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowRight, ChevronLeft } from "lucide-react-native";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import {
-  Keyboard,
-  Platform,
   Pressable,
-  ScrollView,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ZodError } from "zod";
 
@@ -46,30 +45,8 @@ export default function VerifyScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      () => {
-        setKeyboardOpen(true);
-        setTimeout(() => {
-          scrollViewRef.current?.scrollToEnd({ animated: true });
-        }, 100);
-      },
-    );
-    const hideSub = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => {
-        setKeyboardOpen(false);
-      },
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
+  const scrollViewRef =
+    useRef<ComponentRef<typeof KeyboardAwareScrollView>>(null);
 
   const updateField = (
     field: keyof SignUpStep3FormData,
@@ -164,18 +141,16 @@ export default function VerifyScreen() {
       style={{ backgroundColor: isDark ? "#080C16" : "#F8FAFC" }}
       className="flex-1"
     >
-      <ScrollView
+      <KeyboardAwareScrollView
         ref={scrollViewRef}
         contentContainerStyle={{
           paddingTop: Math.max(insets.top, 16) + 12,
-          paddingBottom: keyboardOpen ? 140 : Math.max(insets.bottom, 16) + 20,
+          paddingBottom: Math.max(insets.bottom, 16) + 20,
           paddingHorizontal: 10,
           flexGrow: 1,
           justifyContent: "center",
         }}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
+        {...KEYBOARD_AWARE_SCROLL_PROPS}
       >
         <View
           key="auth-card-verify"
@@ -350,7 +325,7 @@ export default function VerifyScreen() {
             <AuthFooter mode="sign-up" />
           </View>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

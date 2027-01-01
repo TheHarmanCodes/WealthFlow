@@ -14,7 +14,6 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -23,6 +22,8 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
@@ -669,10 +670,7 @@ function TransactionFormBody({
       : "e.g. Coffee at Blue Tokai";
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: bgColor }}
-    >
+    <View style={{ flex: 1, backgroundColor: bgColor }}>
       {/* 1. Top Nav Bar */}
       <View
         style={{
@@ -718,15 +716,14 @@ function TransactionFormBody({
         </Pressable>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingTop: 14,
           paddingBottom: Math.max(insets.bottom, 24) + 36,
           gap: 14,
         }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        {...KEYBOARD_AWARE_SCROLL_PROPS}
       >
         {/* Inline Zod Validation Error Banner */}
         {errorMessage && (
@@ -1714,7 +1711,7 @@ function TransactionFormBody({
             </View>
           )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {/* Create Card Sheet */}
       <AddEditCardSheet
@@ -1746,6 +1743,6 @@ function TransactionFormBody({
         attachment={previewAttachment}
         onClose={() => setPreviewAttachment(null)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }

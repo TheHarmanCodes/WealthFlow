@@ -4,15 +4,15 @@ import * as ImagePicker from "expo-image-picker";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   useColorScheme,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -274,10 +274,7 @@ function CategoryEditorBody({
   const textMuted = isDark ? "#8E8E93" : "#6E6E73";
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: bgColor }}
-    >
+    <View style={{ flex: 1, backgroundColor: bgColor }}>
       {/* Header */}
       <View
         style={{
@@ -317,7 +314,7 @@ function CategoryEditorBody({
         </Pressable>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
@@ -325,8 +322,7 @@ function CategoryEditorBody({
           paddingBottom: Math.max(insets.bottom, 24) + 32,
           gap: 16,
         }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        {...KEYBOARD_AWARE_SCROLL_PROPS}
       >
         {errorMessage && (
           <View
@@ -731,7 +727,7 @@ function CategoryEditorBody({
             )}
           </View>
         )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }

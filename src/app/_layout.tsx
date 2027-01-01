@@ -10,6 +10,7 @@ import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef } from "react";
 import { AppState, Platform, View, useColorScheme } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { BiometricLockOverlay } from "@/components/profile/biometric-lock-overlay";
 import { CurrencyOnboardingModal } from "@/components/CurrencyOnboardingModal";
 import { SystemBarsProvider } from "@/components/navigation/system-bars-controller";
@@ -152,38 +153,40 @@ export default function RootLayout() {
   }, [ready]);
 
   return (
-    <SystemBarsProvider>
-      {ready ? (
-        <FontPreferenceProvider interLoaded={interLoaded}>
-          <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-            <ClerkLoaded>
-              <FinanceProvider>
-                <AuthBiometricGate>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: {
-                        backgroundColor: isDark ? "#000000" : "#FFFFFF",
-                      },
-                    }}
-                  >
-                    <Stack.Screen name="index" />
-                    <Stack.Screen name="(auth)" />
-                    <Stack.Screen name="(tabs)" />
-                    <Stack.Screen name="legal" />
-                    <Stack.Screen name="help" />
-                    <Stack.Screen name="app-preferences" />
-                    <Stack.Screen name="customization" />
-                    <Stack.Screen name="transactions" />
-                    <Stack.Screen name="tax" />
-                    <Stack.Screen name="sso-callback" />
-                  </Stack>
-                </AuthBiometricGate>
-              </FinanceProvider>
-            </ClerkLoaded>
-          </ClerkProvider>
-        </FontPreferenceProvider>
-      ) : null}
-    </SystemBarsProvider>
+    <KeyboardProvider>
+      <SystemBarsProvider>
+        {ready ? (
+          <FontPreferenceProvider interLoaded={interLoaded}>
+            <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+              <ClerkLoaded>
+                <FinanceProvider>
+                  <AuthBiometricGate>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: {
+                          backgroundColor: isDark ? "#000000" : "#FFFFFF",
+                        },
+                      }}
+                    >
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="(auth)" />
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="legal" />
+                      <Stack.Screen name="help" />
+                      <Stack.Screen name="app-preferences" />
+                      <Stack.Screen name="customization" />
+                      <Stack.Screen name="transactions" />
+                      <Stack.Screen name="tax" />
+                      <Stack.Screen name="sso-callback" />
+                    </Stack>
+                  </AuthBiometricGate>
+                </FinanceProvider>
+              </ClerkLoaded>
+            </ClerkProvider>
+          </FontPreferenceProvider>
+        ) : null}
+      </SystemBarsProvider>
+    </KeyboardProvider>
   );
 }

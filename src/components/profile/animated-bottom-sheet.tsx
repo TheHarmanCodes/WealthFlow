@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   Gesture,
   GestureDetector,
@@ -185,7 +184,7 @@ function SheetBody({
       <GestureHandlerRootView style={styles.gestureRoot}>
         {withKeyboardAvoidance ? (
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            behavior="padding"
             className="flex-1 justify-end"
           >
             {content}
