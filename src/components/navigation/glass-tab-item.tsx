@@ -8,7 +8,7 @@ const RIPPLE_GREY_LIGHT = "rgba(0, 0, 0, 0.12)";
 const RIPPLE_GREY_DARK = "rgba(255, 255, 255, 0.28)";
 const RIPPLE_BLUE = "rgba(0, 122, 255, 0.36)";
 const NAV_DELAY_MS = 65; // Lets the ripple bloom before switching screens
-const RIPPLE_SETTLE_MS = 380; // Lets the incoming grey ripple finish before swapping to blue
+const RIPPLE_SETTLE_MS = 480; // Lets the incoming grey ripple finish before swapping to blue
 
 let sharedNavTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -125,9 +125,7 @@ export function GlassTabItem({
           numberOfLines={1}
           className={cn(
             "text-center",
-            isFocused
-              ? "text-[#007AFF]"
-              : "text-black dark:text-white",
+            isFocused ? "text-[#007AFF]" : "text-black dark:text-white",
           )}
         >
           {label}
