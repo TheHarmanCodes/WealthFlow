@@ -18,7 +18,10 @@ import {
   View,
   useColorScheme,
 } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import {
+  KeyboardAwareScrollView,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -349,6 +352,7 @@ function SalaryTaxBody({
           }}
           contentInsetAdjustmentBehavior="automatic"
           {...KEYBOARD_AWARE_SCROLL_PROPS}
+          bottomOffset={KEYBOARD_AWARE_SCROLL_PROPS.bottomOffset + 74}
         >
             {/* Top Utility Bar: Sync from My Records + Save */}
             <View className="gap-2">
@@ -805,8 +809,9 @@ function SalaryTaxBody({
         />
 
         {/* Sticky Bottom BlurView Glass Action Bar */}
-        <View
+        <KeyboardStickyView
           pointerEvents="box-none"
+          offset={{ closed: 0, opened: Math.max(0, insets.bottom - 14) }}
           style={{
             position: "absolute",
             left: 0,
@@ -872,7 +877,7 @@ function SalaryTaxBody({
               )}
             </Pressable>
           </View>
-        </View>
+        </KeyboardStickyView>
 
         {/* Pre-filled Transaction Sheet for Monthly TDS */}
         <TransactionFormSheet
