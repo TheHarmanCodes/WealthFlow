@@ -8,6 +8,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { Image } from "expo-image";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import * as Sharing from "expo-sharing";
@@ -18,7 +19,6 @@ import {
   FileSpreadsheet,
   FileText,
   Share2,
-  X,
 } from "lucide-react-native";
 import {
   formatAttachmentSize,
@@ -92,20 +92,12 @@ export function AttachmentPreviewModal({
           }}
           className="flex-row items-center justify-between px-5 pb-3.5 gap-3"
         >
-          <Pressable
+          <LiquidGlassCircleButton
+            icon="close"
+            size={36}
             onPress={onClose}
-            hitSlop={10}
-            style={{
-              backgroundColor: isDark
-                ? "rgba(255,255,255,0.10)"
-                : "rgba(0,0,0,0.06)",
-            }}
-            className="w-8 h-8 rounded-full items-center justify-center"
-            accessibilityRole="button"
             accessibilityLabel="Close attachment preview"
-          >
-            <X size={16} color={textPrimary} />
-          </Pressable>
+          />
 
           <View className="flex-1 items-center">
             <Text

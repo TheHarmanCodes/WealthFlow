@@ -1,0 +1,7 @@
+import * as React from "react";
+import Svg, { G, Path, Defs, ClipPath } from "react-native-svg";
+import type { SvgProps } from "react-native-svg";
+import { memo } from "react";
+const SvgDbs = (props: SvgProps) => <Svg fill="none" viewBox="0 0 24 24" {...props}><G fillRule="evenodd" clipPath="url(#dbs_svg__clip0_45_4164)" clipRule="evenodd"><Path fill="#fff" d="M4.07 20h15.86V4H4.07z" /><Path fill="#F33" d="m19.41 19.5-5.75-4.87s-.78-.77-1.66-.77-1.66.77-1.66.77L4.6 19.5l-.02-.01 4.83-5.81s.76-.79.76-1.68-.76-1.67-.76-1.67L4.57 4.5l.02-.02 5.75 4.88s.78.77 1.66.77 1.65-.77 1.65-.77l5.76-4.88.02.03-4.83 5.8s-.76.8-.76 1.68c0 .9.76 1.68.76 1.68l4.83 5.8zm2.7-7.5c0-1.58.06-3 1.21-5.47.34-.72 1.08-1.78-.01-3a2 2 0 0 0-2.57-.35c.39-.69.53-1.7-.35-2.6-1.22-1.1-2.26-.36-2.97-.02A11 11 0 0 1 12 1.8 10.7 10.7 0 0 1 6.59.56C5.87.22 4.82-.52 3.6.58c-.88.9-.73 1.91-.34 2.6a2 2 0 0 0-2.58.35c-1.08 1.23-.33 2.27 0 3A11 11 0 0 1 1.9 12c0 1.58-.06 3-1.22 5.47-.33.72-1.08 1.78.01 3 .89.9 1.9.75 2.58.36-.4.68-.54 1.7.34 2.59 1.21 1.1 2.26.36 2.98.02A11 11 0 0 1 12 22.2c1.57 0 2.96.07 5.42 1.24.7.34 1.75 1.08 2.97-.02.88-.89.73-1.9.34-2.6a2 2 0 0 0 2.57-.35c1.1-1.22.36-2.28.02-3A11 11 0 0 1 22.1 12" /></G><Defs><ClipPath id="dbs_svg__clip0_45_4164"><Path fill="#fff" d="M0 0h24v24H0z" /></ClipPath></Defs></Svg>;
+const Memo = memo(SvgDbs);
+export default Memo;

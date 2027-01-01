@@ -9,6 +9,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
+import { useConfirmDelete } from "@/components/ui/confirm-delete-provider";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
@@ -21,7 +22,6 @@ import {
   Pencil,
   ShieldCheck,
   Trash2,
-  X,
 } from "lucide-react-native";
 import { CategoryBadge } from "@/components/transactions/CategoryBadge";
 import { TransactionDetailSheet } from "@/components/transactions/TransactionDetailSheet";
@@ -103,7 +103,7 @@ function CardDetailBody({
     deleteAsset,
   } = useFinanceStore();
 
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { confirmDelete } = useConfirmDelete();
   const [deleting, setDeleting] = useState(false);
   const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
@@ -157,12 +157,30 @@ function CardDetailBody({
   const handleDeleteConfirm = async () => {
     if (deleting) return;
     setDeleting(true);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
-      () => {},
-    );
-    await deleteAsset(liveAsset.id);
-    setDeleting(false);
-    onClose();
+    try {
+      await deleteAsset(liveAsset.id);
+      onClose();
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handlePressDeleteCard = () => {
+    if (deleting) return;
+    confirmDelete({
+      title: `Remove ${liveAsset.name} from your wallet?`,
+      message:
+        "This deletes the card and its linked transactions from this device. Transfers with other accounts remain visible on those surviving accounts (shown as “From Deleted Account” or “To Deleted Account”).",
+      itemSummary: balancesHidden
+        ? undefined
+        : `${liveAsset.name} • ${formatMoney(
+            availableCredit,
+            liveAsset.currency,
+            { decimals: isWholeAmount(availableCredit) ? 0 : undefined },
+          )}`,
+      confirmLabel: "Delete Card",
+      onConfirm: handleDeleteConfirm,
+    });
   };
 
   const assetNameMap = new Map(assets.map((a) => [a.id, a.name]));
@@ -326,7 +344,6 @@ function CardDetailBody({
     );
   };
 
-  const iconColor = isDark ? "#FFFFFF" : "#000000";
   return (
     <View style={{ flex: 1, backgroundColor: bgColor }}>
       {/* Header with prominent Edit button on top-right */}
@@ -339,13 +356,11 @@ function CardDetailBody({
         className="flex-row items-center justify-between px-5 pb-3.5 gap-3"
       >
         <LiquidGlassCircleButton
+          icon="close"
+          size={36}
           onPress={onClose}
           accessibilityLabel="Close"
-          disableRipple
-          className="w-8 h-8"
-        >
-          <X size={18} color={iconColor} strokeWidth={2.2} />
-        </LiquidGlassCircleButton>
+        />
 
         <View className="flex-row items-center gap-2 flex-1 justify-center">
           <BrandLogoMark
@@ -631,81 +646,36 @@ function CardDetailBody({
         </View>
 
         {/* Delete Card Action */}
-        <View className="gap-3">
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setConfirmDelete((v) => !v);
-            }}
-            style={{
-              backgroundColor: groupBg,
-              borderColor: confirmDelete
-                ? "rgba(255, 59, 48, 0.45)"
-                : borderColor,
-              borderWidth: 1,
-            }}
-            className="h-12 rounded-2xl flex-row items-center justify-center gap-2 active:opacity-75"
-          >
-            <Trash2 size={16} color="#FF3B30" />
-            <Text className="text-[14px] font-jakarta-bold text-[#FF3B30]">
-              Delete Card
-            </Text>
-          </Pressable>
-
-          {confirmDelete && (
-            <View
-              style={{
-                backgroundColor: isDark ? "rgba(255, 59, 48, 0.14)" : "#FFEAEA",
-                borderColor: "rgba(255, 59, 48, 0.35)",
-                borderWidth: 1,
-              }}
-              className="rounded-2xl p-4 gap-3"
-            >
-              <Text
-                style={{ color: textPrimary }}
-                className="text-[14px] font-jakarta-semibold"
-              >
-                Remove {liveAsset.name} from your wallet?
-              </Text>
-              <Text
-                style={{ color: textMuted }}
-                className="text-[12px] font-jakarta leading-[17px]"
-              >
-                This deletes the card and its linked transactions from this
-                device. Transfers with other accounts remain visible on those
-                surviving accounts (shown as “From Deleted Account” or “To
-                Deleted Account”).
-              </Text>
-              <View className="flex-row gap-2.5">
-                <Pressable
-                  onPress={() => setConfirmDelete(false)}
-                  style={{
-                    backgroundColor: groupBg,
-                    borderColor,
-                    borderWidth: 1,
-                  }}
-                  className="flex-1 h-10 rounded-xl items-center justify-center"
-                >
-                  <Text
-                    style={{ color: textPrimary }}
-                    className="text-[13px] font-jakarta-semibold"
-                  >
-                    Cancel
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void handleDeleteConfirm()}
-                  disabled={deleting}
-                  className="flex-1 h-10 rounded-xl bg-[#FF3B30] items-center justify-center"
-                >
-                  <Text className="text-[13px] font-jakarta-bold text-white">
-                    {deleting ? "Deleting..." : "Confirm Delete"}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-        </View>
+        <Pressable
+          onPress={handlePressDeleteCard}
+          disabled={deleting}
+          accessibilityRole="button"
+          accessibilityLabel="Delete Card"
+          android_ripple={{
+            color: isDark
+              ? "rgba(255, 69, 58, 0.24)"
+              : "rgba(255, 59, 48, 0.16)",
+            borderless: false,
+            foreground: true,
+          }}
+          style={({ pressed }) => ({
+            backgroundColor: groupBg,
+            borderColor,
+            borderWidth: 1,
+            opacity:
+              deleting
+                ? 0.6
+                : Platform.OS !== "android" && pressed
+                  ? 0.75
+                  : 1,
+          })}
+          className="h-12 rounded-full overflow-hidden flex-row items-center justify-center gap-2"
+        >
+          <Trash2 size={16} color="#FF3B30" />
+          <Text className="text-[14px] font-jakarta-bold text-[#FF3B30]">
+            {deleting ? "Deleting..." : "Delete Card"}
+          </Text>
+        </Pressable>
 
         {/* Card Activity List */}
         <View>

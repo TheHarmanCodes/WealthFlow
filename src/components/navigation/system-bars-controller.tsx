@@ -294,6 +294,13 @@ export function useSystemBarOverride({
   }, [ctx, id, active, statusBarStyle, navigationBarStyle]);
 }
 
+export function useResolvedColorScheme(): "light" | "dark" {
+  const ctx = useContext(SystemBarsContext);
+  const osColorScheme = useColorScheme();
+  if (ctx) return ctx.resolvedColorScheme;
+  return osColorScheme === "dark" ? "dark" : "light";
+}
+
 /**
  * Triggers a SystemBarsController re-sync whenever a full-screen Modal opens or closes,
  * ensuring Android Activity & Dialog window flags never drift across Dialog lifecycles.

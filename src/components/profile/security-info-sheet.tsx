@@ -8,6 +8,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import * as Clipboard from "expo-clipboard";
 import { HapticsController as Haptics } from "@/utils/haptics";
@@ -22,7 +23,6 @@ import {
   MailCheck,
   RefreshCw,
   ShieldCheck,
-  X,
 } from "lucide-react-native";
 import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { ToastAlert } from "@/components/ui/toast-alert";
@@ -368,13 +368,12 @@ export function SecurityInfoSheet({ visible, onClose }: SecurityInfoSheetProps) 
               </View>
             </View>
 
-            <Pressable
+            <LiquidGlassCircleButton
+              icon="close"
+              size={36}
               onPress={() => requestClose()}
               accessibilityLabel="Close 2FA sheet"
-              className="w-8 h-8 rounded-full bg-black/[0.07] dark:bg-white/[0.12] items-center justify-center"
-            >
-              <X size={16} color={isDark ? "#FFFFFF" : "#000000"} />
-            </Pressable>
+            />
           </View>
 
           <View className="rounded-[18px] bg-white dark:bg-[#2C2C2E] p-4 mb-4">

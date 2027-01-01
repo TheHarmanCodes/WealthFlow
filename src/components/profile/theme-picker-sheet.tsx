@@ -2,7 +2,8 @@ import React from "react";
 import { Pressable, View, useColorScheme } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
 import { HapticsController as Haptics } from "@/utils/haptics";
-import { Check, Moon, Smartphone, Sun, X } from "lucide-react-native";
+import { Check, Moon, Smartphone, Sun } from "lucide-react-native";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { ThemePreference } from "@/lib/preferences";
 import { AnimatedBottomSheet } from "./animated-bottom-sheet";
 
@@ -61,13 +62,12 @@ export function ThemePickerSheet({
               </Text>
             </View>
 
-            <Pressable
+            <LiquidGlassCircleButton
+              icon="close"
+              size={36}
               onPress={() => requestClose()}
               accessibilityLabel="Close theme picker"
-              className="w-8 h-8 rounded-full bg-black/[0.07] dark:bg-white/[0.12] items-center justify-center"
-            >
-              <X size={16} color={isDark ? "#FFFFFF" : "#000000"} />
-            </Pressable>
+            />
           </View>
 
           <View className="rounded-[18px] overflow-hidden bg-white dark:bg-[#2C2C2E]">

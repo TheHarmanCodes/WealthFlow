@@ -9,6 +9,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
@@ -112,18 +113,12 @@ function AllTransactionsBody({
         }}
         className="flex-row items-center justify-between px-5 pb-3.5"
       >
-        <Pressable
+        <LiquidGlassCircleButton
+          icon="close"
+          size={36}
           onPress={onClose}
-          hitSlop={10}
-          style={{
-            backgroundColor: isDark
-              ? "rgba(255,255,255,0.10)"
-              : "rgba(0,0,0,0.06)",
-          }}
-          className="w-8 h-8 rounded-full items-center justify-center"
-        >
-          <X size={16} color={textPrimary} />
-        </Pressable>
+          accessibilityLabel="Close all transactions"
+        />
 
         <View className="items-center">
           <Text

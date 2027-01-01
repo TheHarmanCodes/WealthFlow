@@ -1,18 +1,34 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
   useColorScheme,
+  useWindowDimensions,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppText as Text } from "@/components/ui/app-text";
+import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { useConfirmDelete } from "@/components/ui/confirm-delete-provider";
+import {
+  useResolvedColorScheme,
+  useSystemBarOverride,
+  useSystemBarSyncOnVisibility,
+} from "@/components/navigation/system-bars-controller";
 import { BlurTargetView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { HapticsController as Haptics } from "@/utils/haptics";
+import {
+  HapticsController as Haptics,
+  hapticError,
+  hapticSelection,
+  hapticWarning,
+} from "@/utils/haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -218,9 +234,28 @@ export default function AppPreferencesScreen() {
     resetDataAndChangeCurrency,
   } = useFinanceStore();
 
+  const { confirmDelete } = useConfirmDelete();
+  const resolvedScheme = useResolvedColorScheme();
+  const isResolvedDark = resolvedScheme === "dark";
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
   const [currencyToast, setCurrencyToast] = useState<string | null>(null);
+  const [pendingWipeCurrency, setPendingWipeCurrency] = useState<string | null>(
+    null,
+  );
+  const [typedDeleteConfirm, setTypedDeleteConfirm] = useState("");
+  const [wipingData, setWipingData] = useState(false);
+  const [wipeError, setWipeError] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wipeModalOpen = Boolean(pendingWipeCurrency);
+
+  useSystemBarOverride({
+    id: "currency-wipe-step2-modal",
+    active: Platform.OS === "android" && wipeModalOpen,
+    statusBarStyle: "light",
+  });
+  useSystemBarSyncOnVisibility(wipeModalOpen);
 
   useEffect(() => {
     return () => {
@@ -267,29 +302,85 @@ export default function AppPreferencesScreen() {
         return;
       }
 
-      Alert.alert(
-        `Change Currency to ${nextMeta.code} (${nextMeta.symbol})?`,
-        `WealthFlow tracks exact amounts without currency conversion. Switching to ${nextMeta.code} will permanently delete all existing Wallet cards, transactions, transfers, and saved receipts for this account so your totals stay accurate.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Clear Data & Switch",
-            style: "destructive",
-            onPress: () => {
-              void applySwitch();
-            },
-          },
-        ],
-      );
+      confirmDelete({
+        title: `Change Currency to ${nextMeta.code} (${nextMeta.symbol})?`,
+        message: `WealthFlow tracks exact amounts without currency conversion. Switching to ${nextMeta.code} will permanently delete all existing Wallet cards, transactions, transfers, and saved receipts for this account so your totals stay accurate.\n\nYou will be asked to type DELETE on the next step to confirm.`,
+        itemSummary: `${assets.length} card${assets.length === 1 ? "" : "s"} · ${transactions.length} transaction${transactions.length === 1 ? "" : "s"}`,
+        destructiveTone: "warning",
+        confirmLabel: "Continue",
+        cancelLabel: "Cancel",
+        onConfirm: () => {
+          setTypedDeleteConfirm("");
+          setWipeError(null);
+          // Slight delay on Android so step 1 modal exit finishes cleanly before step 2 opens
+          if (Platform.OS === "ios") {
+            setPendingWipeCurrency(normalized);
+          } else {
+            setTimeout(() => setPendingWipeCurrency(normalized), 160);
+          }
+        },
+      });
     },
     [
       assets.length,
+      confirmDelete,
       currency,
       resetDataAndChangeCurrency,
       showCurrencyToast,
       transactions.length,
     ],
   );
+
+  const handleCloseWipeModal = useCallback(() => {
+    if (wipingData) return;
+    hapticSelection();
+    setPendingWipeCurrency(null);
+    setTypedDeleteConfirm("");
+    setWipeError(null);
+  }, [wipingData]);
+
+  const handleConfirmTypedWipe = useCallback(async () => {
+    if (!pendingWipeCurrency || wipingData) return;
+    if (typedDeleteConfirm.trim().toUpperCase() !== "DELETE") return;
+
+    const nextMeta = getCurrencyMeta(pendingWipeCurrency);
+    setWipingData(true);
+    setWipeError(null);
+    hapticWarning();
+    try {
+      await resetDataAndChangeCurrency(pendingWipeCurrency);
+      setPendingWipeCurrency(null);
+      setTypedDeleteConfirm("");
+      await Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      ).catch(() => {});
+      showCurrencyToast(
+        `Primary currency switched to ${nextMeta.code} (${nextMeta.symbol})`,
+      );
+    } catch (err) {
+      hapticError();
+      setWipeError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "Something went wrong while updating your currency.",
+      );
+    } finally {
+      setWipingData(false);
+    }
+  }, [
+    pendingWipeCurrency,
+    resetDataAndChangeCurrency,
+    showCurrencyToast,
+    typedDeleteConfirm,
+    wipingData,
+  ]);
+
+  const pendingWipeMeta = pendingWipeCurrency
+    ? getCurrencyMeta(pendingWipeCurrency)
+    : null;
+  const isDeleteTextValid =
+    typedDeleteConfirm.trim().toUpperCase() === "DELETE";
+  const shouldStackWipeButtons = fontScale > 1.25 || windowWidth < 360;
 
   const activeCurrencyMeta = getCurrencyMeta(currency);
 
@@ -1014,6 +1105,217 @@ export default function AppPreferencesScreen() {
           void handleSelectPrimaryCurrency(code);
         }}
       />
+
+      {/* Step 2 Full-Data Wipe Confirmation Modal (requires typed "DELETE") */}
+      <Modal
+        visible={wipeModalOpen}
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        animationType="fade"
+        onRequestClose={handleCloseWipeModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 24,
+            backgroundColor: isResolvedDark
+              ? "rgba(0, 0, 0, 0.64)"
+              : "rgba(0, 0, 0, 0.46)",
+          }}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={handleCloseWipeModal}
+            disabled={wipingData}
+            accessibilityLabel="Dismiss final confirmation"
+          />
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 348,
+              borderRadius: 28,
+              borderCurve: "continuous",
+              borderWidth: StyleSheet.hairlineWidth,
+              backgroundColor: isResolvedDark ? "#1C1C1E" : "#FFFFFF",
+              borderColor: isResolvedDark
+                ? "rgba(255, 255, 255, 0.12)"
+                : "rgba(0, 0, 0, 0.06)",
+              paddingHorizontal: 20,
+              paddingTop: 22,
+              paddingBottom: 20,
+              gap: 14,
+            }}
+          >
+            <View className="gap-1.5">
+              <Text
+                style={{
+                  color: isResolvedDark ? "#FFFFFF" : "#000000",
+                  textAlign: "center",
+                }}
+                className="text-[18px] font-jakarta-bold leading-[24px]"
+              >
+                Final Confirmation
+              </Text>
+              <Text
+                style={{
+                  color: isResolvedDark ? "#EBEBF5B3" : "#3C3C43CC",
+                  textAlign: "center",
+                }}
+                className="text-[13.5px] font-jakarta-regular leading-[19px]"
+              >
+                Type{" "}
+                <Text
+                  style={{ color: isResolvedDark ? "#FF453A" : "#FF3B30" }}
+                  className="font-jakarta-bold"
+                >
+                  DELETE
+                </Text>{" "}
+                to permanently erase all local cards, transactions, transfers,
+                and receipts and switch to{" "}
+                {pendingWipeMeta
+                  ? `${pendingWipeMeta.code} (${pendingWipeMeta.symbol})`
+                  : "the new currency"}
+                .
+              </Text>
+            </View>
+
+            <TextInput
+              value={typedDeleteConfirm}
+              onChangeText={(val) => {
+                setTypedDeleteConfirm(val);
+                if (wipeError) setWipeError(null);
+              }}
+              placeholder="Type DELETE"
+              placeholderTextColor={isResolvedDark ? "#8E8E93" : "#9CA3AF"}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!wipingData}
+              accessibilityLabel="Type DELETE to confirm"
+              style={{
+                backgroundColor: isResolvedDark ? "#2C2C2E" : "#F2F2F7",
+                color: isResolvedDark ? "#FFFFFF" : "#000000",
+                borderColor: isResolvedDark
+                  ? "rgba(255, 255, 255, 0.14)"
+                  : "rgba(0, 0, 0, 0.08)",
+                borderWidth: StyleSheet.hairlineWidth,
+                borderRadius: 14,
+                minHeight: 48,
+                paddingHorizontal: 14,
+                fontSize: 15,
+                textAlign: "center",
+              }}
+            />
+
+            {wipeError ? (
+              <Text
+                style={{
+                  color: isResolvedDark ? "#FF453A" : "#FF3B30",
+                  textAlign: "center",
+                }}
+                className="text-[13px] font-jakarta-medium"
+              >
+                {wipeError}
+              </Text>
+            ) : null}
+
+            <View
+              style={{
+                flexDirection: shouldStackWipeButtons ? "column" : "row",
+                gap: 10,
+              }}
+            >
+              <Pressable
+                onPress={handleCloseWipeModal}
+                disabled={wipingData}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel currency wipe"
+                android_ripple={{
+                  color: isResolvedDark
+                    ? "rgba(255, 255, 255, 0.16)"
+                    : "rgba(0, 0, 0, 0.10)",
+                  borderless: false,
+                  foreground: true,
+                }}
+                style={({ pressed }) => ({
+                  flex: shouldStackWipeButtons ? undefined : 1,
+                  width: shouldStackWipeButtons ? "100%" : undefined,
+                  minHeight: 48,
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  borderRadius: 999,
+                  overflow: "hidden",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: isResolvedDark ? "#2C2C2E" : "#F2F2F7",
+                  opacity:
+                    wipingData
+                      ? 0.55
+                      : Platform.OS !== "android" && pressed
+                        ? 0.78
+                        : 1,
+                })}
+              >
+                <Text
+                  style={{ color: isResolvedDark ? "#FFFFFF" : "#000000" }}
+                  className="text-[15px] font-jakarta-semibold"
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => void handleConfirmTypedWipe()}
+                disabled={!isDeleteTextValid || wipingData}
+                accessibilityRole="button"
+                accessibilityLabel="Clear Data and Switch"
+                android_ripple={{
+                  color: "rgba(255, 255, 255, 0.24)",
+                  borderless: false,
+                  foreground: true,
+                }}
+                style={({ pressed }) => ({
+                  flex: shouldStackWipeButtons ? undefined : 1,
+                  width: shouldStackWipeButtons ? "100%" : undefined,
+                  minHeight: 48,
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  borderRadius: 999,
+                  overflow: "hidden",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor:
+                    isDeleteTextValid && !wipingData
+                      ? isResolvedDark
+                        ? "#FF453A"
+                        : "#FF3B30"
+                      : isResolvedDark
+                        ? "rgba(255, 69, 58, 0.28)"
+                        : "rgba(255, 59, 48, 0.30)",
+                  opacity: Platform.OS !== "android" && pressed ? 0.82 : 1,
+                })}
+              >
+                {wipingData ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text
+                    style={{
+                      color: "#FFFFFF",
+                      textAlign: "center",
+                    }}
+                    className="text-[14.5px] font-jakarta-bold"
+                  >
+                    Clear & Switch
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {currencyToast && (
         <View

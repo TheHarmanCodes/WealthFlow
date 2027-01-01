@@ -5,15 +5,16 @@ import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
 import { ClerkLoaded, ClerkProvider, useAuth, useClerk } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { useFonts } from "expo-font";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef } from "react";
-import { AppState, Platform, View, useColorScheme } from "react-native";
+import { AppState, Platform, Pressable, Text, View, useColorScheme } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { BiometricLockOverlay } from "@/components/profile/biometric-lock-overlay";
 import { CurrencyOnboardingModal } from "@/components/CurrencyOnboardingModal";
 import { SystemBarsProvider } from "@/components/navigation/system-bars-controller";
+import { ConfirmDeleteProvider } from "@/components/ui/confirm-delete-provider";
 import { cleanupPendingBackupCodesPdfs } from "@/lib/backup-codes-pdf";
 import { FontPreferenceProvider } from "@/lib/font-preference-context";
 import { ensureNotificationHandler } from "@/lib/notifications";
@@ -132,6 +133,71 @@ const ANDROID_INTER_FONTS: Parameters<typeof useFonts>[0] =
       }
     : {};
 
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: "#0B0F17",
+        justifyContent: "center",
+        alignItems: "center",
+        padding: 24,
+      }}
+    >
+      <View
+        style={{
+          width: "100%",
+          maxWidth: 420,
+          backgroundColor: "#141A24",
+          borderRadius: 16,
+          padding: 20,
+          borderWidth: 1,
+          borderColor: "#263042",
+        }}
+      >
+        <Text
+          style={{
+            color: "#FFFFFF",
+            fontSize: 18,
+            fontWeight: "700",
+            marginBottom: 8,
+          }}
+        >
+          Something went wrong
+        </Text>
+        <Text
+          style={{
+            color: "#B4BFCE",
+            fontSize: 14,
+            lineHeight: 20,
+            marginBottom: 16,
+          }}
+          numberOfLines={6}
+        >
+          {error?.message || "An unexpected error occurred while loading WealthFlow."}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            void retry();
+          }}
+          style={({ pressed }) => ({
+            backgroundColor: pressed ? "#1A73C9" : "#208AEF",
+            borderRadius: 10,
+            paddingVertical: 12,
+            paddingHorizontal: 16,
+            alignItems: "center",
+          })}
+        >
+          <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "600" }}>
+            Try Again
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const isDark = useColorScheme() === "dark";
   const [loaded, error] = useFonts(ANDROID_INTER_FONTS);
@@ -157,33 +223,35 @@ export default function RootLayout() {
       <SystemBarsProvider>
         {ready ? (
           <FontPreferenceProvider interLoaded={interLoaded}>
-            <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-              <ClerkLoaded>
-                <FinanceProvider>
-                  <AuthBiometricGate>
-                    <Stack
-                      screenOptions={{
-                        headerShown: false,
-                        contentStyle: {
-                          backgroundColor: isDark ? "#000000" : "#FFFFFF",
-                        },
-                      }}
-                    >
-                      <Stack.Screen name="index" />
-                      <Stack.Screen name="(auth)" />
-                      <Stack.Screen name="(tabs)" />
-                      <Stack.Screen name="legal" />
-                      <Stack.Screen name="help" />
-                      <Stack.Screen name="app-preferences" />
-                      <Stack.Screen name="customization" />
-                      <Stack.Screen name="transactions" />
-                      <Stack.Screen name="tax" />
-                      <Stack.Screen name="sso-callback" />
-                    </Stack>
-                  </AuthBiometricGate>
-                </FinanceProvider>
-              </ClerkLoaded>
-            </ClerkProvider>
+            <ConfirmDeleteProvider>
+              <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+                <ClerkLoaded>
+                  <FinanceProvider>
+                    <AuthBiometricGate>
+                      <Stack
+                        screenOptions={{
+                          headerShown: false,
+                          contentStyle: {
+                            backgroundColor: isDark ? "#000000" : "#FFFFFF",
+                          },
+                        }}
+                      >
+                        <Stack.Screen name="index" />
+                        <Stack.Screen name="(auth)" />
+                        <Stack.Screen name="(tabs)" />
+                        <Stack.Screen name="legal" />
+                        <Stack.Screen name="help" />
+                        <Stack.Screen name="app-preferences" />
+                        <Stack.Screen name="customization" />
+                        <Stack.Screen name="transactions" />
+                        <Stack.Screen name="tax" />
+                        <Stack.Screen name="sso-callback" />
+                      </Stack>
+                    </AuthBiometricGate>
+                  </FinanceProvider>
+                </ClerkLoaded>
+              </ClerkProvider>
+            </ConfirmDeleteProvider>
           </FontPreferenceProvider>
         ) : null}
       </SystemBarsProvider>

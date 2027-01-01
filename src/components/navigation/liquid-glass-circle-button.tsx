@@ -1,13 +1,13 @@
 import React from "react";
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  useColorScheme,
-} from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { BlurView } from "expo-blur";
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import {
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
+import { SymbolView } from "expo-symbols";
+import { X } from "lucide-react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -16,7 +16,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { usePreferences } from "@/lib/preferences";
+import { useResolvedColorScheme } from "@/components/navigation/system-bars-controller";
 import { cn } from "@/lib/cn";
+import { hapticSelection } from "@/utils/haptics";
 
 // Navbar-matched ripple & glass constants
 const BUTTON_RIPPLE_SIZE = 54;
@@ -27,6 +29,15 @@ const FADE_OUT_MS = 350;
 
 const RIPPLE_GREY_LIGHT = "rgba(0, 0, 0, 0.08)";
 const RIPPLE_GREY_DARK = "rgba(255, 255, 255, 0.12)";
+
+function canUseNativeIosLiquidGlass(): boolean {
+  if (Platform.OS !== "ios") return false;
+  try {
+    return isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
+  } catch {
+    return false;
+  }
+}
 
 export function useGlassRipple(isDark: boolean) {
   const rippleOpacity = useSharedValue(0);
@@ -87,21 +98,35 @@ export interface LiquidGlassSurfaceProps {
 
 /**
  * Platform-aware Liquid Glass background layer:
- * - iOS (when native Liquid Glass is available): uses system GlassView controlled by device settings.
- * - Android / fallback: uses expo-blur BlurView driven by user's glassBlurIntensity preference.
+ * - iOS 26+ (when native Liquid Glass API is available): uses system GlassView.
+ * - iOS 18 and earlier / Android: uses expo-blur BlurView with dimezisBlurViewSdk31Plus.
+ *   When no `blurTarget` is supplied on Android (e.g., modal headers), uses a crisp
+ *   elevated translucent fallback fill so icons remain sharp with zero #55960 issue.
  */
-// 1. Inside LiquidGlassSurface
 export function LiquidGlassSurface({
   blurTarget,
   intensityOverride,
   tintAlphaLight = 0.46,
-  tintAlphaDark = 0.92, // ↑ was 0.48 — deepens the dark glass fill
+  tintAlphaDark = 0.92,
   interactive = false,
 }: LiquidGlassSurfaceProps) {
-  const isDark = useColorScheme() === "dark";
+  const isDark = useResolvedColorScheme() === "dark";
   const { prefs } = usePreferences();
-  const useNativeIosGlass = Platform.OS === "ios" && isLiquidGlassAvailable();
+  const useNativeIosGlass = canUseNativeIosLiquidGlass();
   const intensity = intensityOverride ?? prefs.glassBlurIntensity;
+  const isLegacyAndroidBlurFallback =
+    Platform.OS === "android" &&
+    typeof Platform.Version === "number" &&
+    Platform.Version < 31;
+  const hasNoAndroidBlurTarget = Platform.OS === "android" && !blurTarget;
+  const effectiveTintLight =
+    isLegacyAndroidBlurFallback || hasNoAndroidBlurTarget
+      ? Math.max(tintAlphaLight, 0.90)
+      : tintAlphaLight;
+  const effectiveTintDark =
+    isLegacyAndroidBlurFallback || hasNoAndroidBlurTarget
+      ? Math.max(tintAlphaDark, 0.86)
+      : tintAlphaDark;
 
   if (useNativeIosGlass) {
     return (
@@ -118,8 +143,8 @@ export function LiquidGlassSurface({
     <>
       <BlurView
         intensity={intensity}
-        tint={isDark ? "dark" : "systemMaterialLight"} // ← "dark" removes the grey material wash
-        blurMethod={blurTarget ? "dimezisBlurView" : "none"}
+        tint={isDark ? "dark" : "systemMaterialLight"}
+        blurMethod={blurTarget ? "dimezisBlurViewSdk31Plus" : "none"}
         blurTarget={blurTarget}
         style={StyleSheet.absoluteFill}
       />
@@ -128,8 +153,8 @@ export function LiquidGlassSurface({
           StyleSheet.absoluteFill,
           {
             backgroundColor: isDark
-              ? `rgba(22, 22, 24, ${tintAlphaDark})` // ← deeper charcoal base
-              : `rgba(255, 255, 255, ${tintAlphaLight})`,
+              ? `rgba(28, 28, 32, ${effectiveTintDark})`
+              : `rgba(255, 255, 255, ${effectiveTintLight})`,
           },
         ]}
       />
@@ -144,13 +169,23 @@ export interface LiquidGlassCircleButtonProps {
   intensityOverride?: number;
   buttonRef?: React.RefObject<React.ComponentRef<typeof View> | null>;
   disableRipple?: boolean;
-  children: React.ReactNode;
+  /** Built-in close icon ("xmark" SF Symbol on iOS Liquid Glass, Lucide X elsewhere). */
+  icon?: "close";
+  iconSize?: number;
+  /** Button diameter in dp/pt (defaults to 40 when omitted and no className override). */
+  size?: number;
+  hitSlop?: number;
+  testID?: string;
+  children?: React.ReactNode;
   className?: string;
 }
 
 /**
- * Reusable 40×40 circular Liquid Glass button with unclipped touch ripple,
- * adaptive platform blur/glass, and hairline border ring.
+ * Reusable circular Liquid Glass button with:
+ * - iOS 26+: genuine native Apple Liquid Glass (GlassView + SF Symbol xmark when icon="close")
+ * - iOS <=18: UIVisualEffectView BlurView fallback
+ * - Android: frosted circle with hairline border + pure native android_ripple
+ *   (or existing unclipped ripple when children/custom header ring are used).
  */
 export function LiquidGlassCircleButton({
   onPress,
@@ -159,24 +194,60 @@ export function LiquidGlassCircleButton({
   intensityOverride,
   buttonRef,
   disableRipple = false,
+  icon,
+  iconSize,
+  size,
+  hitSlop = 8,
+  testID,
   children,
   className,
 }: LiquidGlassCircleButtonProps) {
-  const isDark = useColorScheme() === "dark";
+  const isDark = useResolvedColorScheme() === "dark";
   const { handlePressIn, handlePressOut, rippleStyle } = useGlassRipple(isDark);
-  const useNativeIosGlass = Platform.OS === "ios" && isLiquidGlassAvailable();
+  const useNativeIosGlass = canUseNativeIosLiquidGlass();
+  const isAndroid = Platform.OS === "android";
+  const iconColor = isDark ? "#FFFFFF" : "#000000";
+  const resolvedIconSize = iconSize ?? (size && size <= 36 ? 16 : 18);
+  const useAndroidNativeRipple = isAndroid && Boolean(icon) && !disableRipple;
+  const androidRippleColor = isDark ? RIPPLE_GREY_DARK : RIPPLE_GREY_LIGHT;
+
+  const sizeStyle = size ? { width: size, height: size } : undefined;
+
+  const handlePress = () => {
+    if (icon === "close") {
+      hapticSelection();
+    }
+    onPress();
+  };
+
+  const content =
+    children ??
+    (icon === "close" ? (
+      Platform.OS === "ios" ? (
+        <SymbolView
+          name="xmark"
+          size={resolvedIconSize - 1}
+          tintColor={iconColor}
+          weight="semibold"
+        />
+      ) : (
+        <X size={resolvedIconSize} color={iconColor} strokeWidth={2.3} />
+      )
+    ) : null);
 
   return (
     <View
       ref={buttonRef}
       collapsable={false}
+      style={sizeStyle}
       className={cn(
-        "w-10 h-10 rounded-full items-center justify-center",
+        !size && "w-10 h-10",
+        "rounded-full items-center justify-center",
         className,
       )}
     >
-      {/* Unclipped circular touch ripple */}
-      {!disableRipple && (
+      {/* Unclipped circular touch ripple (used for existing header/ring buttons) */}
+      {!disableRipple && !useAndroidNativeRipple && (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -192,11 +263,31 @@ export function LiquidGlassCircleButton({
       )}
 
       <Pressable
+        testID={testID}
+        hitSlop={hitSlop}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        onPressIn={disableRipple ? undefined : handlePressIn}
-        onPressOut={disableRipple ? undefined : handlePressOut}
-        onPress={onPress}
+        android_ripple={
+          useAndroidNativeRipple
+            ? {
+                color: androidRippleColor,
+                borderless: false,
+                foreground: true,
+              }
+            : undefined
+        }
+        onPressIn={
+          disableRipple || useAndroidNativeRipple ? undefined : handlePressIn
+        }
+        onPressOut={
+          disableRipple || useAndroidNativeRipple ? undefined : handlePressOut
+        }
+        onPress={handlePress}
+        style={
+          useAndroidNativeRipple
+            ? { overflow: "hidden" }
+            : undefined
+        }
         className="w-full h-full rounded-full items-center justify-center"
       >
         <View
@@ -210,7 +301,7 @@ export function LiquidGlassCircleButton({
           />
         </View>
 
-        {children}
+        {content}
       </Pressable>
 
       {/* Hairline border ring (iOS GlassView renders its own specular edge) */}
@@ -219,8 +310,8 @@ export function LiquidGlassCircleButton({
           pointerEvents="none"
           style={{
             borderColor: isDark
-              ? "rgba(255, 255, 255, 0.16)"
-              : "rgba(0, 0, 0, 0.08)",
+              ? "rgba(255, 255, 255, 0.18)"
+              : "rgba(0, 0, 0, 0.10)",
           }}
           className="absolute inset-0 rounded-full border"
         />

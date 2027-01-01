@@ -1,0 +1,7 @@
+import * as React from "react";
+import Svg, { G, Path, Defs, ClipPath } from "react-native-svg";
+import type { SvgProps } from "react-native-svg";
+import { memo } from "react";
+const SvgCentralbank = (props: SvgProps) => <Svg fill="none" viewBox="0 0 24 24" {...props}><G clipPath="url(#centralbank_svg__clip0_45_4160)"><Path fill="#CE0F3E" fillRule="evenodd" d="M21.79 11.75 15.94 6l-1.4.01H12.2v-.68l2.34-.02 1.43-.02 6.27 6.38zm-1.92.03-3.93-3.82h-1.4l-2.33.01v-.69l2.33-.02 1.43-.01 4.36 4.47zm-5.33 8.44-2.16 2.14-.07-.45 2.23-2.3 3.48-3.58v-3.77h.67l.03 3.8zm0-2.58 1.54-1.61v-3.77h.67l.04 3.8-2.25 2.22-2.2 2.16-.06-.45zM9.68 13.2l-1.24-1.3 1.24-1.23 2.54-2.5 2.32 2.45 1.33 1.4-1.33 1.33-2.46 2.4zm0 5.59H8.24l-6.26-6.37.45-.06 5.84 5.73h3.74v.67zm-5.35-6.46 3.94 3.81h3.74v.68l-2.33.02-1.45.02-4.35-4.47zm7.6-8.21L9.68 6.46 8.13 8.07v3.76h-.67l-.03-3.79 2.25-2.22 2.19-2.16zm-2.25-.24 2.16-2.14.06.45-2.22 2.3L6.2 8.07v3.76h-.68L5.5 8.04zm6.42.26V0l-4.16.01-2.26 2.4L4.39 8H.42v4.06l7.68 8V24H12l2.54-2.55 5.2-5.25h3.84v-4.46z" clipRule="evenodd" /></G><Defs><ClipPath id="centralbank_svg__clip0_45_4160"><Path fill="#fff" d="M0 0h24v24H0z" /></ClipPath></Defs></Svg>;
+const Memo = memo(SvgCentralbank);
+export default Memo;

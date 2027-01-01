@@ -3,10 +3,10 @@ import {
   Linking,
   Pressable,
   View,
-  useColorScheme,
 } from "react-native";
 import { formatMoney } from "@/utils/currency";
 import { AppText as Text } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import {
   Bell,
@@ -15,7 +15,6 @@ import {
   Settings,
   ShieldAlert,
   TrendingUp,
-  X,
 } from "lucide-react-native";
 import { PillSwitch } from "@/components/ui/pill-switch";
 import { PushPermissionState } from "@/lib/notifications";
@@ -51,7 +50,6 @@ export function NotificationPermissionSheet({
   onDisableInApp,
   onDismiss,
 }: NotificationPermissionSheetProps) {
-  const isDark = useColorScheme() === "dark";
   const [submitting, setSubmitting] = useState(false);
 
   const isGranted = permissionState === "granted";
@@ -99,13 +97,12 @@ export function NotificationPermissionSheet({
                 </View>
               </View>
 
-              <Pressable
+              <LiquidGlassCircleButton
+                icon="close"
+                size={36}
                 onPress={() => requestClose()}
                 accessibilityLabel="Close notification sheet"
-                className="w-8 h-8 rounded-full bg-black/[0.07] dark:bg-white/[0.12] items-center justify-center"
-              >
-                <X size={16} color={isDark ? "#FFFFFF" : "#000000"} />
-              </Pressable>
+              />
             </View>
 
             {/* Creative WealthFlow Notification Preview */}

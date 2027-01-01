@@ -1,21 +1,21 @@
 import { formatMoney as formatCurrencyMoney, isWholeAmount } from "@/utils/currency";
+import {
+  WALLET_BRANDS,
+  type WalletBrandCategory,
+  type WalletBrandFilter,
+  type WalletBrandId,
+  type WalletBrandMeta,
+} from "@/utils/wallet-brand-catalog";
+
+export {
+  WALLET_BRANDS,
+  type WalletBrandCategory,
+  type WalletBrandFilter,
+  type WalletBrandId,
+  type WalletBrandMeta,
+};
 
 export type WalletAssetType = "bank" | "credit" | "cash" | "wallet";
-
-export type WalletBrandId =
-  | "visa"
-  | "mastercard"
-  | "rupay"
-  | "amex"
-  | "sbi"
-  | "hdfc"
-  | "icici"
-  | "axis"
-  | "kotak"
-  | "cash"
-  | "upi"
-  | "wallet"
-  | "custom";
 
 export type WalletThemeId =
   | "appleTitanium"
@@ -295,101 +295,6 @@ export const WALLET_THEMES: Record<WalletThemeId, WalletThemeConfig> = {
 
 export const WALLET_THEME_LIST: WalletThemeConfig[] =
   Object.values(WALLET_THEMES);
-
-export interface WalletBrandMeta {
-  id: WalletBrandId;
-  label: string;
-  shortLabel: string;
-  category: "network" | "bank" | "cash" | "digital";
-  keywords: string;
-}
-
-export const WALLET_BRANDS: WalletBrandMeta[] = [
-  {
-    id: "visa",
-    label: "Visa",
-    shortLabel: "VISA",
-    category: "network",
-    keywords: "visa card debit credit",
-  },
-  {
-    id: "mastercard",
-    label: "Mastercard",
-    shortLabel: "MC",
-    category: "network",
-    keywords: "mastercard debit credit",
-  },
-  {
-    id: "rupay",
-    label: "RuPay",
-    shortLabel: "RuPay",
-    category: "network",
-    keywords: "rupay npci india debit credit",
-  },
-  {
-    id: "amex",
-    label: "American Express",
-    shortLabel: "AMEX",
-    category: "network",
-    keywords: "amex american express credit",
-  },
-  {
-    id: "hdfc",
-    label: "HDFC Bank",
-    shortLabel: "HDFC",
-    category: "bank",
-    keywords: "hdfc millennia regalia bank",
-  },
-  {
-    id: "sbi",
-    label: "State Bank of India",
-    shortLabel: "SBI",
-    category: "bank",
-    keywords: "sbi state bank india",
-  },
-  {
-    id: "icici",
-    label: "ICICI Bank",
-    shortLabel: "ICICI",
-    category: "bank",
-    keywords: "icici coral amazon bank",
-  },
-  {
-    id: "axis",
-    label: "Axis Bank",
-    shortLabel: "AXIS",
-    category: "bank",
-    keywords: "axis flipkart ace bank",
-  },
-  {
-    id: "kotak",
-    label: "Kotak Mahindra",
-    shortLabel: "KOTAK",
-    category: "bank",
-    keywords: "kotak 811 mahindra bank",
-  },
-  {
-    id: "upi",
-    label: "UPI Lite / Account",
-    shortLabel: "UPI",
-    category: "digital",
-    keywords: "upi gpay phonepe paytm digital",
-  },
-  {
-    id: "cash",
-    label: "Physical Cash",
-    shortLabel: "CASH",
-    category: "cash",
-    keywords: "cash wallet notes currency",
-  },
-  {
-    id: "wallet",
-    label: "Digital Wallet",
-    shortLabel: "WALLET",
-    category: "digital",
-    keywords: "digital wallet apple pay",
-  },
-];
 
 export function formatMoney(
   amount: number,

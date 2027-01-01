@@ -1,5 +1,6 @@
 import { HapticsController as Haptics } from "@/utils/haptics";
-import { Maximize2, X } from "lucide-react-native";
+import { Maximize2 } from "lucide-react-native";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
@@ -774,24 +775,12 @@ export function StatsTrendChart({
                   </View>
                 )}
 
-                <Pressable
-                  onPress={() => {
-                    Haptics.impactAsync(
-                      Haptics.ImpactFeedbackStyle.Light,
-                    ).catch(() => {});
-                    setFullscreenOpen(false);
-                  }}
-                  style={{
-                    backgroundColor: cardBg,
-                    borderColor,
-                    borderWidth: 1,
-                  }}
-                  className="w-10 h-10 rounded-full items-center justify-center active:opacity-75"
-                  accessibilityRole="button"
+                <LiquidGlassCircleButton
+                  icon="close"
+                  size={40}
+                  onPress={() => setFullscreenOpen(false)}
                   accessibilityLabel="Close fullscreen chart"
-                >
-                  <X size={18} color={textPrimary} strokeWidth={2.3} />
-                </Pressable>
+                />
               </View>
             </View>
 

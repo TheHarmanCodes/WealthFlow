@@ -1,7 +1,6 @@
 import { HapticsController as Haptics } from "@/utils/haptics";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -13,6 +12,8 @@ import {
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
+import { useConfirmDelete } from "@/components/ui/confirm-delete-provider";
 import { BlurView } from "expo-blur";
 import {
   Gesture,
@@ -76,81 +77,18 @@ function classifySessionDate(sessionDate: string): DateGroupKey {
 }
 
 function LiquidGlassRingCloseButton({
-  isDark,
   onPress,
 }: {
   isDark: boolean;
   onPress: () => void;
 }) {
-  const scale = useSharedValue(1);
-  const glowOpacity = useSharedValue(0);
-
-  const ringAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }],
-  }));
-
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: glowOpacity.get(),
-  }));
-
-  const handlePressIn = () => {
-    scale.set(withSpring(0.9, { duration: 150, dampingRatio: 0.85 }));
-    glowOpacity.set(withTiming(1, { duration: 120, easing: EASE_OUT }));
-  };
-
-  const handlePressOut = () => {
-    scale.set(withSpring(1, { duration: 220, dampingRatio: 0.82 }));
-    glowOpacity.set(withTiming(0, { duration: 220, easing: EASE_OUT }));
-  };
-
   return (
-    <Pressable
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      onPress={() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        onPress();
-      }}
-      hitSlop={8}
-      accessibilityRole="button"
+    <LiquidGlassCircleButton
+      icon="close"
+      size={38}
+      onPress={onPress}
       accessibilityLabel="Close chat history"
-    >
-      <Animated.View
-        style={ringAnimatedStyle}
-        className="w-10 h-10 rounded-full overflow-hidden items-center justify-center border-[1.5px] border-white/25 dark:border-white/20"
-      >
-        <BlurView
-          intensity={75}
-          tint={isDark ? "dark" : "light"}
-          style={StyleSheet.absoluteFill}
-        />
-        <View
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          className="bg-white/60 dark:bg-white/[0.10]"
-        />
-        {/* Inner specular highlight ring */}
-        <View
-          pointerEvents="none"
-          style={{
-            borderColor: isDark
-              ? "rgba(255,255,255,0.28)"
-              : "rgba(255,255,255,0.75)",
-          }}
-          className="absolute inset-[2px] rounded-full border"
-        />
-        {/* Press glow pulse layer */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: "rgba(0, 122, 255, 0.22)" },
-            glowStyle,
-          ]}
-        />
-        <X size={16} color={isDark ? "#FFFFFF" : "#111827"} strokeWidth={2.4} />
-      </Animated.View>
-    </Pressable>
+    />
   );
 }
 
@@ -325,20 +263,17 @@ function ChatHistoryDrawerBody({
   const textPrimary = isDark ? "#FFFFFF" : "#111827";
   const textMuted = isDark ? "#8E8E93" : "#6E6E73";
 
+  const { confirmDelete: openConfirmDelete } = useConfirmDelete();
+
   const confirmDelete = (session: AiChatSessionRecord) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    Alert.alert(
-      "Delete Conversation",
-      `Remove “${session.title}” and its uploaded attachments from this device?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => onDeleteSession(session.id),
-        },
-      ],
-    );
+    openConfirmDelete({
+      title: "Delete Conversation",
+      message: `Remove “${session.title}” and its uploaded attachments from this device?`,
+      confirmLabel: "Delete",
+      onConfirm: () => {
+        onDeleteSession(session.id);
+      },
+    });
   };
 
   return (
