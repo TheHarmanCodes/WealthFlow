@@ -20,6 +20,7 @@ import { FontPreferenceProvider } from "@/lib/font-preference-context";
 import { ensureNotificationHandler } from "@/lib/notifications";
 import {
   clearBiometricGraceWindow,
+  getSessionBiometricUnlocked,
   hydratePreferences,
   isWithinBiometricGraceWindow,
   setSessionBiometricUnlocked,
@@ -82,6 +83,9 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
   const showLock = Boolean(
     isSignedIn && hydrated && biometricEnabled && !isUnlocked,
   );
+  const isDeleteLocked = Boolean(
+    !isLoaded || !isSignedIn || awaitingLockDecision || showLock,
+  );
   const showCurrencyOnboarding = Boolean(
     isLoaded &&
       isSignedIn &&
@@ -103,14 +107,19 @@ function AuthBiometricGate({ children }: { children: React.ReactNode }) {
   const handleUnlock = useCallback(() => setUnlocked(true), [setUnlocked]);
   return (
     <View className="flex-1">
-      {awaitingLockDecision ? (
-        <View
-          className="flex-1"
-          style={{ backgroundColor: isDark ? "#000000" : "#FFFFFF" }}
-        />
-      ) : (
-        children
-      )}
+      <ConfirmDeleteProvider
+        isLocked={isDeleteLocked}
+        isUnlockedNow={getSessionBiometricUnlocked}
+      >
+        {awaitingLockDecision ? (
+          <View
+            className="flex-1"
+            style={{ backgroundColor: isDark ? "#000000" : "#FFFFFF" }}
+          />
+        ) : (
+          children
+        )}
+      </ConfirmDeleteProvider>
       <BiometricLockOverlay
         visible={showLock}
         secureReadError={secureReadFailed}
@@ -223,35 +232,33 @@ export default function RootLayout() {
       <SystemBarsProvider>
         {ready ? (
           <FontPreferenceProvider interLoaded={interLoaded}>
-            <ConfirmDeleteProvider>
-              <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-                <ClerkLoaded>
-                  <FinanceProvider>
-                    <AuthBiometricGate>
-                      <Stack
-                        screenOptions={{
-                          headerShown: false,
-                          contentStyle: {
-                            backgroundColor: isDark ? "#000000" : "#FFFFFF",
-                          },
-                        }}
-                      >
-                        <Stack.Screen name="index" />
-                        <Stack.Screen name="(auth)" />
-                        <Stack.Screen name="(tabs)" />
-                        <Stack.Screen name="legal" />
-                        <Stack.Screen name="help" />
-                        <Stack.Screen name="app-preferences" />
-                        <Stack.Screen name="customization" />
-                        <Stack.Screen name="transactions" />
-                        <Stack.Screen name="tax" />
-                        <Stack.Screen name="sso-callback" />
-                      </Stack>
-                    </AuthBiometricGate>
-                  </FinanceProvider>
-                </ClerkLoaded>
-              </ClerkProvider>
-            </ConfirmDeleteProvider>
+            <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+              <ClerkLoaded>
+                <FinanceProvider>
+                  <AuthBiometricGate>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: {
+                          backgroundColor: isDark ? "#000000" : "#FFFFFF",
+                        },
+                      }}
+                    >
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="(auth)" />
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="legal" />
+                      <Stack.Screen name="help" />
+                      <Stack.Screen name="app-preferences" />
+                      <Stack.Screen name="customization" />
+                      <Stack.Screen name="transactions" />
+                      <Stack.Screen name="tax" />
+                      <Stack.Screen name="sso-callback" />
+                    </Stack>
+                  </AuthBiometricGate>
+                </FinanceProvider>
+              </ClerkLoaded>
+            </ClerkProvider>
           </FontPreferenceProvider>
         ) : null}
       </SystemBarsProvider>

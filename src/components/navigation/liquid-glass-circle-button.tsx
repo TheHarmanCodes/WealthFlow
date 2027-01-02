@@ -211,6 +211,11 @@ export function LiquidGlassCircleButton({
   const useAndroidNativeRipple = isAndroid && Boolean(icon) && !disableRipple;
   const androidRippleColor = isDark ? RIPPLE_GREY_DARK : RIPPLE_GREY_LIGHT;
 
+  const visualSize = size ?? 40;
+  const resolvedSlop = Math.max(0, hitSlop);
+  const expandCloseTarget = icon === "close" && resolvedSlop > 0;
+  const touchSize = visualSize + resolvedSlop * 2;
+
   const sizeStyle = size ? { width: size, height: size } : undefined;
 
   const handlePress = () => {
@@ -234,6 +239,92 @@ export function LiquidGlassCircleButton({
         <X size={resolvedIconSize} color={iconColor} strokeWidth={2.3} />
       )
     ) : null);
+
+  if (expandCloseTarget) {
+    return (
+      <View
+        collapsable={false}
+        style={{
+          width: touchSize,
+          height: touchSize,
+          margin: -resolvedSlop,
+        }}
+        className={cn("items-center justify-center", className)}
+      >
+        <Pressable
+          testID={testID}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          android_ripple={
+            useAndroidNativeRipple
+              ? {
+                  color: androidRippleColor,
+                  borderless: true,
+                  radius: Math.round(visualSize / 2),
+                  foreground: true,
+                }
+              : undefined
+          }
+          onPressIn={
+            disableRipple || useAndroidNativeRipple ? undefined : handlePressIn
+          }
+          onPressOut={
+            disableRipple || useAndroidNativeRipple ? undefined : handlePressOut
+          }
+          onPress={handlePress}
+          className="w-full h-full items-center justify-center"
+        >
+          <View
+            ref={buttonRef}
+            collapsable={false}
+            style={{ width: visualSize, height: visualSize }}
+            className="rounded-full items-center justify-center"
+          >
+            {!disableRipple && !useAndroidNativeRipple && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: "absolute",
+                    width: BUTTON_RIPPLE_SIZE,
+                    height: BUTTON_RIPPLE_SIZE,
+                    borderRadius: 9999,
+                  },
+                  rippleStyle,
+                ]}
+              />
+            )}
+
+            <View
+              pointerEvents="none"
+              className="absolute inset-0 rounded-full overflow-hidden"
+            >
+              <LiquidGlassSurface
+                blurTarget={blurTarget}
+                intensityOverride={intensityOverride}
+                interactive={!disableRipple}
+              />
+            </View>
+
+            {content}
+
+            {/* Hairline border ring (iOS GlassView renders its own specular edge) */}
+            {!useNativeIosGlass && (
+              <View
+                pointerEvents="none"
+                style={{
+                  borderColor: isDark
+                    ? "rgba(255, 255, 255, 0.18)"
+                    : "rgba(0, 0, 0, 0.10)",
+                }}
+                className="absolute inset-0 rounded-full border"
+              />
+            )}
+          </View>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View

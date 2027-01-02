@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -61,21 +62,42 @@ const ConfirmDeleteContext = createContext<ConfirmDeleteContextValue | null>(
 const EXIT_DURATION_MS = 140;
 const AUTO_STACK_LABEL_THRESHOLD = 14;
 
+export interface ConfirmDeleteProviderProps {
+  children: React.ReactNode;
+  /** True while the session is unauthenticated, awaiting lock hydration, or locked. */
+  isLocked: boolean;
+  /** Optional synchronous lock-state getter to guard against pre-render relock races. */
+  isUnlockedNow?: () => boolean;
+}
+
 export function ConfirmDeleteProvider({
   children,
-}: {
-  children: React.ReactNode;
-}) {
+  isLocked,
+  isUnlockedNow,
+}: ConfirmDeleteProviderProps) {
   const [activeRequest, setActiveRequest] =
     useState<ConfirmDeleteOptions | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [wasLocked, setWasLocked] = useState(isLocked);
+
+  if (wasLocked !== isLocked) {
+    setWasLocked(isLocked);
+    if (isLocked) {
+      setConfirming(false);
+      setInlineError(null);
+      setModalVisible(false);
+      setActiveRequest(null);
+    }
+  }
 
   const isBusyRef = useRef(false);
   const closingRef = useRef(false);
   const confirmActiveRef = useRef(false);
   const activeRequestRef = useRef<ConfirmDeleteOptions | null>(null);
+  const requestEpochRef = useRef(0);
+  const isLockedRef = useRef(isLocked);
 
   const colorScheme = useResolvedColorScheme();
   const isDark = colorScheme === "dark";
@@ -86,7 +108,8 @@ export function ConfirmDeleteProvider({
   const cardScale = useSharedValue(0.94);
   const cardOpacity = useSharedValue(0);
 
-  const isModalOpen = Platform.OS !== "ios" && modalVisible && Boolean(activeRequest);
+  const isModalOpen =
+    Platform.OS !== "ios" && !isLocked && modalVisible && Boolean(activeRequest);
 
   useSystemBarOverride({
     id: "confirm-delete-dialog",
@@ -96,14 +119,37 @@ export function ConfirmDeleteProvider({
   useSystemBarSyncOnVisibility(isModalOpen);
 
   useEffect(() => {
-    activeRequestRef.current = activeRequest;
-  }, [activeRequest]);
+    isLockedRef.current = isLocked;
+  }, [isLocked]);
 
-  useEffect(() => {
-    confirmActiveRef.current = confirming;
-  }, [confirming]);
+  const invalidatePendingRequest = useCallback(
+    (notifyCancel: boolean) => {
+      const req = activeRequestRef.current;
+      const shouldNotifyCancel =
+        notifyCancel &&
+        Boolean(req) &&
+        !confirmActiveRef.current &&
+        !closingRef.current;
+      requestEpochRef.current += 1;
+      activeRequestRef.current = null;
+      isBusyRef.current = false;
+      closingRef.current = false;
+      confirmActiveRef.current = false;
+      cancelAnimation(backdropOpacity);
+      cancelAnimation(cardOpacity);
+      cancelAnimation(cardScale);
+      backdropOpacity.set(0);
+      cardOpacity.set(0);
+      cardScale.set(0.94);
+      if (shouldNotifyCancel) {
+        req?.onCancel?.();
+      }
+    },
+    [backdropOpacity, cardOpacity, cardScale],
+  );
 
-  const finishClose = useCallback((notifyCancel: boolean) => {
+  const finishClose = useCallback((notifyCancel: boolean, epoch?: number) => {
+    if (epoch !== undefined && requestEpochRef.current !== epoch) return;
     const req = activeRequestRef.current;
     activeRequestRef.current = null;
     isBusyRef.current = false;
@@ -118,9 +164,29 @@ export function ConfirmDeleteProvider({
     }
   }, []);
 
+  const discardPendingRequest = useCallback(
+    (notifyCancel: boolean) => {
+      invalidatePendingRequest(notifyCancel);
+      setConfirming(false);
+      setInlineError(null);
+      setModalVisible(false);
+      setActiveRequest(null);
+    },
+    [invalidatePendingRequest],
+  );
+
+  // Immediately invalidate refs, animations, and caller cleanup when the session relocks.
+  // React state is reset synchronously above via the wasLocked state transition.
+  useEffect(() => {
+    if (isLocked) {
+      invalidatePendingRequest(true);
+    }
+  }, [isLocked, invalidatePendingRequest]);
+
   const animateClose = useCallback(
     (notifyCancel: boolean) => {
       if (closingRef.current) return;
+      const epoch = requestEpochRef.current;
       closingRef.current = true;
       backdropOpacity.set(
         withTiming(0, {
@@ -143,7 +209,7 @@ export function ConfirmDeleteProvider({
           },
           (finished) => {
             if (finished) {
-              scheduleOnRN(finishClose, notifyCancel);
+              scheduleOnRN(finishClose, notifyCancel, epoch);
             }
           },
         ),
@@ -160,7 +226,17 @@ export function ConfirmDeleteProvider({
 
   const handleConfirm = useCallback(async () => {
     const req = activeRequestRef.current;
+    const epoch = requestEpochRef.current;
     if (!req || confirmActiveRef.current || closingRef.current) return;
+
+    if (
+      isLocked ||
+      isLockedRef.current ||
+      (isUnlockedNow ? !isUnlockedNow() : false)
+    ) {
+      discardPendingRequest(true);
+      return;
+    }
 
     confirmActiveRef.current = true;
     setConfirming(true);
@@ -169,10 +245,12 @@ export function ConfirmDeleteProvider({
 
     try {
       await req.onConfirm();
+      if (requestEpochRef.current !== epoch) return;
       confirmActiveRef.current = false;
       setConfirming(false);
       animateClose(false);
     } catch (err) {
+      if (requestEpochRef.current !== epoch) return;
       hapticError();
       confirmActiveRef.current = false;
       setConfirming(false);
@@ -182,14 +260,26 @@ export function ConfirmDeleteProvider({
           : "Something went wrong. Please try again.",
       );
     }
-  }, [animateClose]);
+  }, [animateClose, discardPendingRequest, isLocked, isUnlockedNow]);
 
   const confirmDelete = useCallback(
     (options: ConfirmDeleteOptions) => {
+      if (
+        isLocked ||
+        isLockedRef.current ||
+        (isUnlockedNow ? !isUnlockedNow() : false)
+      ) {
+        return;
+      }
+
       const confirmLabel = options.confirmLabel ?? "Delete";
       const cancelLabel = options.cancelLabel ?? "Cancel";
 
       if (Platform.OS === "ios") {
+        const epoch = requestEpochRef.current + 1;
+        requestEpochRef.current = epoch;
+        activeRequestRef.current = options;
+
         hapticSelection();
         const iosMessage = options.itemSummary
           ? `${options.message}\n\n${options.itemSummary}`
@@ -200,6 +290,8 @@ export function ConfirmDeleteProvider({
             text: cancelLabel,
             style: "cancel",
             onPress: () => {
+              if (requestEpochRef.current !== epoch) return;
+              activeRequestRef.current = null;
               options.onCancel?.();
             },
           },
@@ -207,6 +299,17 @@ export function ConfirmDeleteProvider({
             text: confirmLabel,
             style: "destructive",
             onPress: () => {
+              if (
+                requestEpochRef.current !== epoch ||
+                isLockedRef.current ||
+                (isUnlockedNow ? !isUnlockedNow() : false)
+              ) {
+                if (requestEpochRef.current === epoch) {
+                  discardPendingRequest(true);
+                }
+                return;
+              }
+              activeRequestRef.current = null;
               hapticWarning();
               void (async () => {
                 try {
@@ -229,6 +332,7 @@ export function ConfirmDeleteProvider({
 
       // Single-flight guard: ignore duplicate triggers while open or exiting.
       if (isBusyRef.current) return;
+      requestEpochRef.current += 1;
       isBusyRef.current = true;
       closingRef.current = false;
       confirmActiveRef.current = false;
@@ -264,7 +368,14 @@ export function ConfirmDeleteProvider({
         }),
       );
     },
-    [backdropOpacity, cardOpacity, cardScale],
+    [
+      backdropOpacity,
+      cardOpacity,
+      cardScale,
+      discardPendingRequest,
+      isLocked,
+      isUnlockedNow,
+    ],
   );
 
   const backdropStyle = useAnimatedStyle(() => ({
@@ -394,7 +505,7 @@ export function ConfirmDeleteProvider({
     <ConfirmDeleteContext.Provider value={value}>
       {children}
 
-      {Platform.OS !== "ios" && (
+      {Platform.OS !== "ios" && isModalOpen && (
         <Modal
           visible={isModalOpen}
           transparent

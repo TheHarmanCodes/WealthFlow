@@ -740,7 +740,11 @@ export default function AIScreen() {
       destructive: true,
       onPress: () => {
         if (!userId || !activeSession || isSending) return;
-        if (messagesRef.current.length === 0 && pendingAttachments.length === 0) {
+        if (
+          messagesRef.current.length === 0 &&
+          pendingAttachments.length === 0 &&
+          inputText.length === 0
+        ) {
           return;
         }
         confirmDelete({
