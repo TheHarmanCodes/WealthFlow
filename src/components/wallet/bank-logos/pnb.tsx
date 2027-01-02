@@ -1,0 +1,7 @@
+import * as React from "react";
+import Svg, { G, Path, Defs, ClipPath } from "react-native-svg";
+import type { SvgProps } from "react-native-svg";
+import { memo } from "react";
+const SvgPnb = (props: SvgProps) => <Svg fill="none" viewBox="0 0 24 24" {...props}><G clipPath="url(#pnb_svg__clip0_45_4207)"><Path fill="#9E173B" fillRule="evenodd" d="M20.72.31H3.28A3 3 0 0 0 .3 3.32v17.36a3 3 0 0 0 2.97 3.01h17.44a3 3 0 0 0 2.97-3V3.31a3 3 0 0 0-2.97-3" clipRule="evenodd" /><Path fill="#fff" d="M3.28.62a2.7 2.7 0 0 0-2.66 2.7v17.36c0 1.49 1.2 2.7 2.66 2.7h17.44a2.7 2.7 0 0 0 2.66-2.7V3.32c0-1.49-1.2-2.7-2.66-2.7zM20.72 24H3.28A3.3 3.3 0 0 1 0 20.68V3.32A3.3 3.3 0 0 1 3.28 0h17.44A3.3 3.3 0 0 1 24 3.32v17.36A3.3 3.3 0 0 1 20.72 24" /><Path fill="#FAB90C" fillRule="evenodd" d="M16.38 3.37h4.26v17.27h-4.26v-4.9c-3.75 1.38-7.25 1.5-10.47-1.66-1.34-1.38-2.1-3.28-1.78-6.57.06-.5-.18-2.85-.77-4.15h3.78c1.77 2.81-.55 6.4 2.16 8.7A4.41 4.41 0 0 0 16.38 9zm-4.24 1.78a3.63 3.63 0 0 1 3.65 3.6c0 2-1.63 3.62-3.65 3.62s-3.66-1.62-3.66-3.61 1.65-3.61 3.66-3.61" clipRule="evenodd" /></G><Defs><ClipPath id="pnb_svg__clip0_45_4207"><Path fill="#fff" d="M0 0h24v24H0z" /></ClipPath></Defs></Svg>;
+const Memo = memo(SvgPnb);
+export default Memo;

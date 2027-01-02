@@ -39,3 +39,23 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## WealthFlow Stack Guardrails
+
+- **SDK pin:** Target **Expo SDK 58** docs (`https://docs.expo.dev/versions/v58.0.0/` or local `docs:search`). Do NOT adopt SDK 59 beta APIs (`expo-migrate-module`, Expo Modules 2.0, `ios.useCocoaPods: false`).
+- **Pre-release styling pin:** Keep `nativewind@5.0.0-rc.2` and `react-native-css@4.0.0-rc.1`. Do NOT run `npx expo install nativewind` (resolves to v4) or apply Tailwind v3/v4 NativeWind config patterns.
+- **Auth & AI secret isolation:** Use installed `clerk-*` skills for `@clerk/expo`. Keep `GEMINI_API_KEY` and `CLERK_SECRET_KEY` strictly server-side inside `src/app/api/ai/generate+api.ts` — never expose them via `EXPO_PUBLIC_*`.
+- **Known native caveat:** `expo-blur@58.0.7` carries upstream Android regression `expo/expo #55960` (`BlurView` with `blurTarget` ignores initial intensity on Android). Verify blur changes on a real dev build, not Expo Go alone.
+- **Agent CLI & telemetry rules:** Do NOT run `@expo/agent-cli agents:setup`, `@expo/agent-cli feedback`, or `skills:update` without explicit user approval. Set `EXPO_NO_TELEMETRY=1` and `DO_NOT_TRACK=1` in your environment for read-only diagnostics.
+- **Verification before done:** Run `npm run verify:local` (`typecheck`, `lint`, and `test:unit`) before declaring code tasks complete.
+
+## Locked UI & Behavior Contracts (Do Not Break Without Explicit Request)
+
+- **`HomeScreenHeader`:** Preserve the single-row responsive breakpoint and prevent horizontal overflow or wrapping on compact screens.
+- **Header `⋮` menu:** Keep native `Pressable` `android_ripple` feedback intact.
+- **`GlassTabItem`:** Preserve `isZBlack`, `NAV_DELAY_MS`, and `RIPPLE_SETTLE_MS` behavior and ripple-completion timing.
+- **Status bar controller:** Preserve Android 8 (Oreo) + Android 15 edge-to-edge / status bar compatibility in `SystemBarsProvider`.
+- **Font preference:** Preserve `font_preference` (Inter on Android / SF Pro on iOS) wiring through `FontPreferenceProvider`.
+- **Haptics:** Route haptic calls through `src/utils/haptics.ts` so `haptics_enabled` is always respected.
+- **Currency & amount input:** Preserve `src/utils/currency.ts` (including Android Oreo ICU `Intl.NumberFormat` fallbacks) and `<CurrencyAmountInput>` atomic symbol/caret/left-edge clipping behavior.
+- **SQLite & user isolation:** Preserve `wealthflow.db` schema migrations (`PRAGMA table_info` / `ALTER TABLE` guards) and strict Clerk `user.id` scoping on every user-owned query.

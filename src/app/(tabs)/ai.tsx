@@ -18,6 +18,7 @@ import {
   useReanimatedKeyboardAnimation,
 } from "react-native-keyboard-controller";
 import { AppText as Text } from "@/components/ui/app-text";
+import { useConfirmDelete } from "@/components/ui/confirm-delete-provider";
 import { useAuth } from "@clerk/expo";
 import { BlurTargetView } from "expo-blur";
 import { HapticsController as Haptics } from "@/utils/haptics";
@@ -306,6 +307,8 @@ export default function AIScreen() {
     },
     [activeSession?.id, showToast, triggerError, userId],
   );
+
+  const { confirmDelete } = useConfirmDelete();
 
   const handleClearCurrentChat = useCallback(async () => {
     if (!userId || !activeSession || isSending) return;
@@ -735,7 +738,23 @@ export default function AIScreen() {
         />
       ),
       destructive: true,
-      onPress: () => void handleClearCurrentChat(),
+      onPress: () => {
+        if (!userId || !activeSession || isSending) return;
+        if (
+          messagesRef.current.length === 0 &&
+          pendingAttachments.length === 0 &&
+          inputText.length === 0
+        ) {
+          return;
+        }
+        confirmDelete({
+          title: "Clear current chat?",
+          message:
+            "This removes all messages and uploaded attachments in this conversation from this device.",
+          confirmLabel: "Clear Chat",
+          onConfirm: () => handleClearCurrentChat(),
+        });
+      },
     },
   ];
 

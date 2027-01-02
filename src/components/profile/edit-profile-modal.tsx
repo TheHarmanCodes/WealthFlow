@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppText as Text } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { Image } from "expo-image";
 import { HapticsController as Haptics } from "@/utils/haptics";
@@ -35,7 +36,6 @@ import {
   Shield,
   Smartphone,
   User as UserIcon,
-  X,
 } from "lucide-react-native";
 import Animated, {
   Easing,
@@ -958,19 +958,12 @@ function EditProfileBody({
               { paddingTop: Math.max(insets.top, 14) + 6 },
             ]}
           >
-            <Pressable
+            <LiquidGlassCircleButton
+              icon="close"
+              size={38}
               onPress={requestClose}
-              accessibilityRole="button"
               accessibilityLabel="Cancel editing profile"
-              style={[
-                styles.circleBtn,
-                {
-                  backgroundColor: isDark ? "#1C1C1E" : "rgba(0, 0, 0, 0.06)",
-                },
-              ]}
-            >
-              <X size={19} color={textPrimary} strokeWidth={2.4} />
-            </Pressable>
+            />
 
             <Text style={[styles.topTitle, { color: textPrimary }]}>
               Edit Profile

@@ -28,7 +28,10 @@ import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { CurrencyAmountInput } from "@/components/ui/currency-amount-input";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
+import {
+  useResolvedColorScheme,
+  useSystemBarSyncOnVisibility,
+} from "@/components/navigation/system-bars-controller";
 import {
   AlertCircle,
   AlertTriangle,
@@ -173,6 +176,7 @@ function TransactionFormBody({
   setSaving: (value: boolean) => void;
   cancelRef: React.MutableRefObject<(() => void) | null>;
 }) {
+  const resolvedScheme = useResolvedColorScheme();
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const { prefs } = usePreferences();
@@ -1144,6 +1148,7 @@ function TransactionFormBody({
                   presentation={Platform.OS === "ios" ? "inline" : "dialog"}
                   maximumDate={new Date()}
                   accentColor="#007AFF"
+                  themeVariant={resolvedScheme}
                   onValueChange={(_, pickedDate) => {
                     if (Platform.OS === "android") {
                       setDatePickerOpen(false);
@@ -1213,6 +1218,7 @@ function TransactionFormBody({
                       display={Platform.OS === "ios" ? "spinner" : "default"}
                       presentation={Platform.OS === "ios" ? "inline" : "dialog"}
                       accentColor="#007AFF"
+                      themeVariant={resolvedScheme}
                       onValueChange={(_, pickedTime) => {
                         if (Platform.OS === "android") {
                           setTimePickerOpen(false);

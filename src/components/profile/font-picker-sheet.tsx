@@ -1,8 +1,9 @@
 import React from "react";
 import { Platform, Pressable, View, useColorScheme } from "react-native";
 import { HapticsController as Haptics } from "@/utils/haptics";
-import { Check, Smartphone, Type, X } from "lucide-react-native";
+import { Check, Smartphone, Type } from "lucide-react-native";
 import { AppText } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { formatMoney } from "@/utils/currency";
 import { type AndroidFontPreference } from "@/lib/preferences";
 import { INTER_FONT_FAMILIES } from "@/theme/typography";
@@ -71,17 +72,12 @@ export function FontPickerSheet({
               </AppText>
             </View>
 
-            <Pressable
+            <LiquidGlassCircleButton
+              icon="close"
+              size={36}
               onPress={() => requestClose()}
               accessibilityLabel="Close font picker"
-              android_ripple={{
-                color: "rgba(120,120,128,0.2)",
-                borderless: true,
-              }}
-              className="w-8 h-8 rounded-full bg-black/[0.07] dark:bg-white/[0.12] items-center justify-center"
-            >
-              <X size={16} color={isDark ? "#FFFFFF" : "#000000"} />
-            </Pressable>
+            />
           </View>
 
           <View className="rounded-[18px] overflow-hidden bg-white dark:bg-[#2C2C2E]">

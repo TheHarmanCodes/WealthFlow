@@ -1,0 +1,7 @@
+import * as React from "react";
+import Svg, { Path } from "react-native-svg";
+import type { SvgProps } from "react-native-svg";
+import { memo } from "react";
+const SvgBoi = (props: SvgProps) => <Svg fill="none" viewBox="0 0 24 24" {...props}><Path fill="#191917" d="M12 18.43 5.48 24l3.65-7.62-7.43-4.16 8.49.88L12 0l1.8 13.1 8.5-.88-7.43 4.16L18.52 24z" /><Path fill="#E3300C" d="m12 18.27-6.15 5.26 3.44-7.2-7.02-3.92 8.03.83L12 .9l1.7 12.33 8.03-.84-7.02 3.93 3.44 7.2z" /><Path fill="#0073BD" fillRule="evenodd" d="M13.7 13.24h-3.4l-1 3.1 2.7 1.93 2.71-1.94z" clipRule="evenodd" /><Path fill="#191917" fillRule="evenodd" d="M12 17.6c-1.21 0-2.2-.95-2.2-2.12s.99-2.12 2.2-2.12 2.2.95 2.2 2.12-1 2.13-2.2 2.13" clipRule="evenodd" /><Path fill="#fff" fillRule="evenodd" d="M12 17.49c-1.15 0-2.07-.9-2.07-2s.92-2.01 2.07-2.01 2.07.9 2.07 2-.93 2-2.07 2" clipRule="evenodd" /><Path fill="#EE7A00" d="m12 1.82-1.53 11.1 1.53-.79zM8.73 14.45l-5.9-1.86 6.24 3.47zm12.43-1.87-7.1.74 1.22 1.12zm-7.11 5.56 3.74 4.92-3.06-6.37zM6.2 23.07l5.46-4.69-1.7-.24zm6.01-4.8 1.74-.25.7-1.5zm-2.86-1.75.7 1.5 1.74.24zm.78-3.15L8.89 14.5l.34 1.62zm3.74 0 1.24 1.12-.34 1.63zm-.32-.25L12 12.3l-1.55.8z" /></Svg>;
+const Memo = memo(SvgBoi);
+export default Memo;

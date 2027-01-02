@@ -15,6 +15,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { KEYBOARD_AWARE_SCROLL_PROPS } from "@/constants/keyboard";
 import { AppText as Text } from "@/components/ui/app-text";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
+import { useConfirmDelete } from "@/components/ui/confirm-delete-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
 import {
@@ -124,7 +125,7 @@ function CategoryEditorBody({
   const [iconQuery, setIconQuery] = useState("");
   const [imageBusy, setImageBusy] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { confirmDelete } = useConfirmDelete();
   const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -254,15 +255,23 @@ function CategoryEditorBody({
     if (!editingCategory || deleting) return;
     setDeleting(true);
     try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
-        () => {},
-      );
       await deleteCustomCategory(editingCategory.id);
       onDeleted?.(editingCategory.id);
       onClose();
     } finally {
       setDeleting(false);
     }
+  };
+
+  const handlePressDelete = () => {
+    if (!editingCategory || deleting) return;
+    confirmDelete({
+      title: `Delete “${editingCategory.name}”?`,
+      message:
+        "Any existing transactions in this category will be safely reassigned to “Other”.",
+      confirmLabel: "Delete",
+      onConfirm: handleDelete,
+    });
   };
 
   const bgColor = isDark ? "#000000" : "#F2F2F7";
@@ -652,80 +661,35 @@ function CategoryEditorBody({
 
         {/* Delete Custom Category */}
         {isEditing && editingCategory && (
-          <View className="gap-2.5">
-            <Pressable
-              onPress={() => setConfirmDelete((v) => !v)}
-              style={{
-                backgroundColor: cardBg,
-                borderColor: confirmDelete
-                  ? "rgba(255,59,48,0.45)"
-                  : borderColor,
-                borderWidth: 1,
-                borderCurve: "continuous",
-              }}
-              className="h-12 rounded-[22px] flex-row items-center justify-center gap-2 active:opacity-75"
-            >
-              <Trash2 size={16} color="#FF3B30" />
-              <Text className="text-[14px] font-jakarta-bold text-[#FF3B30]">
-                Delete Custom Category
-              </Text>
-            </Pressable>
-
-            {confirmDelete && (
-              <View
-                style={{
-                  backgroundColor: isDark
-                    ? "rgba(255,59,48,0.14)"
-                    : "#FFEAEA",
-                  borderColor: "rgba(255,59,48,0.35)",
-                  borderWidth: 1,
-                  borderCurve: "continuous",
-                }}
-                className="rounded-[22px] p-4 gap-3"
-              >
-                <Text
-                  style={{ color: textPrimary }}
-                  className="text-[14px] font-jakarta-semibold"
-                >
-                  Delete &ldquo;{editingCategory.name}&rdquo;?
-                </Text>
-                <Text
-                  style={{ color: textMuted }}
-                  className="text-[12px] font-jakarta leading-[17px]"
-                >
-                  Any existing transactions in this category will be safely
-                  reassigned to &ldquo;Other&rdquo;.
-                </Text>
-                <View className="flex-row gap-2.5">
-                  <Pressable
-                    onPress={() => setConfirmDelete(false)}
-                    style={{
-                      backgroundColor: cardBg,
-                      borderColor,
-                      borderWidth: 1,
-                    }}
-                    className="flex-1 h-10 rounded-xl items-center justify-center"
-                  >
-                    <Text
-                      style={{ color: textPrimary }}
-                      className="text-[13px] font-jakarta-semibold"
-                    >
-                      Cancel
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={deleting}
-                    onPress={() => void handleDelete()}
-                    className="flex-1 h-10 rounded-xl bg-[#FF3B30] items-center justify-center"
-                  >
-                    <Text className="text-[13px] font-jakarta-bold text-white">
-                      {deleting ? "Deleting..." : "Confirm Delete"}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-          </View>
+          <Pressable
+            onPress={handlePressDelete}
+            disabled={deleting}
+            android_ripple={{
+              color: isDark
+                ? "rgba(255, 69, 58, 0.24)"
+                : "rgba(255, 59, 48, 0.16)",
+              borderless: false,
+              foreground: true,
+            }}
+            style={({ pressed }) => ({
+              backgroundColor: cardBg,
+              borderColor,
+              borderWidth: 1,
+              borderCurve: "continuous",
+              opacity:
+                deleting
+                  ? 0.6
+                  : Platform.OS !== "android" && pressed
+                    ? 0.75
+                    : 1,
+            })}
+            className="h-12 rounded-[22px] overflow-hidden flex-row items-center justify-center gap-2"
+          >
+            <Trash2 size={16} color="#FF3B30" />
+            <Text className="text-[14px] font-jakarta-bold text-[#FF3B30]">
+              {deleting ? "Deleting..." : "Delete Custom Category"}
+            </Text>
+          </Pressable>
         )}
       </KeyboardAwareScrollView>
     </View>

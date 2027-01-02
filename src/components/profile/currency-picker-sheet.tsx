@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { AppTextInput as TextInput } from "@/components/ui/app-text-input";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { BlurView } from "expo-blur";
@@ -108,14 +109,12 @@ export function CurrencyPickerSheet({
                   </Text>
                 </View>
 
-                <Pressable
+                <LiquidGlassCircleButton
+                  icon="close"
+                  size={36}
                   onPress={() => requestClose()}
-                  accessibilityRole="button"
                   accessibilityLabel="Close currency picker"
-                  className="w-8 h-8 rounded-full bg-black/[0.07] dark:bg-white/[0.12] items-center justify-center"
-                >
-                  <X size={16} color={isDark ? "#FFFFFF" : "#000000"} />
-                </Pressable>
+                />
               </View>
 
               {/* Search bar with SearchMagnifyingGlassIcon */}

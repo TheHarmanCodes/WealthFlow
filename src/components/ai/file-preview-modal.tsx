@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
+import { LiquidGlassCircleButton } from "@/components/navigation/liquid-glass-circle-button";
 import { Image } from "expo-image";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import * as Sharing from "expo-sharing";
@@ -9,7 +10,6 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
-  X,
 } from "lucide-react-native";
 import { AnimatedBottomSheet } from "@/components/profile/animated-bottom-sheet";
 import { formatFileSize, type ChatAttachment } from "@/lib/ai-chat-schema";
@@ -86,15 +86,12 @@ export function FilePreviewModal({
               </View>
             </View>
 
-            <Pressable
+            <LiquidGlassCircleButton
+              icon="close"
+              size={36}
               onPress={() => requestClose()}
-              hitSlop={8}
-              accessibilityRole="button"
               accessibilityLabel="Close preview"
-              className="w-8 h-8 rounded-full bg-black/[0.06] dark:bg-white/[0.10] items-center justify-center active:opacity-75"
-            >
-              <X size={16} color="#8E8E93" strokeWidth={2.3} />
-            </Pressable>
+            />
           </View>
 
           {/* Body */}

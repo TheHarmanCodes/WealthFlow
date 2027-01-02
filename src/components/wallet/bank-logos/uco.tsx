@@ -1,0 +1,7 @@
+import * as React from "react";
+import Svg, { G, Path, Defs, ClipPath } from "react-native-svg";
+import type { SvgProps } from "react-native-svg";
+import { memo } from "react";
+const SvgUco = (props: SvgProps) => <Svg fill="none" viewBox="0 0 24 24" {...props}><G clipPath="url(#uco_svg__clip0_45_4213)"><Path fill="#fff" fillRule="evenodd" d="m19.9 24 3.97-3.99V4.1l-4-4.09H4.14L.13 4.12v15.92L4.08 24z" clipRule="evenodd" /><Path stroke="#fff" strokeMiterlimit={2.613} strokeWidth={0.148} d="m19.9 24 3.97-3.98V4.09l-4-4.09H4.14L.13 4.12v15.92L4.08 24z" /><Path fill="#000" fillRule="evenodd" d="M19.87 19.96h-3.9v-4.39l3.33-3.47-6.8-7.4v1.87l4.32 5.07-4.3 4.41V24h7.37l3.98-3.99V4.1l-4-4.09H4.14L.13 4.12v15.92L4.08 24h7.43v-7.94l-4.3-4.42 4.32-5.07V4.71l-6.8 7.39 3.33 3.47v4.4h-3.9V4.04h15.68zM8.96 11.37a3.04 3.04 0 1 1 6.08 0A3.05 3.05 0 0 1 12 14.42a3.05 3.05 0 0 1-3.04-3.05" clipRule="evenodd" /><Path fill="#04A" stroke="#000" strokeMiterlimit={2.613} strokeWidth={0.148} d="M19.87 19.96h-3.9v-4.39l3.33-3.47-6.8-7.4v1.87l4.32 5.07-4.3 4.41V24h7.37l3.98-3.98V4.09l-4-4.09H4.14L.13 4.12v15.92L4.08 24h7.43v-7.94l-4.3-4.42 4.32-5.07V4.71l-6.8 7.39 3.33 3.47v4.4h-3.9V4.03h15.68zM8.96 11.37a3.04 3.04 0 1 1 6.08 0A3.05 3.05 0 0 1 12 14.42a3.05 3.05 0 0 1-3.04-3.05Z" /></G><Defs><ClipPath id="uco_svg__clip0_45_4213"><Path fill="#fff" d="M0 0h24v24H0z" /></ClipPath></Defs></Svg>;
+const Memo = memo(SvgUco);
+export default Memo;

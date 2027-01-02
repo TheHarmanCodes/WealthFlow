@@ -1,5 +1,5 @@
 import React, { useId } from "react";
-import { View } from "react-native";
+import { Text as RNText, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, {
   Circle,
@@ -10,8 +10,66 @@ import Svg, {
   Rect,
   Stop,
   Text as SvgText,
+  type SvgProps,
 } from "react-native-svg";
-import type { WalletBrandId } from "@/lib/wallet-store";
+import {
+  AmericanExpress,
+  DinersClub,
+  Discover,
+  JCB,
+  Maestro,
+  Mastercard,
+  PayPal,
+  UnionPay,
+  Visa,
+} from "react-svg-credit-card-payment-icons/icons/flat-rounded";
+import { useResolvedColorScheme } from "@/components/navigation/system-bars-controller";
+import {
+  getWalletBrandById,
+  type WalletBrandId,
+} from "@/utils/wallet-brand-catalog";
+import {
+  AirtelBankLogo,
+  AmazonPayLogo,
+  AppleLogo,
+  AuBankLogo,
+  BandhanLogo,
+  BarclaysLogo,
+  BobLogo,
+  BofaLogo,
+  BoiLogo,
+  CanaraLogo,
+  CentralBankLogo,
+  ChaseLogo,
+  CitiLogo,
+  CsbLogo,
+  DbsLogo,
+  FederalLogo,
+  FiMoneyLogo,
+  GPayLogo,
+  HsbcLogo,
+  IdbiLogo,
+  IdfcLogo,
+  IndianBankLogo,
+  IndusIndLogo,
+  IobLogo,
+  IppbLogo,
+  JioBankLogo,
+  KarnatakaBankLogo,
+  PaytmLogo,
+  PhonePeLogo,
+  PnbLogo,
+  RblLogo,
+  RevolutLogo,
+  SibLogo,
+  StandardCharteredLogo,
+  UcoLogo,
+  UjjivanLogo,
+  UnionBankLogo,
+  UpiLogo,
+  WiseLogo,
+  YesBankLogo,
+} from "./bank-logos";
 
 interface BrandIconProps {
   brandId: WalletBrandId;
@@ -20,6 +78,64 @@ interface BrandIconProps {
   variant?: "card" | "badge";
   foreground?: "light" | "dark";
 }
+
+type SvgLogoComponent = React.ComponentType<SvgProps>;
+
+const PAYMENT_ICON_MAP: Partial<
+  Record<WalletBrandId, { Component: SvgLogoComponent; lightBg?: boolean }>
+> = {
+  visa: { Component: Visa },
+  mastercard: { Component: Mastercard },
+  amex: { Component: AmericanExpress },
+  diners: { Component: DinersClub },
+  discover: { Component: Discover },
+  maestro: { Component: Maestro },
+  jcb: { Component: JCB },
+  unionpay: { Component: UnionPay, lightBg: true },
+  paypal: { Component: PayPal, lightBg: true },
+};
+
+const LIGHT_TILE_LOGO_MAP: Partial<Record<WalletBrandId, SvgLogoComponent>> = {
+  bob: BobLogo,
+  canara: CanaraLogo,
+  unionbank: UnionBankLogo,
+  indusind: IndusIndLogo,
+  idfc: IdfcLogo,
+  yesbank: YesBankLogo,
+  federal: FederalLogo,
+  boi: BoiLogo,
+  indianbank: IndianBankLogo,
+  rbl: RblLogo,
+  idbi: IdbiLogo,
+  au: AuBankLogo,
+  centralbank: CentralBankLogo,
+  iob: IobLogo,
+  uco: UcoLogo,
+  karnataka: KarnatakaBankLogo,
+  sib: SibLogo,
+  csb: CsbLogo,
+  ujjivan: UjjivanLogo,
+  airtel: AirtelBankLogo,
+  jio: JioBankLogo,
+  ippb: IppbLogo,
+  hsbc: HsbcLogo,
+  citibank: CitiLogo,
+  sc: StandardCharteredLogo,
+  dbs: DbsLogo,
+  chase: ChaseLogo,
+  bofa: BofaLogo,
+  barclays: BarclaysLogo,
+  revolut: RevolutLogo,
+  gpay: GPayLogo,
+  phonepe: PhonePeLogo,
+  paytm: PaytmLogo,
+  fi: FiMoneyLogo,
+};
+
+const FULL_BLEED_LOGO_MAP: Partial<Record<WalletBrandId, SvgLogoComponent>> = {
+  pnb: PnbLogo,
+  bandhan: BandhanLogo,
+};
 
 export function EmvChipSvg({
   size = 38,
@@ -122,7 +238,10 @@ export function BrandLogoMark({
   size = 34,
   foreground = "light",
 }: BrandIconProps) {
+  const resolvedScheme = useResolvedColorScheme();
+  const isDarkUi = resolvedScheme === "dark";
   const isMonoDark = foreground === "dark";
+  const radius = Math.round(size * 0.26);
 
   if (customLogoUri) {
     return (
@@ -130,7 +249,7 @@ export function BrandLogoMark({
         style={{
           width: size,
           height: size,
-          borderRadius: Math.round(size * 0.28),
+          borderRadius: radius,
           overflow: "hidden",
           backgroundColor: isMonoDark
             ? "rgba(29,29,31,0.08)"
@@ -150,94 +269,128 @@ export function BrandLogoMark({
     );
   }
 
+  // 1. Card networks & PayPal via react-svg-credit-card-payment-icons (flat-rounded)
+  const paymentEntry = PAYMENT_ICON_MAP[brandId];
+  if (paymentEntry) {
+    const PaymentIcon = paymentEntry.Component;
+    const cardW = Math.round(size * 1.44);
+    const cardH = Math.round(size * 0.92);
+    const cardRadius = Math.max(4, Math.round(cardH * 0.14));
+    const showBorder = paymentEntry.lightBg || isDarkUi || isMonoDark;
+
+    return (
+      <View
+        style={{
+          width: cardW,
+          height: cardH,
+          borderRadius: cardRadius,
+          overflow: "hidden",
+          borderWidth: showBorder ? 0.75 : 0,
+          borderColor: isMonoDark
+            ? "rgba(29,29,31,0.16)"
+            : isDarkUi
+              ? "rgba(255,255,255,0.18)"
+              : "rgba(0,0,0,0.10)",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: paymentEntry.lightBg ? "#FFFFFF" : "transparent",
+        }}
+      >
+        <PaymentIcon width={cardW} height={cardH} />
+      </View>
+    );
+  }
+
+  // 2. Full-bleed verified offline bank SVGs
+  const FullBleedLogo = FULL_BLEED_LOGO_MAP[brandId];
+  if (FullBleedLogo) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: brandId === "bandhan" ? size / 2 : radius,
+          overflow: "hidden",
+          borderWidth: isDarkUi && !isMonoDark ? 0.75 : 0,
+          borderColor: "rgba(255,255,255,0.18)",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <FullBleedLogo width={size} height={size} />
+      </View>
+    );
+  }
+
+  // 3. Verified offline transparent SVGs on crisp soft-light rounded tile
+  //    (prevents dark-navy/black marks disappearing in Dark Mode or on dark cards)
+  const LightTileLogo = LIGHT_TILE_LOGO_MAP[brandId];
+  if (LightTileLogo) {
+    const innerSize = Math.round(size * 0.74);
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          backgroundColor: isDarkUi ? "#F8FAFC" : "#FFFFFF",
+          borderWidth: 1,
+          borderColor: isMonoDark
+            ? "rgba(29,29,31,0.14)"
+            : isDarkUi
+              ? "rgba(255,255,255,0.20)"
+              : "rgba(0,0,0,0.08)",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <LightTileLogo width={innerSize} height={innerSize} />
+      </View>
+    );
+  }
+
   switch (brandId) {
-    case "visa":
-      return (
-        <View
-          style={{
-            height: size,
-            paddingHorizontal: 8,
-            borderRadius: 10,
-            backgroundColor: isMonoDark
-              ? "rgba(29,29,31,0.08)"
-              : "rgba(255,255,255,0.16)",
-            borderWidth: isMonoDark ? 1 : 0,
-            borderColor: "rgba(29,29,31,0.12)",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Svg width={size * 1.45} height={size * 0.56} viewBox="0 0 64 22">
-            <SvgText
-              x="32"
-              y="17"
-              textAnchor="middle"
-              fill={isMonoDark ? "#1D1D1F" : "#FFFFFF"}
-              fontSize="18"
-              fontWeight="800"
-              fontStyle="italic"
-              letterSpacing="1"
-            >
-              VISA
-            </SvgText>
-          </Svg>
-        </View>
-      );
-
-    case "mastercard":
-      return (
-        <Svg width={size * 1.38} height={size * 0.9} viewBox="0 0 46 30">
-          <Circle
-            cx={16}
-            cy={15}
-            r={11.5}
-            fill={isMonoDark ? "#1D1D1F" : "#EB001B"}
-            opacity={isMonoDark ? 0.84 : 0.94}
-          />
-          <Circle
-            cx={30}
-            cy={15}
-            r={11.5}
-            fill={isMonoDark ? "#515154" : "#F79E1B"}
-            opacity={isMonoDark ? 0.72 : 0.92}
-          />
-          <Path
-            d="M23 5.8C25.9 8.1 27.6 11.4 27.6 15C27.6 18.6 25.9 21.9 23 24.2C20.1 21.9 18.4 18.6 18.4 15C18.4 11.4 20.1 8.1 23 5.8Z"
-            fill={isMonoDark ? "#3A3A3C" : "#FF5F00"}
-          />
-        </Svg>
-      );
-
     case "rupay":
+      // RuPay is not bundled in react-svg-credit-card-payment-icons; keep local verified SVG
+      // on a balanced pill (avoids glaring white box in Dark Mode).
       return (
         <View
           style={{
-            height: size,
-            paddingHorizontal: 8,
-            borderRadius: 10,
+            height: Math.round(size * 0.94),
+            minWidth: Math.round(size * 1.44),
+            paddingHorizontal: Math.max(5, Math.round(size * 0.14)),
+            borderRadius: radius,
             backgroundColor: isMonoDark
               ? "rgba(29,29,31,0.08)"
-              : "rgba(255,255,255,0.92)",
-            borderWidth: isMonoDark ? 1 : 0,
-            borderColor: "rgba(29,29,31,0.12)",
+              : isDarkUi
+                ? "#0F2D6B"
+                : "#F1F5FB",
+            borderWidth: 1,
+            borderColor: isMonoDark
+              ? "rgba(29,29,31,0.14)"
+              : isDarkUi
+                ? "rgba(255,255,255,0.20)"
+                : "rgba(30,58,138,0.18)",
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Svg width={size * 1.6} height={size * 0.65} viewBox="0 0 72 24">
+          <Svg width={size * 1.28} height={size * 0.56} viewBox="0 0 72 24">
             <Polygon
               points="56,3 66,12 56,21 59,12"
               fill={isMonoDark ? "#1D1D1F" : "#F97316"}
             />
             <Polygon
               points="51,5 59,12 51,19 54,12"
-              fill={isMonoDark ? "#515154" : "#16A34A"}
+              fill={isMonoDark ? "#515154" : "#22C55E"}
             />
             <SvgText
               x="26"
               y="17"
               textAnchor="middle"
-              fill={isMonoDark ? "#1D1D1F" : "#1E3A8A"}
+              fill={
+                isMonoDark ? "#1D1D1F" : isDarkUi ? "#FFFFFF" : "#1E3A8A"
+              }
               fontSize="13.5"
               fontWeight="800"
               fontStyle="italic"
@@ -248,39 +401,110 @@ export function BrandLogoMark({
         </View>
       );
 
-    case "amex":
+    case "upi": {
+      const pillW = Math.round(size * 1.48);
+      const pillH = Math.round(size * 0.94);
       return (
-        <Svg width={size} height={size} viewBox="0 0 36 36">
-          <Rect
-            x={1}
-            y={1}
-            width={34}
-            height={34}
-            rx={8}
-            fill={isMonoDark ? "#1D1D1F" : "#006FCF"}
+        <View
+          style={{
+            width: pillW,
+            height: pillH,
+            borderRadius: radius,
+            backgroundColor: isDarkUi ? "#F8FAFC" : "#FFFFFF",
+            borderWidth: 1,
+            borderColor: isMonoDark
+              ? "rgba(29,29,31,0.14)"
+              : isDarkUi
+                ? "rgba(255,255,255,0.20)"
+                : "rgba(51,65,85,0.14)",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <UpiLogo
+            width={Math.round(pillW * 0.88)}
+            height={Math.round(pillH * 0.84)}
           />
-          <Rect
-            x={2.5}
-            y={2.5}
-            width={31}
-            height={31}
-            rx={6.5}
-            stroke="rgba(255,255,255,0.5)"
-            strokeWidth={1}
-            fill="none"
+        </View>
+      );
+    }
+
+    case "amazonpay": {
+      const pillW = Math.round(size * 1.44);
+      const pillH = Math.round(size * 0.92);
+      return (
+        <View
+          style={{
+            width: pillW,
+            height: pillH,
+            borderRadius: radius,
+            backgroundColor: isDarkUi ? "#F8FAFC" : "#FFFFFF",
+            borderWidth: 1,
+            borderColor: isMonoDark
+              ? "rgba(29,29,31,0.14)"
+              : isDarkUi
+                ? "rgba(255,255,255,0.20)"
+                : "rgba(35,47,62,0.14)",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <AmazonPayLogo
+            width={Math.round(pillW * 0.78)}
+            height={Math.round(pillH * 0.78)}
+            color="#232F3E"
           />
-          <SvgText
-            x="18"
-            y="21.5"
-            textAnchor="middle"
-            fill="#FFFFFF"
-            fontSize="9.5"
-            fontWeight="800"
-            letterSpacing="0.5"
-          >
-            AMEX
-          </SvgText>
-        </Svg>
+        </View>
+      );
+    }
+
+    case "wise":
+      return (
+        <View
+          style={{
+            width: size,
+            height: size,
+            borderRadius: radius,
+            backgroundColor: "#163300",
+            borderWidth: isDarkUi && !isMonoDark ? 0.75 : 0,
+            borderColor: "rgba(159,232,112,0.35)",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <WiseLogo
+            width={Math.round(size * 0.62)}
+            height={Math.round(size * 0.62)}
+          />
+        </View>
+      );
+
+    case "applecard":
+    case "applecash":
+      return (
+        <View
+          style={{
+            width: size,
+            height: size,
+            borderRadius: radius,
+            backgroundColor: brandId === "applecard" ? "#2C2C2E" : "#1C1C1E",
+            borderWidth: 1,
+            borderColor:
+              brandId === "applecash"
+                ? "rgba(48,209,88,0.45)"
+                : isDarkUi && !isMonoDark
+                  ? "rgba(255,255,255,0.22)"
+                  : "rgba(0,0,0,0.10)",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <AppleLogo
+            width={Math.round(size * 0.52)}
+            height={Math.round(size * 0.62)}
+            color="#FFFFFF"
+          />
+        </View>
       );
 
     case "hdfc":
@@ -377,7 +601,10 @@ export function BrandLogoMark({
             rx={9}
             fill={isMonoDark ? "#1D1D1F" : "#97144D"}
           />
-          <Polygon points="18,7 28,27 22.5,27 18,17.5 13.5,27 8,27" fill="#FFFFFF" />
+          <Polygon
+            points="18,7 28,27 22.5,27 18,17.5 13.5,27 8,27"
+            fill="#FFFFFF"
+          />
           <Polygon
             points="18,17.5 22.5,27 13.5,27"
             fill={isMonoDark ? "#A1A1AA" : "#F472B6"}
@@ -406,45 +633,6 @@ export function BrandLogoMark({
             strokeLinejoin="round"
           />
         </Svg>
-      );
-
-    case "upi":
-      return (
-        <View
-          style={{
-            height: size,
-            paddingHorizontal: 8,
-            borderRadius: 10,
-            backgroundColor: isMonoDark
-              ? "rgba(29,29,31,0.08)"
-              : "rgba(255,255,255,0.94)",
-            borderWidth: isMonoDark ? 1 : 0,
-            borderColor: "rgba(29,29,31,0.12)",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Svg width={size * 1.35} height={size * 0.65} viewBox="0 0 54 24">
-            <Polygon
-              points="38,3 46,12 38,21 41,12"
-              fill={isMonoDark ? "#1D1D1F" : "#F97316"}
-            />
-            <Polygon
-              points="33,5 40,12 33,19 36,12"
-              fill={isMonoDark ? "#515154" : "#16A34A"}
-            />
-            <SvgText
-              x="17"
-              y="17"
-              textAnchor="middle"
-              fill={isMonoDark ? "#1D1D1F" : "#334155"}
-              fontSize="14"
-              fontWeight="800"
-            >
-              UPI
-            </SvgText>
-          </Svg>
-        </View>
       );
 
     case "cash":
@@ -476,7 +664,6 @@ export function BrandLogoMark({
 
     case "wallet":
     case "custom":
-    default:
       return (
         <Svg width={size} height={size} viewBox="0 0 36 36">
           <Rect
@@ -506,5 +693,82 @@ export function BrandLogoMark({
           />
         </Svg>
       );
+
+    default: {
+      const meta = getWalletBrandById(brandId);
+      if (meta?.logoKind === "monogram" && meta.monogram) {
+        const label = meta.monogram;
+        const fontSize =
+          label.length >= 4
+            ? Math.max(8, Math.round(size * 0.27))
+            : label.length === 3
+              ? Math.max(9, Math.round(size * 0.31))
+              : Math.max(10, Math.round(size * 0.38));
+        const tileBg = isMonoDark ? "#1D1D1F" : (meta.badgeBg ?? "#007AFF");
+        const tileFg = isMonoDark ? "#FFFFFF" : (meta.badgeFg ?? "#FFFFFF");
+
+        return (
+          <View
+            style={{
+              width: size,
+              height: size,
+              borderRadius: radius,
+              backgroundColor: tileBg,
+              borderWidth: isDarkUi && !isMonoDark ? 1 : 0,
+              borderColor: "rgba(255,255,255,0.18)",
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 2,
+            }}
+          >
+            <RNText
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              allowFontScaling={false}
+              style={{
+                color: tileFg,
+                fontSize,
+                fontWeight: "800",
+                letterSpacing: label.length >= 4 ? -0.3 : 0.1,
+                textAlign: "center",
+              }}
+            >
+              {label}
+            </RNText>
+          </View>
+        );
+      }
+
+      return (
+        <Svg width={size} height={size} viewBox="0 0 36 36">
+          <Rect
+            x={1}
+            y={1}
+            width={34}
+            height={34}
+            rx={9}
+            fill={isMonoDark ? "#1D1D1F" : "#007AFF"}
+          />
+          <Rect
+            x={7}
+            y={10}
+            width={22}
+            height={16}
+            rx={4}
+            stroke="#FFFFFF"
+            strokeWidth={2}
+            fill="rgba(255,255,255,0.14)"
+          />
+          <Rect x={21} y={15.5} width={8} height={5} rx={2} fill="#FFFFFF" />
+          <Circle
+            cx={23.5}
+            cy={18}
+            r={1}
+            fill={isMonoDark ? "#1D1D1F" : "#007AFF"}
+          />
+        </Svg>
+      );
+    }
   }
 }

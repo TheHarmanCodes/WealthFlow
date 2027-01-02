@@ -9,13 +9,13 @@ import {
 } from "lucide-react-native";
 import React, { useRef } from "react";
 import {
-  Alert,
   Pressable,
   StyleSheet,
   View,
   useColorScheme,
 } from "react-native";
 import { AppText as Text } from "@/components/ui/app-text";
+import { useConfirmDelete } from "@/components/ui/confirm-delete-provider";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -95,27 +95,19 @@ export function TaxScenarioRow({
       ? scenario.oldRegimeTax
       : scenario.newRegimeTax;
 
+  const { confirmDelete: openConfirmDelete } = useConfirmDelete();
+
   const confirmDelete = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    Alert.alert(
-      "Delete Saved Scenario",
-      `Remove "${scenario.title}" from your saved tax simulations?`,
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-          onPress: () => swipeableRef.current?.close(),
-        },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            swipeableRef.current?.close();
-            onDelete(scenario.id);
-          },
-        },
-      ],
-    );
+    openConfirmDelete({
+      title: "Delete Saved Scenario",
+      message: `Remove "${scenario.title}" from your saved tax simulations?`,
+      confirmLabel: "Delete",
+      onCancel: () => swipeableRef.current?.close(),
+      onConfirm: () => {
+        swipeableRef.current?.close();
+        onDelete(scenario.id);
+      },
+    });
   };
 
   const renderRightActions = () => (

@@ -17,7 +17,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { HapticsController as Haptics } from "@/utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSystemBarSyncOnVisibility } from "@/components/navigation/system-bars-controller";
-import { Check, ChevronRight, X } from "lucide-react-native";
+import { Check, ChevronRight } from "lucide-react-native";
 import { parseCanonicalAmount } from "@/utils/amount-input";
 import { PillSwitch } from "@/components/ui/pill-switch";
 import {
@@ -388,7 +388,6 @@ function AddEditCardForm({
 
   const selectedBrandMeta = WALLET_BRANDS.find((b) => b.id === brandId);
   const showCardFields = type === "bank" || type === "credit";
-  const iconColor = isDark ? "#FFFFFF" : "#000000";
 
   return (
     <View style={{ flex: 1, backgroundColor: bgColor }}>
@@ -402,13 +401,11 @@ function AddEditCardForm({
         className="flex-row items-center justify-between px-5 pb-3.5"
       >
         <LiquidGlassCircleButton
+          icon="close"
+          size={36}
           onPress={onClose}
           accessibilityLabel="Close"
-          disableRipple
-          className="w-8 h-8"
-        >
-          <X size={18} color={iconColor} strokeWidth={2.2} />
-        </LiquidGlassCircleButton>
+        />
 
         <Text
           style={{ color: textPrimary }}
